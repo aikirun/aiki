@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@aikirun/types": "workspace:*",
-		"@orpc/client": "^1.16.3"
+		"@orpc/client": "^1.16.6"
 	},
 	"devDependencies": {
 		"@aikirun/lib": "workspace:*"
