@@ -38,7 +38,7 @@
 		"ulidx": "^2.4.1"
 	},
 	"peerDependencies": {
-		"postgres": "^3.4.8"
+		"postgres": "^4.1.1"
 	},
 	"peerDependenciesMeta": {
 		"postgres": {
@@ -52,7 +52,7 @@
 		"@orpc/client": "^1.16.3",
 		"drizzle-kit": "^0.31.8",
 		"fishery": "^2.4.0",
-		"postgres": "^3.4.8"
+		"postgres": "^4.1.1"
 	},
 	"publishConfig": {
 		"access": "public"

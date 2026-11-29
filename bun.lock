@@ -97,7 +97,7 @@
         "cac": "^6.7.14",
         "dotenv": "^16.4.5",
         "drizzle-orm": "^0.45.1",
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
       "devDependencies": {
         "@aikirun/lib": "workspace:*",
@@ -125,7 +125,7 @@
         "cac": "^6.7.14",
         "dotenv": "^16.4.5",
         "drizzle-orm": "^0.45.1",
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
     },
     "sdk/adapter/codec": {
@@ -216,10 +216,10 @@
         "@aikirun/server": "workspace:*",
         "@orpc/client": "^1.16.3",
         "drizzle-kit": "^0.31.8",
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
       "peerDependencies": {
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
       "optionalPeers": [
         "postgres",
@@ -249,10 +249,10 @@
         "@orpc/client": "^1.16.3",
         "drizzle-kit": "^0.31.8",
         "fishery": "^2.4.0",
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
       "peerDependencies": {
-        "postgres": "^3.4.8",
+        "postgres": "^4.1.1",
       },
       "optionalPeers": [
         "postgres",
@@ -1412,7 +1412,7 @@
 
     "postcss-value-parser": ["postcss-value-parser@4.2.0", "", {}, "sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ=="],
 
-    "postgres": ["postgres@3.4.9", "", {}, "sha512-GD3qdB0x1z9xgFI6cdRD6xu2Sp2WCOEoe3mtnyB5Ee0XrrL5Pe+e4CCnJrRMnL1zYtRDZmQQVbvOttLnKDLnaw=="],
+    "postgres": ["postgres@4.1.1", "", {}, "sha512-1kJDojqNZC+iTHHXh6eif0J98LUtyLAePe/qkW1GK35eh2JixlsAiIKq3FGI+xqI+SUGTNodzf7TScVeIIyUug=="],
 
     "process-warning": ["process-warning@5.1.1", "", {}, "sha512-oCkNVj4OKnKEcocVBcDfiIugN1/cE6rgfT3nCtzeqZPA8+rIxMaQ0xXzIkGP8Gj2qUaP1UR7uhJ1VD8lUCpzCg=="],
 
