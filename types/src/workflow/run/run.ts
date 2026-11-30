@@ -257,8 +257,7 @@ export interface WorkflowRunStateCompleted extends WorkflowRunStateBase {
 	status: "completed";
 	output?: OpaquePayload;
 	/**
-	 * Whether this version's output definition codec was applied when the output was written.
-	 * Absent on pre-flag completed states; readers treat that as `false`.
+	 * Whether the definition output codec was applied to `output`.
 	 */
 	definitionOutputCodecApplied: boolean;
 }
@@ -320,7 +319,7 @@ export interface WorkflowRunRecord {
 	clientHasherApplied: boolean;
 	clientCodecApplied: boolean;
 	/**
-	 * Whether this version's input definition codec was applied when the input was written.
+	 * Whether the definition input codec was applied to `input`.
 	 */
 	definitionInputCodecApplied: boolean;
 	referenceId?: string;

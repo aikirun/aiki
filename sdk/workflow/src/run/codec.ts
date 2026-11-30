@@ -94,26 +94,26 @@ export const toOpaquePayloadCodec = (codec: Codec<unknown>): OpaquePayloadCodec 
 });
 
 /**
- * Encodes through `definition` then `client`. Decodes through `client` then `definition`. Absent
+ * Encodes through `inner` then `outer`. Decodes through `outer` then `inner`. Absent
  * layers are skipped; the result is wrapped once.
  */
 export function composeCodecs(
-	definition: Codec<unknown> | undefined,
-	client: Codec<unknown> | undefined
+	inner: Codec<unknown> | undefined,
+	outer: Codec<unknown> | undefined
 ): OpaquePayloadCodec {
-	if (definition && client) {
+	if (inner && outer) {
 		return toOpaquePayloadCodec({
-			encode: async (payload) => client.encode(await definition.encode(payload)),
-			decode: async (encoded) => definition.decode(await client.decode(encoded)),
+			encode: async (payload) => outer.encode(await inner.encode(payload)),
+			decode: async (encoded) => inner.decode(await outer.decode(encoded)),
 		});
 	}
 
-	if (definition) {
-		return toOpaquePayloadCodec(definition);
+	if (inner) {
+		return toOpaquePayloadCodec(inner);
 	}
 
-	if (client) {
-		return toOpaquePayloadCodec(client);
+	if (outer) {
+		return toOpaquePayloadCodec(outer);
 	}
 
 	return noopCodec;

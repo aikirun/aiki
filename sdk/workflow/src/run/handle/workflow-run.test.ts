@@ -12,7 +12,6 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
 	ClientCodecMissingError,
-	DefinitionCodecMissingError,
 	WORKFLOW_RUN_STATUSES,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,
@@ -565,9 +564,8 @@ describe("workflowRunHandle", () => {
 				};
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 
-				const error = await handle.wait().catch((err) => err);
-				expect(error).toBeInstanceOf(DefinitionCodecMissingError);
-				expect(error).toMatchObject({
+				await expect(handle.wait()).rejects.toMatchObject({
+					name: "DefinitionCodecMissingError",
 					slot: "output",
 					message: expect.stringContaining("output"),
 				});

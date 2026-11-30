@@ -8,7 +8,6 @@ import { asOpaquePayload } from "@aikirun/testing/payload";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
-	DefinitionCodecMissingError,
 	WorkflowRunRevisionConflictError,
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
@@ -168,9 +167,8 @@ describe("childWorkflowRunHandle", () => {
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
-				const error = await childHandle.wait().catch((err) => err);
-				expect(error).toBeInstanceOf(DefinitionCodecMissingError);
-				expect(error).toMatchObject({
+				await expect(childHandle.wait()).rejects.toMatchObject({
+					name: "DefinitionCodecMissingError",
 					slot: "output",
 					message: expect.stringContaining("output"),
 				});

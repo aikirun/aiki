@@ -1,4 +1,4 @@
-import type { DistributiveOmit } from "@aikirun/lib/object";
+import type { DistributiveOmit, OptionalProp } from "@aikirun/lib/object";
 
 import type { Hash } from "../infra/hasher";
 import type { OpaquePayload } from "../payload";
@@ -151,9 +151,7 @@ export type WorkflowRunStateAwaitingChildWorkflowRequest = Omit<WorkflowRunState
 	timeoutInMs?: number;
 };
 
-export type WorkflowRunStateCompletedRequest = Omit<WorkflowRunStateCompleted, "definitionOutputCodecApplied"> & {
-	definitionOutputCodecApplied?: boolean;
-};
+export type WorkflowRunStateCompletedRequest = OptionalProp<WorkflowRunStateCompleted, "definitionOutputCodecApplied">;
 
 export type WorkflowRunStateRequest =
 	| Exclude<WorkflowRunState, { status: TimedWorkflowRunStatus | "queued" | "completed" }>

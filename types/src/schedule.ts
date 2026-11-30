@@ -72,7 +72,7 @@ export interface Schedule {
 	clientHasherApplied: boolean;
 	clientCodecApplied: boolean;
 	/**
-	 * Whether this version's input definition codec was applied when the schedule input was written.
+	 * Whether the definition input codec was applied to `workflowRunInput`.
 	 * Copied onto runs the schedule creates.
 	 */
 	definitionInputCodecApplied: boolean;
