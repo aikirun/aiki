@@ -94,8 +94,8 @@ export const toOpaquePayloadCodec = (codec: Codec<unknown>): OpaquePayloadCodec 
 });
 
 /**
- * Encodes through `inner` then `outer`. Decodes through `outer` then `inner`. Absent layers are
- * skipped; the result is wrapped once.
+ * Encodes through `inner` then `outer`. Decodes through `outer` then `inner`. Absent
+ * layers are skipped; the result is wrapped once.
  */
 export function composeCodecs(
 	inner: Codec<unknown> | undefined,
@@ -120,19 +120,21 @@ export function composeCodecs(
 }
 
 /**
- * Composes the definition input codec (inner) with the client codec (outer) chosen by policy.
- * `clientCodecApplied` reflects only the client layer.
+ * Composes the definition input codec with the client codec chosen by policy.
+ * `clientCodecApplied` reflects only the client layer; `definitionInputCodecApplied` only the definition.
  */
 export function resolveWorkflowInputCodec(params: {
 	definitionCodec: Codec<unknown> | undefined;
 	clientCodec: Codec<unknown> | undefined;
 	policy: ClientCodecPolicy | undefined;
-}): { codec: OpaquePayloadCodec; clientCodecApplied: boolean } {
+}): { codec: OpaquePayloadCodec; clientCodecApplied: boolean; definitionInputCodecApplied: boolean } {
 	const clientCodecApplied = params.policy !== "skip" && params.clientCodec !== undefined;
+	const codec = composeCodecs(params.definitionCodec, clientCodecApplied ? params.clientCodec : undefined);
 
 	return {
-		codec: composeCodecs(params.definitionCodec, clientCodecApplied ? params.clientCodec : undefined),
+		codec,
 		clientCodecApplied,
+		definitionInputCodecApplied: params.definitionCodec !== undefined,
 	};
 }
 

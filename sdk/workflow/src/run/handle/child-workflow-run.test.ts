@@ -26,7 +26,10 @@ describe("childWorkflowRunHandle", () => {
 					childWorkflowRunWaits: {
 						[childRecord.id]: {
 							timeouts: [],
-							terminal: { state: { status: "completed", output: asOpaquePayload("done") }, completedAt: 1_000 },
+							terminal: {
+								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
+								completedAt: 1_000,
+							},
 						},
 					},
 				});
@@ -55,7 +58,10 @@ describe("childWorkflowRunHandle", () => {
 					childWorkflowRunWaits: {
 						[childRecord.id]: {
 							timeouts: [],
-							terminal: { state: { status: "completed", output: storedOutput }, completedAt: 1_000 },
+							terminal: {
+								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
+								completedAt: 1_000,
+							},
 						},
 					},
 				});
@@ -83,7 +89,10 @@ describe("childWorkflowRunHandle", () => {
 					childWorkflowRunWaits: {
 						[childRecord.id]: {
 							timeouts: [],
-							terminal: { state: { status: "completed", output: storedOutput }, completedAt: 1_000 },
+							terminal: {
+								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
+								completedAt: 1_000,
+							},
 						},
 					},
 				});
@@ -107,6 +116,61 @@ describe("childWorkflowRunHandle", () => {
 				expect(await childHandle.wait()).toEqual({
 					success: true,
 					state: { status: "completed", output: "done" },
+				});
+			}));
+
+		test("resolves wait when the child expects a definition input codec the version lacks", () =>
+			withFakeClient(async (client) => {
+				const childRecord = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
+				const parentRecord = runningWorkflowRunRecordFactory.build({
+					childWorkflowRunWaits: {
+						[childRecord.id]: {
+							timeouts: [],
+							terminal: {
+								state: {
+									status: "completed",
+									output: asOpaquePayload("done"),
+									definitionOutputCodecApplied: false,
+								},
+								completedAt: 1_000,
+							},
+						},
+					},
+				});
+				const parentHandle = workflowRunHandle(client, parentRecord);
+				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
+
+				expect(await childHandle.wait()).toEqual({
+					success: true,
+					state: { status: "completed", output: "done" },
+				});
+			}));
+
+		test("throws DefinitionCodecMissingError when the completed output expects a definition codec the version lacks", () =>
+			withFakeClient(async (client) => {
+				const childRecord = runningWorkflowRunRecordFactory.build();
+				const parentRecord = runningWorkflowRunRecordFactory.build({
+					childWorkflowRunWaits: {
+						[childRecord.id]: {
+							timeouts: [],
+							terminal: {
+								state: {
+									status: "completed",
+									output: asOpaquePayload({ def: "done" }),
+									definitionOutputCodecApplied: true,
+								},
+								completedAt: 1_000,
+							},
+						},
+					},
+				});
+				const parentHandle = workflowRunHandle(client, parentRecord);
+				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
+
+				await expect(childHandle.wait()).rejects.toMatchObject({
+					name: "DefinitionCodecMissingError",
+					slot: "output",
+					message: expect.stringContaining("output"),
 				});
 			}));
 
@@ -140,7 +204,10 @@ describe("childWorkflowRunHandle", () => {
 					childWorkflowRunWaits: {
 						[childRecord.id]: {
 							timeouts: [],
-							terminal: { state: { status: "completed", output: asOpaquePayload("done") }, completedAt: 1_000 },
+							terminal: {
+								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
+								completedAt: 1_000,
+							},
 						},
 					},
 				});
@@ -179,7 +246,10 @@ describe("childWorkflowRunHandle", () => {
 					childWorkflowRunWaits: {
 						[childRecord.id]: {
 							timeouts: [{ timedOutAt: 1_000 }],
-							terminal: { state: { status: "completed", output: asOpaquePayload("done") }, completedAt: 2_000 },
+							terminal: {
+								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
+								completedAt: 2_000,
+							},
 						},
 					},
 				});
@@ -340,7 +410,7 @@ describe("childWorkflowRunHandle", () => {
 
 			const refreshedChildRecord: WorkflowRunRecord = {
 				...baseWorkflowRunRecordFactory.build({ id: childRecord.id }),
-				state: { status: "completed", output: asOpaquePayload("done") },
+				state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 			};
 			client.api.workflowRun.getByIdV1.once({ id: childRecord.id }, { run: refreshedChildRecord });
 

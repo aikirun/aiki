@@ -71,6 +71,11 @@ export interface Schedule {
 	workflowRunInput?: OpaquePayload;
 	clientHasherApplied: boolean;
 	clientCodecApplied: boolean;
+	/**
+	 * Whether the definition input codec was applied to `workflowRunInput`.
+	 * Copied onto runs the schedule creates.
+	 */
+	definitionInputCodecApplied: boolean;
 	referenceId?: string;
 	workflowRunOptions?: WorkflowRunOptions;
 	createdAt: number;

@@ -1,4 +1,4 @@
-import type { DistributiveOmit } from "@aikirun/lib/object";
+import type { DistributiveOmit, OptionalProp } from "@aikirun/lib/object";
 
 import type { Hash } from "../infra/hasher";
 import type { OpaquePayload } from "../payload";
@@ -13,6 +13,7 @@ import type {
 	WorkflowRunStateAwaitingRetry,
 	WorkflowRunStateAwaitingTaskRetry,
 	WorkflowRunStateCancelled,
+	WorkflowRunStateCompleted,
 	WorkflowRunStatePaused,
 	WorkflowRunStateScheduled,
 	WorkflowRunStateSleeping,
@@ -116,6 +117,7 @@ export interface WorkflowRunCreateRequestV1 {
 	inputHash: Hash;
 	clientHasherApplied: boolean;
 	clientCodecApplied: boolean;
+	definitionInputCodecApplied?: boolean;
 	parent?: {
 		workflowRunId: string;
 		expectedRevision: number;
@@ -149,14 +151,17 @@ export type WorkflowRunStateAwaitingChildWorkflowRequest = Omit<WorkflowRunState
 	timeoutInMs?: number;
 };
 
+export type WorkflowRunStateCompletedRequest = OptionalProp<WorkflowRunStateCompleted, "definitionOutputCodecApplied">;
+
 export type WorkflowRunStateRequest =
-	| Exclude<WorkflowRunState, { status: TimedWorkflowRunStatus | "queued" }>
+	| Exclude<WorkflowRunState, { status: TimedWorkflowRunStatus | "queued" | "completed" }>
 	| WorkflowRunStateScheduledRequest
 	| WorkflowRunStateSleepingRequest
 	| WorkflowRunStateAwaitingEventRequest
 	| WorkflowRunStateAwaitingRetryRequest
 	| WorkflowRunStateAwaitingTaskRetryRequest
-	| WorkflowRunStateAwaitingChildWorkflowRequest;
+	| WorkflowRunStateAwaitingChildWorkflowRequest
+	| WorkflowRunStateCompletedRequest;
 
 type WorkflowRunStateRequestOptimistic = Exclude<
 	WorkflowRunStateRequest,

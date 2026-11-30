@@ -33,11 +33,22 @@ describe("workflowRunHandle", () => {
 				expect(handle.run).toEqual(record);
 			}));
 
-		test("throws ClientCodecMissingError for a run that expects a client codec when the client has none", () =>
+		test("returns a handle for a run that expects a client codec even when the client has none", () =>
 			withFakeClient((client) => {
 				const record = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 
-				expect(() => workflowRunHandle(client, record)).toThrow(ClientCodecMissingError);
+				const handle = workflowRunHandle(client, record);
+
+				expect(handle.run).toEqual(record);
+			}));
+
+		test("returns a handle for a run that expects a definition input codec even when the version has none", () =>
+			withFakeClient((client) => {
+				const record = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
+
+				const handle = workflowRunHandle(client, record);
+
+				expect(handle.run).toEqual(record);
 			}));
 
 		test("the id overload fetches the run via getByIdV1", () =>
@@ -59,7 +70,7 @@ describe("workflowRunHandle", () => {
 
 				const refreshed: WorkflowRunRecord = {
 					...baseWorkflowRunRecordFactory.build({ id: initial.id }),
-					state: { status: "completed", output: asOpaquePayload("done") },
+					state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 				};
 				client.api.workflowRun.getByIdV1.once({ id: initial.id }, { run: refreshed });
 
@@ -370,6 +381,21 @@ describe("workflowRunHandle", () => {
 				expect(handle.run.revision).toBe(3);
 			}));
 
+		test("cancel succeeds for a run that expects a client codec even when the client has none", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true, revision: 2 });
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.transitionStateV1.once(
+					{ type: "pessimistic", id: record.id, state: { status: "cancelled" } },
+					{ revision: 3, state: { status: "cancelled" }, attempts: record.attempts }
+				);
+
+				await handle.cancel();
+
+				expect(handle.run.state).toEqual({ status: "cancelled" });
+			}));
+
 		test("pause requests the paused state", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build();
@@ -470,7 +496,7 @@ describe("workflowRunHandle", () => {
 				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
 				const completed: WorkflowRunRecord = {
 					...baseWorkflowRunRecordFactory.build({ id: record.id }),
-					state: { status: "completed", output: asOpaquePayload("done") },
+					state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 				};
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 
@@ -495,7 +521,7 @@ describe("workflowRunHandle", () => {
 				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
 				const completed: WorkflowRunRecord = {
 					...baseWorkflowRunRecordFactory.build({ id: record.id, clientCodecApplied: true }),
-					state: { status: "completed", output: storedOutput },
+					state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
 				};
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 
@@ -530,13 +556,75 @@ describe("workflowRunHandle", () => {
 				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
 				const completed: WorkflowRunRecord = {
 					...baseWorkflowRunRecordFactory.build({ id: record.id, clientCodecApplied: true }),
-					state: { status: "completed", output: storedOutput },
+					state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
 				};
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 
 				const result = await handle.wait();
 
 				expect(result).toEqual({ success: true, state: { status: "completed", output: "done" } });
+			}));
+
+		test("throws DefinitionCodecMissingError when the completed output expects a definition codec the version lacks", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build();
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
+				const completed: WorkflowRunRecord = {
+					...baseWorkflowRunRecordFactory.build({ id: record.id }),
+					state: {
+						status: "completed",
+						output: asOpaquePayload({ def: "done" }),
+						definitionOutputCodecApplied: true,
+					},
+				};
+				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
+
+				await expect(handle.wait()).rejects.toMatchObject({
+					name: "DefinitionCodecMissingError",
+					slot: "output",
+					message: expect.stringContaining("output"),
+				});
+			}));
+
+		test("throws ClientCodecMissingError when the completed output expects a client codec the client lacks", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
+				const completed: WorkflowRunRecord = {
+					...baseWorkflowRunRecordFactory.build({ id: record.id, clientCodecApplied: true }),
+					state: {
+						status: "completed",
+						output: asOpaquePayload({ client: "done" }),
+						definitionOutputCodecApplied: false,
+					},
+				};
+				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
+
+				await expect(handle.wait()).rejects.toBeInstanceOf(ClientCodecMissingError);
+			}));
+
+		test("resolves when a run that expects a client codec fails even when the client has none", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.hasTerminatedV1.once({ id: record.id }, { terminated: true });
+				const failed: WorkflowRunRecord = {
+					...baseWorkflowRunRecordFactory.build({ id: record.id, clientCodecApplied: true }),
+					state: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
+				};
+				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: failed });
+
+				const result = await handle.wait();
+
+				expect(result).toEqual({
+					success: true,
+					state: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
+				});
 			}));
 
 		test("resolves with whatever terminal state the run reached", () =>
@@ -569,7 +657,7 @@ describe("workflowRunHandle", () => {
 					.once({ id: record.id }, { terminated: true });
 				const completed: WorkflowRunRecord = {
 					...baseWorkflowRunRecordFactory.build({ id: record.id }),
-					state: { status: "completed", output: asOpaquePayload(42) },
+					state: { status: "completed", output: asOpaquePayload(42), definitionOutputCodecApplied: false },
 				};
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 

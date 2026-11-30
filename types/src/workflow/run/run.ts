@@ -256,6 +256,10 @@ export interface WorkflowRunStateCancelled extends WorkflowRunStateBase {
 export interface WorkflowRunStateCompleted extends WorkflowRunStateBase {
 	status: "completed";
 	output?: OpaquePayload;
+	/**
+	 * Whether the definition output codec was applied to `output`.
+	 */
+	definitionOutputCodecApplied: boolean;
 }
 
 interface WorkflowRunStateFailedBase extends WorkflowRunStateBase {
@@ -314,6 +318,10 @@ export interface WorkflowRunRecord {
 	inputHash: string;
 	clientHasherApplied: boolean;
 	clientCodecApplied: boolean;
+	/**
+	 * Whether the definition input codec was applied to `input`.
+	 */
+	definitionInputCodecApplied: boolean;
 	referenceId?: string;
 	options?: WorkflowRunOptions;
 	attempts: number;
