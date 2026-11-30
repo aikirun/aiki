@@ -10,6 +10,7 @@ import type {
 	WorkflowRunTransitionStateResponseV1,
 } from "@aikirun/types/api/workflow-run";
 import type { ApiClient, Client } from "@aikirun/types/client";
+import type { Codec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type {
 	TerminalWorkflowRunState,
@@ -159,11 +160,8 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 	[INTERNAL]: {
 		client: Client<Context>;
 		codec: {
-			client: OpaquePayloadCodec;
-			workflowInputCodec: OpaquePayloadCodec;
-			workflowOutputCodec: OpaquePayloadCodec;
-			definitionInputCodecApplied: boolean;
-			definitionOutputCodecApplied: boolean;
+			client: Codec<unknown> | undefined;
+			definition: WorkflowDefinitionCodec | undefined;
 		};
 		transitionStateOptimistic: (state: WorkflowRunTransitionStateRequestOptimistic["state"]) => Promise<void>;
 		transitionTaskState: (
@@ -174,6 +172,7 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 		) => Promise<TaskInfo>;
 		assertExecutionAllowed: () => void;
 		executeIfAllowed: <Result>(fn: () => Promise<Result>) => Promise<Result>;
+		resolveClientCodec: () => OpaquePayloadCodec;
 		resolveInputCodec: () => OpaquePayloadCodec;
 		resolveOutputCodec: (state: TerminalWorkflowRunState) => OpaquePayloadCodec;
 	};
@@ -208,7 +207,7 @@ export type WorkflowRunWaitResult<Output, Timed extends boolean, Abortable exten
 			  };
 
 export async function decodeWaitResultState<Output>(
-	codec: OpaquePayloadCodec,
+	resolveCodec: (state: TerminalWorkflowRunState) => OpaquePayloadCodec,
 	state: TerminalWorkflowRunState
 ): Promise<WorkflowRunWaitResultSuccess<Output>> {
 	if (state.status !== "completed") {
@@ -217,7 +216,7 @@ export async function decodeWaitResultState<Output>(
 
 	return {
 		status: "completed",
-		output: (await codec.decode(state.output)) as Output,
+		output: (await resolveCodec(state).decode(state.output)) as Output,
 	};
 }
 
@@ -240,36 +239,40 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 		this.api = client.api;
 		this.events = createEventSenders(client, this._run.id, eventsDefinition, this.logger);
 
-		const runId = this._run.id as WorkflowRunId;
-		const clientCodec = resolveAppliedClientCodec(client, {
-			runId,
-			clientCodecApplied: this._run.clientCodecApplied,
-		});
-
 		this[INTERNAL] = {
 			client,
 			codec: {
-				client: clientCodec ? toOpaquePayloadCodec(clientCodec) : noopCodec,
-				workflowInputCodec: composeCodecs(workflowCodec?.input, clientCodec),
-				workflowOutputCodec: composeCodecs(workflowCodec?.output, clientCodec),
-				definitionInputCodecApplied: workflowCodec?.input !== undefined,
-				definitionOutputCodecApplied: workflowCodec?.output !== undefined,
+				client: client[INTERNAL].codec,
+				definition: workflowCodec,
 			},
 			transitionStateOptimistic: this.transitionStateOptimistic.bind(this),
 			transitionTaskState: this.transitionTaskState.bind(this),
 			assertExecutionAllowed: this.assertExecutionAllowed.bind(this),
 			executeIfAllowed: this.executeIfAllowed.bind(this),
+			resolveClientCodec: this.resolveClientCodec.bind(this),
 			resolveInputCodec: this.resolveInputCodec.bind(this),
 			resolveOutputCodec: this.resolveOutputCodec.bind(this),
 		};
+	}
+
+	private resolveAppliedClientCodec(): Codec<unknown> | undefined {
+		return resolveAppliedClientCodec(this[INTERNAL].client, {
+			runId: this._run.id as WorkflowRunId,
+			clientCodecApplied: this._run.clientCodecApplied,
+		});
+	}
+
+	private resolveClientCodec(): OpaquePayloadCodec {
+		const clientCodec = this.resolveAppliedClientCodec();
+
+		return clientCodec ? toOpaquePayloadCodec(clientCodec) : noopCodec;
 	}
 
 	private resolveInputCodec(): OpaquePayloadCodec {
 		return this.resolveSlotCodec(
 			"input",
 			this._run.definitionInputCodecApplied,
-			this[INTERNAL].codec.definitionInputCodecApplied,
-			this[INTERNAL].codec.workflowInputCodec
+			this[INTERNAL].codec.definition?.input
 		);
 	}
 
@@ -277,26 +280,21 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 		return this.resolveSlotCodec(
 			"output",
 			state.status === "completed" && state.definitionOutputCodecApplied,
-			this[INTERNAL].codec.definitionOutputCodecApplied,
-			this[INTERNAL].codec.workflowOutputCodec
+			this[INTERNAL].codec.definition?.output
 		);
 	}
 
 	private resolveSlotCodec(
 		slot: "input" | "output",
-		recordedApplied: boolean,
-		definitionHasCodec: boolean,
-		workflowCodec: OpaquePayloadCodec
+		definitionCodecApplied: boolean,
+		definitionCodec: Codec<unknown> | undefined
 	): OpaquePayloadCodec {
-		if (!recordedApplied) {
-			return this[INTERNAL].codec.client;
-		}
-
-		if (!definitionHasCodec) {
+		const clientCodec = this.resolveAppliedClientCodec();
+		if (definitionCodecApplied && !definitionCodec) {
 			throw new DefinitionCodecMissingError(this._run.id as WorkflowRunId, slot);
 		}
 
-		return workflowCodec;
+		return composeCodecs(definitionCodecApplied ? definitionCodec : undefined, clientCodec);
 	}
 
 	public get run(): Readonly<WorkflowRunRecord> {
@@ -351,7 +349,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 				const state = this._run.state as TerminalWorkflowRunState;
 				return {
 					success: true,
-					state: await decodeWaitResultState<Output>(this.resolveOutputCodec(state), state),
+					state: await decodeWaitResultState<Output>(this[INTERNAL].resolveOutputCodec, state),
 				};
 			}
 

@@ -39,7 +39,9 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { WorkflowRun } from "./run";
 import {
 	type CreateWorkflowDefinitionCodec,
+	composeCodecs,
 	instantiateWorkflowDefinitionCodec,
+	resolveAppliedClientCodec,
 	resolveWorkflowInputCodec,
 } from "./run/codec";
 import type { EventsDefinition } from "./run/event/definition";
@@ -471,10 +473,18 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			return this.failRun(handle, { attempts: handle.run.attempts, err }, logger);
 		}
 
+		const outputCodec = composeCodecs(
+			codec.definition?.output,
+			resolveAppliedClientCodec(handle[INTERNAL].client, {
+				runId: handle.run.id as WorkflowRunId,
+				clientCodecApplied: handle.run.clientCodecApplied,
+			})
+		);
+
 		await transitionStateOptimistic({
 			status: "completed",
-			output: await codec.workflowOutputCodec.encode(jsonOutput),
-			definitionOutputCodecApplied: codec.definitionOutputCodecApplied,
+			output: await outputCodec.encode(jsonOutput),
+			definitionOutputCodecApplied: codec.definition?.output !== undefined,
 		});
 		logger.debug("Workflow complete");
 	}
