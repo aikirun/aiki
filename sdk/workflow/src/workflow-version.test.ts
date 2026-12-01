@@ -21,9 +21,9 @@ import {
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
-	DefinitionCodecMissingError,
 	NonDeterminismError,
 	WORKFLOW_RUN_STATUSES,
+	WorkflowDefinitionCodecMissingError,
 	WorkflowRunFailedError,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,
@@ -883,7 +883,7 @@ describe("workflow version execution", () => {
 			NonDeterminismError: (id, attempts) =>
 				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [] }),
 			ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
-			DefinitionCodecMissingError: (id) => new DefinitionCodecMissingError(id, "input"),
+			WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
 			CodecInitFailedError: () => new CodecInitFailedError(new Error("No keyring available")),
 			CodecEncodeFailedError: () => new CodecEncodeFailedError(new Error("Key 2025-06 not found")),
 			CodecDecodeFailedError: () => new CodecDecodeFailedError(new Error("No codec named aes-v1")),
@@ -2527,7 +2527,7 @@ describe("creating a workflow run", () => {
 				});
 			}));
 
-		test("replays startAsChild and resolves wait when the child expects a definition input codec the version lacks", () =>
+		test("replays startAsChild and resolves wait when the child expects an input codec the definition lacks", () =>
 			withFakeClient(async (client) => {
 				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
 					async handler(_run, payload: string) {
@@ -2761,7 +2761,7 @@ describe("getting a run handle", () => {
 			expect(handle.run.id).toBe(runRecord.id);
 		}));
 
-	test("getHandleById returns a handle that can cancel a run whose definition input codec the version lacks", () =>
+	test("getHandleById returns a handle that can cancel a run whose input codec the definition lacks", () =>
 		withFakeClient(async (client) => {
 			const workflowVersion = workflow({ name: "orders" }).v("1.0.0", {
 				async handler() {},

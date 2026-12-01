@@ -95,16 +95,16 @@ export class ClientCodecMissingError extends Error {
 }
 
 /**
- * A stored record declares that a definition codec was applied, but the version has no codec
- * for that slot.
+ * A stored run declares that the workflow definition's codec was applied to its input or
+ * output, but the definition has no codec for that slot.
  */
-export class DefinitionCodecMissingError extends Error {
-	public override readonly name = "DefinitionCodecMissingError";
+export class WorkflowDefinitionCodecMissingError extends Error {
+	public override readonly name = "WorkflowDefinitionCodecMissingError";
 	public readonly id: WorkflowRunId;
 	public readonly slot: "input" | "output";
 
 	constructor(id: WorkflowRunId, slot: "input" | "output") {
-		super(`Workflow ${id} expects a definition ${slot} codec, but none present`);
+		super(`Workflow ${id} expects a workflow definition ${slot} codec, but none present`);
 		this.id = id;
 		this.slot = slot;
 	}

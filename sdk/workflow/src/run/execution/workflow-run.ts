@@ -11,8 +11,8 @@ import {
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
-	DefinitionCodecMissingError,
 	type NonDeterminismError,
+	WorkflowDefinitionCodecMissingError,
 	type WorkflowRunFailedError,
 	type WorkflowRunId,
 	type WorkflowRunNotExecutableError,
@@ -159,8 +159,8 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 				return false;
 			}
 
-			if (err instanceof DefinitionCodecMissingError) {
-				logger.error("The workflow run expects a definition codec, but none present", { err });
+			if (err instanceof WorkflowDefinitionCodecMissingError) {
+				logger.error("The workflow run expects a workflow definition codec, but none present", { err });
 				return false;
 			}
 

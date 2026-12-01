@@ -3,8 +3,8 @@ import {
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
-	DefinitionCodecMissingError,
 	NonDeterminismError,
+	WorkflowDefinitionCodecMissingError,
 	WorkflowRunFailedError,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,
@@ -25,7 +25,7 @@ export function isControlFlowError(err: unknown) {
 		err instanceof WorkflowRunNotExecutableError ||
 		err instanceof NonDeterminismError ||
 		err instanceof ClientCodecMissingError ||
-		err instanceof DefinitionCodecMissingError ||
+		err instanceof WorkflowDefinitionCodecMissingError ||
 		err instanceof CodecInitFailedError ||
 		err instanceof CodecEncodeFailedError ||
 		err instanceof CodecDecodeFailedError

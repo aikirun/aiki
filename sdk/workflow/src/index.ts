@@ -25,8 +25,8 @@ export type {
 } from "@aikirun/types/workflow/run";
 export {
 	ClientCodecMissingError,
-	DefinitionCodecMissingError,
 	NonDeterminismError,
+	WorkflowDefinitionCodecMissingError,
 	WorkflowRunFailedError,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,

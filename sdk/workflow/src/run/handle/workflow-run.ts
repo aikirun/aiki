@@ -20,7 +20,7 @@ import type {
 	WorkflowRunStateCompleted,
 } from "@aikirun/types/workflow/run";
 import {
-	DefinitionCodecMissingError,
+	WorkflowDefinitionCodecMissingError,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,
 	WorkflowRunStateUnknownError,
@@ -264,7 +264,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 			clientCodecApplied: this._run.clientCodecApplied,
 		});
 		if (definitionCodecApplied && !definitionCodec) {
-			throw new DefinitionCodecMissingError(this._run.id as WorkflowRunId, slot);
+			throw new WorkflowDefinitionCodecMissingError(this._run.id as WorkflowRunId, slot);
 		}
 
 		return composeCodecs(definitionCodecApplied ? definitionCodec : undefined, clientCodec);

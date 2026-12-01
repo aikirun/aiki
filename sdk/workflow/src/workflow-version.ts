@@ -84,8 +84,8 @@ export interface WorkflowVersionParams<
 	 * Every payload a definition codec writes records whether it did (`definitionInputCodecApplied` /
 	 * `definitionOutputCodecApplied`).
 	 * Adding or removing a codec on a version that has stored runs or schedules is safe: readers
-	 * honour the stored declaration, and refuse with `DefinitionCodecMissingError` when a payload
-	 * was written with a definition codec that is no longer present.
+	 * honour the stored declaration, and refuse with `WorkflowDefinitionCodecMissingError` when a
+	 * payload was written with a definition codec that is no longer present.
 	 */
 	codec?: CreateWorkflowDefinitionCodec<EncodedInput, EncodedOutput>;
 }
