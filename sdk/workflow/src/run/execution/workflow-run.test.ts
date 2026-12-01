@@ -24,8 +24,8 @@ import {
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
-	DefinitionCodecMissingError,
 	NonDeterminismError,
+	WorkflowDefinitionCodecMissingError,
 	WorkflowRunFailedError,
 	WorkflowRunNotExecutableError,
 	WorkflowRunRevisionConflictError,
@@ -60,14 +60,14 @@ function fakeWorkflowVersion(
 
 describe("executeWorkflowRun", () => {
 	describe("error classification", () => {
-		// ClientCodecMissingError, DefinitionCodecMissingError, CodecInitFailedError,
+		// ClientCodecMissingError, WorkflowDefinitionCodecMissingError, CodecInitFailedError,
 		// CodecEncodeFailedError, CodecDecodeFailedError and WorkflowRunStateUnknownError return
 		// false, and have their own tests below.
 		const createControlFlowErrorByName: {
 			[Member in Exclude<
 				ControlFlowError,
 				| ClientCodecMissingError
-				| DefinitionCodecMissingError
+				| WorkflowDefinitionCodecMissingError
 				| CodecInitFailedError
 				| CodecEncodeFailedError
 				| CodecDecodeFailedError
@@ -120,11 +120,11 @@ describe("executeWorkflowRun", () => {
 				expect(result).toBe(false);
 			}));
 
-		test("returns false when the handler throws DefinitionCodecMissingError, so the run is redelivered", () =>
+		test("returns false when the handler throws WorkflowDefinitionCodecMissingError, so the run is redelivered", () =>
 			withFakeClient(async (client) => {
 				const workflowRun = runningWorkflowRunRecordFactory.build();
 				const workflowVersion = fakeWorkflowVersion(async () => {
-					throw new DefinitionCodecMissingError(workflowRun.id as WorkflowRunId, "input");
+					throw new WorkflowDefinitionCodecMissingError(workflowRun.id as WorkflowRunId, "input");
 				});
 
 				const result = await executeWorkflowRun({
@@ -1105,7 +1105,7 @@ describe("executeWorkflowRun", () => {
 			expect(handlerCalled).toBe(false);
 		}));
 
-	test("returns false when the run was recorded with a definition input codec applied but the version has none", () =>
+	test("returns false when the run was recorded with an input codec applied but the definition has none", () =>
 		withFakeClient(async (client) => {
 			const workflowRun = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
 			let handlerCalled = false;
@@ -1125,7 +1125,7 @@ describe("executeWorkflowRun", () => {
 			expect(handlerCalled).toBe(false);
 		}));
 
-	test("ignores a definition input codec on the version when the run was recorded without one", () =>
+	test("ignores the definition's input codec when the run was recorded without one", () =>
 		withFakeClient(async (client) => {
 			const workflowRun = runningWorkflowRunRecordFactory.build({
 				input: asOpaquePayload({ orderId: "o1" }),

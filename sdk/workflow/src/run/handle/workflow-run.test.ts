@@ -42,7 +42,7 @@ describe("workflowRunHandle", () => {
 				expect(handle.run).toEqual(record);
 			}));
 
-		test("returns a handle for a run that expects a definition input codec even when the version has none", () =>
+		test("returns a handle for a run that expects an input codec even when the definition has none", () =>
 			withFakeClient((client) => {
 				const record = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
 
@@ -565,7 +565,7 @@ describe("workflowRunHandle", () => {
 				expect(result).toEqual({ success: true, state: { status: "completed", output: "done" } });
 			}));
 
-		test("throws DefinitionCodecMissingError when the completed output expects a definition codec the version lacks", () =>
+		test("throws WorkflowDefinitionCodecMissingError when the completed output expects an output codec the definition lacks", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build();
 				const handle = workflowRunHandle(client, record);
@@ -582,7 +582,7 @@ describe("workflowRunHandle", () => {
 				client.api.workflowRun.getByIdV1.once({ id: record.id }, { run: completed });
 
 				await expect(handle.wait()).rejects.toMatchObject({
-					name: "DefinitionCodecMissingError",
+					name: "WorkflowDefinitionCodecMissingError",
 					slot: "output",
 					message: expect.stringContaining("output"),
 				});

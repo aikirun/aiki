@@ -119,7 +119,7 @@ describe("childWorkflowRunHandle", () => {
 				});
 			}));
 
-		test("resolves wait when the child expects a definition input codec the version lacks", () =>
+		test("resolves wait when the child expects an input codec the definition lacks", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
 				const parentRecord = runningWorkflowRunRecordFactory.build({
@@ -146,7 +146,7 @@ describe("childWorkflowRunHandle", () => {
 				});
 			}));
 
-		test("throws DefinitionCodecMissingError when the completed output expects a definition codec the version lacks", () =>
+		test("throws WorkflowDefinitionCodecMissingError when the completed output expects an output codec the definition lacks", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
@@ -168,7 +168,7 @@ describe("childWorkflowRunHandle", () => {
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
 				await expect(childHandle.wait()).rejects.toMatchObject({
-					name: "DefinitionCodecMissingError",
+					name: "WorkflowDefinitionCodecMissingError",
 					slot: "output",
 					message: expect.stringContaining("output"),
 				});
