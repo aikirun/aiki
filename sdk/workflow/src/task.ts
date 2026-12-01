@@ -33,6 +33,7 @@ import { TaskFailedError } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
+import { composeCodecs, resolveAppliedClientCodec } from "./run/codec";
 import type { WorkflowExecutionConfig } from "./run/execution/config";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
@@ -181,7 +182,13 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 
 		const attempts = 1;
 		const retryStrategy = startOptions.retry ?? { type: "never" };
-		const codec = handle[INTERNAL].resolveClientCodec();
+		const codec = composeCodecs(
+			undefined,
+			resolveAppliedClientCodec(handle[INTERNAL].client, {
+				runId: handle.run.id as WorkflowRunId,
+				clientCodecApplied: handle.run.clientCodecApplied,
+			})
+		);
 
 		const taskInfo = await handle[INTERNAL].transitionTaskState({
 			type: "create",
@@ -230,7 +237,14 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		const existingTaskState = existingTaskInfo.state;
 
 		if (existingTaskState.status === "completed") {
-			return (await handle[INTERNAL].resolveClientCodec().decode(existingTaskState.output)) as Output;
+			const codec = composeCodecs(
+				undefined,
+				resolveAppliedClientCodec(handle[INTERNAL].client, {
+					runId: handle.run.id as WorkflowRunId,
+					clientCodecApplied: handle.run.clientCodecApplied,
+				})
+			);
+			return (await codec.decode(existingTaskState.output)) as Output;
 		}
 
 		if (existingTaskState.status === "failed") {
@@ -314,10 +328,18 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			taskLogger
 		);
 
+		const codec = composeCodecs(
+			undefined,
+			resolveAppliedClientCodec(handle[INTERNAL].client, {
+				runId: handle.run.id as WorkflowRunId,
+				clientCodecApplied: handle.run.clientCodecApplied,
+			})
+		);
+
 		await handle[INTERNAL].transitionTaskState({
 			id: taskInfo.id,
 			attempts: lastAttempt,
-			state: { status: "completed", output: await handle[INTERNAL].resolveClientCodec().encode(output) },
+			state: { status: "completed", output: await codec.encode(output) },
 		});
 		taskLogger.debug("Task complete", { "aiki.attempts": lastAttempt });
 
