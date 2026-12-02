@@ -158,7 +158,7 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 
 	[INTERNAL]: {
 		client: Client<Context>;
-		workflowDefinitionCodec: WorkflowDefinitionCodec | undefined;
+		definitionCodec: WorkflowDefinitionCodec | undefined;
 		transitionStateOptimistic: (state: WorkflowRunTransitionStateRequestOptimistic["state"]) => Promise<void>;
 		transitionTaskState: (
 			request: DistributiveOmit<
@@ -229,14 +229,14 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 		private _run: WorkflowRunRecord,
 		eventsDefinition: TEvents,
 		private readonly logger: Logger,
-		workflowDefinitionCodec?: WorkflowDefinitionCodec
+		definitionCodec?: WorkflowDefinitionCodec
 	) {
 		this.api = client.api;
 		this.events = createEventSenders(client, this._run.id, eventsDefinition, this.logger);
 
 		this[INTERNAL] = {
 			client,
-			workflowDefinitionCodec,
+			definitionCodec,
 			transitionStateOptimistic: this.transitionStateOptimistic.bind(this),
 			transitionTaskState: this.transitionTaskState.bind(this),
 			assertExecutionAllowed: this.assertExecutionAllowed.bind(this),
@@ -247,19 +247,11 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 	}
 
 	private resolveInputCodec(): OpaquePayloadCodec {
-		return this.resolveSlotCodec(
-			"input",
-			this._run.definitionInputCodecApplied,
-			this[INTERNAL].workflowDefinitionCodec?.input
-		);
+		return this.resolveSlotCodec("input", this._run.definitionInputCodecApplied, this[INTERNAL].definitionCodec?.input);
 	}
 
 	private resolveOutputCodec(state: WorkflowRunStateCompleted): OpaquePayloadCodec {
-		return this.resolveSlotCodec(
-			"output",
-			state.definitionOutputCodecApplied,
-			this[INTERNAL].workflowDefinitionCodec?.output
-		);
+		return this.resolveSlotCodec("output", state.definitionOutputCodecApplied, this[INTERNAL].definitionCodec?.output);
 	}
 
 	private resolveSlotCodec(

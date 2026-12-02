@@ -455,7 +455,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	private async handler(run: Omit<WorkflowRun<Context, TEvents>, "context">, input: Input): Promise<void> {
 		const { logger } = run;
 		const { handle } = run[INTERNAL];
-		const { assertExecutionAllowed, client, workflowDefinitionCodec, transitionStateOptimistic } = handle[INTERNAL];
+		const { assertExecutionAllowed, client, definitionCodec, transitionStateOptimistic } = handle[INTERNAL];
 
 		assertExecutionAllowed();
 
@@ -474,7 +474,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		}
 
 		const outputCodec = composeCodecs(
-			workflowDefinitionCodec?.output,
+			definitionCodec?.output,
 			resolveAppliedClientCodec(client, {
 				runId: handle.run.id as WorkflowRunId,
 				clientCodecApplied: handle.run.clientCodecApplied,
@@ -484,7 +484,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		await transitionStateOptimistic({
 			status: "completed",
 			output: await outputCodec.encode(jsonOutput),
-			definitionOutputCodecApplied: workflowDefinitionCodec?.output !== undefined,
+			definitionOutputCodecApplied: definitionCodec?.output !== undefined,
 		});
 		logger.debug("Workflow complete");
 	}
