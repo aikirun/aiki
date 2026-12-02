@@ -455,12 +455,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	private async handler(run: Omit<WorkflowRun<Context, TEvents>, "context">, input: Input): Promise<void> {
 		const { logger } = run;
 		const { handle } = run[INTERNAL];
-		const {
-			assertExecutionAllowed,
-			client,
-			codec: workflowDefinitionCodec,
-			transitionStateOptimistic,
-		} = handle[INTERNAL];
+		const { assertExecutionAllowed, client, workflowDefinitionCodec, transitionStateOptimistic } = handle[INTERNAL];
 
 		assertExecutionAllowed();
 
