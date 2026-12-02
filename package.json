@@ -62,15 +62,15 @@
 		]
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
-		"@types/node": "^22.10.2",
-		"bun-types": "^1.4.4",
+		"@biomejs/biome": "2.6.9",
+		"@types/node": "^22.20.7",
+		"bun-types": "^1.4.5",
 		"husky": "^9.1.7",
 		"lint-staged": "^17.6.2",
 		"tsup": "^8.5.1",
 		"typescript": "^5.7.2",
 		"vite": "^8.3.8",
-		"vitest": "^5.1.1"
+		"vitest": "^5.1.2"
 	},
 	"overrides": {
 		"mdast-util-to-markdown": "2.1.2"
