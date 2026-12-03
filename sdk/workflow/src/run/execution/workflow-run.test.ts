@@ -32,6 +32,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
+import { TaskDefinitionOutputCodecMissingError, type TaskId } from "@aikirun/types/workflow/task";
 import { describe, expect, test, vi } from "vitest";
 
 import type { ControlFlowError } from "./control-flow-error";
@@ -60,14 +61,15 @@ function fakeWorkflowVersion(
 
 describe("executeWorkflowRun", () => {
 	describe("error classification", () => {
-		// ClientCodecMissingError, WorkflowDefinitionCodecMissingError, CodecInitFailedError,
-		// CodecEncodeFailedError, CodecDecodeFailedError and WorkflowRunStateUnknownError return
-		// false, and have their own tests below.
+		// ClientCodecMissingError, WorkflowDefinitionCodecMissingError, TaskDefinitionOutputCodecMissingError,
+		// CodecInitFailedError, CodecEncodeFailedError, CodecDecodeFailedError and
+		// WorkflowRunStateUnknownError return false, and have their own tests below.
 		const createControlFlowErrorByName: {
 			[Member in Exclude<
 				ControlFlowError,
 				| ClientCodecMissingError
 				| WorkflowDefinitionCodecMissingError
+				| TaskDefinitionOutputCodecMissingError
 				| CodecInitFailedError
 				| CodecEncodeFailedError
 				| CodecDecodeFailedError
@@ -125,6 +127,24 @@ describe("executeWorkflowRun", () => {
 				const workflowRun = runningWorkflowRunRecordFactory.build();
 				const workflowVersion = fakeWorkflowVersion(async () => {
 					throw new WorkflowDefinitionCodecMissingError(workflowRun.id as WorkflowRunId, "input");
+				});
+
+				const result = await executeWorkflowRun({
+					client,
+					workflowRun,
+					workflowVersion,
+					logger: client.logger,
+					configProvider,
+				});
+
+				expect(result).toBe(false);
+			}));
+
+		test("returns false when the handler throws TaskDefinitionOutputCodecMissingError, so the run is redelivered", () =>
+			withFakeClient(async (client) => {
+				const workflowRun = runningWorkflowRunRecordFactory.build();
+				const workflowVersion = fakeWorkflowVersion(async () => {
+					throw new TaskDefinitionOutputCodecMissingError("task-1" as TaskId);
 				});
 
 				const result = await executeWorkflowRun({
@@ -347,7 +367,7 @@ describe("executeWorkflowRun", () => {
 						{
 							id: chargeCardTaskInfo.id,
 							attempts: 1,
-							state: { status: "completed", output: asOpaquePayload("charged") },
+							state: { status: "completed", output: asOpaquePayload("charged"), definitionOutputCodecApplied: false },
 							workflowRunId: workflowRun.id,
 							expectedWorkflowRunRevision: workflowRun.revision,
 							sequence: 2,

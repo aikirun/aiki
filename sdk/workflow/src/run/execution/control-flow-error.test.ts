@@ -13,7 +13,7 @@ import {
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
 import type { TaskId } from "@aikirun/types/workflow/task";
-import { TaskFailedError } from "@aikirun/types/workflow/task";
+import { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 import { describe, expect, test } from "vitest";
 
 import { type ControlFlowError, isControlFlowError } from "./control-flow-error";
@@ -29,6 +29,7 @@ describe("isControlFlowError", () => {
 		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [] }),
 		ClientCodecMissingError: new ClientCodecMissingError(runId),
 		WorkflowDefinitionCodecMissingError: new WorkflowDefinitionCodecMissingError(runId, "input"),
+		TaskDefinitionOutputCodecMissingError: new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),
 		CodecInitFailedError: new CodecInitFailedError(new Error("No keyring available")),
 		CodecEncodeFailedError: new CodecEncodeFailedError(new Error("Key 2025-06 not found")),
 		CodecDecodeFailedError: new CodecDecodeFailedError(new Error("No codec named aes-v1")),

@@ -13,6 +13,7 @@ import type { RetryStrategy } from "@aikirun/lib/retry";
 import { getRetryParams } from "@aikirun/lib/retry";
 import type { Serializable, SerializableError } from "@aikirun/lib/serializable";
 import { createSerializableError } from "@aikirun/lib/serializable";
+import type { Codec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { UnconsumedManifestEntries, WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
@@ -29,11 +30,17 @@ import type {
 	TaskStartOptions,
 	TaskStateAwaitingRetry,
 } from "@aikirun/types/workflow/task";
-import { TaskFailedError } from "@aikirun/types/workflow/task";
+import { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
-import { composeCodecs, resolveAppliedClientCodec } from "./run/codec";
+import {
+	type CreateDefinitionCodec,
+	composeCodecs,
+	instantiateCodec,
+	type OpaquePayloadCodec,
+	resolveAppliedClientCodec,
+} from "./run/codec";
 import type { WorkflowExecutionConfig } from "./run/execution/config";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
@@ -94,13 +101,17 @@ type UnknownWorkflowRunHandle = WorkflowRunHandle<unknown, unknown>;
  * const result = await chargeCard.start(run, { cardId: "123", amount: 9999 });
  * ```
  */
-export function task<Input = void, Output = void>(
-	params: TaskParams<Input, Output> & Serializable<Input, "input"> & Serializable<Output, "output">
+export function task<Input = void, Output = void, EncodedInput = never, EncodedOutput = never>(
+	params: TaskParams<Input, Output, EncodedInput, EncodedOutput> &
+		Serializable<Input, "input"> &
+		Serializable<Output, "output"> &
+		Serializable<EncodedInput, "codec.input"> &
+		Serializable<EncodedOutput, "codec.output">
 ): Task<Input, Output> {
 	return new TaskImpl(params);
 }
 
-export interface TaskParams<Input, Output> {
+export interface TaskParams<Input, Output, EncodedInput = never, EncodedOutput = never> {
 	name: string;
 	handler: (input: Input) => Promise<Output>;
 	retry?: RetryStrategy;
@@ -108,6 +119,21 @@ export interface TaskParams<Input, Output> {
 		input?: StandardSchemaV1<Input>;
 		output?: StandardSchemaV1<Output>;
 	}>;
+	/**
+	 * Optional codecs for this task's input and output. Composed with the client's codec at the
+	 * call site and again at consumption: definition encodes first, client wraps; decode reverses
+	 * that order. Does not replace the client codec. Independent of any workflow definition codec.
+	 *
+	 * Each start and each replay builds its own codec from these factories, so keep any state that
+	 * should outlive a start or a replay outside the factory.
+	 *
+	 * Completed outputs a definition codec writes record whether it did (`definitionOutputCodecApplied`).
+	 * Stored task inputs are never decoded, so they carry no such flag. Adding or removing an output
+	 * codec on a task that has stored results is safe: readers honour the stored declaration, and
+	 * refuse with `TaskDefinitionOutputCodecMissingError` when a payload was written with a definition codec
+	 * that is no longer present.
+	 */
+	codec?: CreateDefinitionCodec<EncodedInput, EncodedOutput>;
 }
 
 export interface Task<Input, Output> {
@@ -125,7 +151,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	private readonly startOptionsBuilder: ObjectBuilder<TaskStartOptions>;
 
 	constructor(
-		private readonly params: TaskParams<Input, Output>,
+		private readonly params: TaskParams<Input, Output, unknown, unknown>,
 		startOptionsBuilder?: ObjectBuilder<TaskStartOptions>
 	) {
 		this.name = params.name as TaskName;
@@ -182,19 +208,14 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 
 		const attempts = 1;
 		const retryStrategy = startOptions.retry ?? { type: "never" };
-		const codec = composeCodecs(
-			undefined,
-			resolveAppliedClientCodec(handle[INTERNAL].client, {
-				runId: handle.run.id as WorkflowRunId,
-				clientCodecApplied: handle.run.clientCodecApplied,
-			})
-		);
+		const definitionInputCodec = instantiateCodec(this.params.codec?.input, logger);
+		const inputCodec = this.resolveTaskCodec(handle, definitionInputCodec);
 
 		const taskInfo = await handle[INTERNAL].transitionTaskState({
 			type: "create",
 			taskName: this.name,
 			options: startOptions,
-			input: await codec.encode(input),
+			input: await inputCodec.encode(input),
 			inputHash,
 		});
 
@@ -216,12 +237,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			taskLogger
 		);
 
-		await handle[INTERNAL].transitionTaskState({
-			id: taskInfo.id,
-			attempts: lastAttempt,
-			state: { status: "completed", output: await codec.encode(output) },
-		});
-		taskLogger.debug("Task complete", { "aiki.attempts": lastAttempt });
+		await this.completeTask(handle, taskInfo.id as TaskId, output, lastAttempt, taskLogger);
 
 		return output;
 	}
@@ -237,14 +253,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		const existingTaskState = existingTaskInfo.state;
 
 		if (existingTaskState.status === "completed") {
-			const codec = composeCodecs(
-				undefined,
-				resolveAppliedClientCodec(handle[INTERNAL].client, {
-					runId: handle.run.id as WorkflowRunId,
-					clientCodecApplied: handle.run.clientCodecApplied,
-				})
-			);
-			return (await codec.decode(existingTaskState.output)) as Output;
+			return this.decodeCompletedTaskOutput(handle, existingTaskInfo.id as TaskId, existingTaskState, logger);
 		}
 
 		if (existingTaskState.status === "failed") {
@@ -328,22 +337,61 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			taskLogger
 		);
 
-		const codec = composeCodecs(
-			undefined,
-			resolveAppliedClientCodec(handle[INTERNAL].client, {
-				runId: handle.run.id as WorkflowRunId,
-				clientCodecApplied: handle.run.clientCodecApplied,
-			})
-		);
-
-		await handle[INTERNAL].transitionTaskState({
-			id: taskInfo.id,
-			attempts: lastAttempt,
-			state: { status: "completed", output: await codec.encode(output) },
-		});
-		taskLogger.debug("Task complete", { "aiki.attempts": lastAttempt });
+		await this.completeTask(handle, taskInfo.id as TaskId, output, lastAttempt, taskLogger);
 
 		return output;
+	}
+
+	private async completeTask(
+		handle: UnknownWorkflowRunHandle,
+		taskId: TaskId,
+		output: Output,
+		attempts: number,
+		taskLogger: Logger
+	): Promise<void> {
+		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, taskLogger);
+		const outputCodec = this.resolveTaskCodec(handle, definitionOutputCodec);
+
+		await handle[INTERNAL].transitionTaskState({
+			id: taskId,
+			attempts,
+			state: {
+				status: "completed",
+				output: await outputCodec.encode(output),
+				definitionOutputCodecApplied: definitionOutputCodec !== undefined,
+			},
+		});
+
+		taskLogger.debug("Task complete", { "aiki.attempts": attempts });
+	}
+
+	private resolveTaskCodec(
+		handle: UnknownWorkflowRunHandle,
+		definitionCodec: Codec<unknown> | undefined
+	): OpaquePayloadCodec {
+		const clientCodec = resolveAppliedClientCodec(handle[INTERNAL].client, {
+			runId: handle.run.id as WorkflowRunId,
+			clientCodecApplied: handle.run.clientCodecApplied,
+		});
+
+		return composeCodecs(definitionCodec, clientCodec);
+	}
+
+	private async decodeCompletedTaskOutput(
+		handle: UnknownWorkflowRunHandle,
+		taskId: TaskId,
+		state: Extract<TaskInfo["state"], { status: "completed" }>,
+		logger: Logger
+	): Promise<Output> {
+		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, logger);
+		if (state.definitionOutputCodecApplied && !definitionOutputCodec) {
+			throw new TaskDefinitionOutputCodecMissingError(taskId);
+		}
+
+		const codec = this.resolveTaskCodec(handle, state.definitionOutputCodecApplied ? definitionOutputCodec : undefined);
+		const output = await codec.decode(state.output);
+
+		return output as Output;
 	}
 
 	private async tryExecuteTask(

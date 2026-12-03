@@ -34,12 +34,12 @@ export {
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
 export type { TaskId, TaskInfo, TaskName, TaskState, TaskStatus } from "@aikirun/types/workflow/task";
-export { TaskFailedError } from "@aikirun/types/workflow/task";
+export { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 
 export type { WorkflowRegistry } from "./registry";
 export { workflowRegistry } from "./registry";
 export type { WorkflowRun } from "./run";
-export type { CreateWorkflowDefinitionCodec } from "./run/codec";
+export type { CreateDefinitionCodec } from "./run/codec";
 export type { EventDefinition } from "./run/event/definition";
 export { event } from "./run/event/definition";
 export type { EventMulticaster, EventMulticasters } from "./run/event/multicaster";
