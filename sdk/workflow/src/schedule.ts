@@ -6,7 +6,7 @@ import type { Client } from "@aikirun/types/client";
 import type { ScheduleActivateOptions, ScheduleId, ScheduleOverlapPolicy, ScheduleSpec } from "@aikirun/types/schedule";
 import { INTERNAL } from "@aikirun/types/symbols";
 
-import { instantiateCodec, resolveInputCodec } from "./run/codec";
+import { instantiateCodec, resolveWorkflowInputCodec } from "./run/codec";
 import type { EventsDefinition } from "./run/event/definition";
 import type { WorkflowVersion } from "./workflow-version";
 
@@ -77,7 +77,7 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 	const workflowRunInput = args[0];
 	const { hasher: clientHasher, codec: clientCodec } = client[INTERNAL];
 	const workflowRunOptions = workflow[INTERNAL].runOptions();
-	const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+	const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 		definitionCodec: instantiateCodec(workflow[INTERNAL].codec?.input, client.logger),
 		clientCodec,
 		policy: workflowRunOptions.clientCodecPolicy,

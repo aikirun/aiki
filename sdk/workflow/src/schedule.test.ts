@@ -9,6 +9,7 @@ import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { Client } from "@aikirun/types/client";
 import type { ScheduleId } from "@aikirun/types/schedule";
 import { INTERNAL } from "@aikirun/types/symbols";
+import { CodecInitFailedError } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
 import { schedule } from "./schedule";
@@ -279,6 +280,27 @@ describe("schedule", () => {
 					workflowWithCodec,
 					workflowRunInput
 				);
+			}));
+
+		test("throws CodecInitFailedError when the workflow definition input codec factory throws", () =>
+			withFakeClient(async (client) => {
+				const initError = new Error("input factory failed");
+				const workflowWithCodec = workflow({ name: "sync-inventory-codec" }).v("1.0.0", {
+					handler: async (_run, _input: { warehouseId: string }) => {},
+					codec: {
+						input: () => {
+							throw initError;
+						},
+					},
+				});
+
+				const activating = schedule({ type: "interval", every: { seconds: 1 } }).activate(
+					client,
+					workflowWithCodec,
+					workflowRunInput
+				);
+				await expect(activating).rejects.toBeInstanceOf(CodecInitFailedError);
+				await expect(activating).rejects.toMatchObject({ cause: initError });
 			}));
 	});
 

@@ -660,42 +660,6 @@ describe("task", () => {
 				expect(await sendEmail.start(run, input)).toBe(output);
 			}));
 
-		test("does not decode through the task definition codec when replaying a completed task that recorded definitionOutputCodecApplied false", () =>
-			withFakeClient(async (client) => {
-				const input = { to: "info@aiki.run" };
-				const output = "previously-sent";
-				const inputHash = await hashInput(input);
-				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
-				const recordedTask = completedTaskInfoFactory.build({
-					name: "send-email",
-					state: { output: asOpaquePayload(output), definitionOutputCodecApplied: false },
-				});
-				const runRecord = runningWorkflowRunRecordFactory.build({
-					tasks: { [address]: [recordedTask] },
-				});
-				const run = createTestWorkflowRun(client, runRecord);
-
-				let handlerCalls = 0;
-				const sendEmail = task<{ to: string }, string, never, { def: string }>({
-					name: "send-email",
-					handler: async () => {
-						handlerCalls++;
-						return "freshly-sent";
-					},
-					codec: {
-						output: () => ({
-							encode: async (payload) => ({ def: payload as string }),
-							decode: async () => {
-								throw new Error("definition output codec must not run when definitionOutputCodecApplied is false");
-							},
-						}),
-					},
-				});
-
-				expect(await sendEmail.start(run, input)).toBe(output);
-				expect(handlerCalls).toBe(0);
-			}));
-
 		test("decodes through the client codec only when replaying a completed task that recorded definitionOutputCodecApplied false even though a definition codec is present", () =>
 			withFakeClient(async (client) => {
 				const input = { to: "info@aiki.run" };
@@ -779,60 +743,98 @@ describe("task", () => {
 				expect(handlerCalls).toBe(0);
 			}));
 
-		test("does not instantiate the output codec when the task fails before completing", () =>
+		test("throws CodecInitFailedError without running the handler when the task definition output codec factory throws on start", () =>
 			withFakeClient(async (client) => {
-				const input = { to: "info@aiki.run" };
-				const inputHash = await hashInput(input);
+				const initError = new Error("output factory failed");
 				const runRecord = runningWorkflowRunRecordFactory.build();
 				const run = createTestWorkflowRun(client, runRecord);
-				const runningTaskInfo = runningTaskInfoFactory.build({ name: "send-email" });
 
-				const sendEmail = task<{ to: string }, string, { def: { to: string } }, never>({
+				let handlerCalls = 0;
+				const sendEmail = task({
 					name: "send-email",
-					handler: async () => {
-						throw new Error("handler failed");
+					handler: async (to: string): Promise<string> => {
+						handlerCalls++;
+						return `Sent to ${to}`;
 					},
 					codec: {
-						input: () => ({
-							encode: async (payload) => ({ def: payload as { to: string } }),
-							decode: async (payload) => (payload as { def: { to: string } }).def,
-						}),
 						output: () => {
-							throw new Error("output codec must not be instantiated when task fails");
+							throw initError;
 						},
 					},
 				});
 
-				client.api.task.transitionStateV1
-					.once(
-						{
-							type: "create",
-							taskName: sendEmail.name,
-							options: {},
-							input: asOpaquePayload({ def: input }),
-							inputHash,
-							workflowRunId: runRecord.id,
-							expectedWorkflowRunRevision: runRecord.revision,
-							sequence: 1,
-						},
-						{ taskInfo: runningTaskInfo }
-					)
-					.once(
-						{
-							id: runningTaskInfo.id,
-							attempts: 1,
-							state: {
-								status: "failed",
-								error: { name: "Error", message: "handler failed", stack: expect.any(String) },
-							},
-							workflowRunId: runRecord.id,
-							expectedWorkflowRunRevision: runRecord.revision,
-							sequence: 2,
-						},
-						{ taskInfo: runningTaskInfo }
-					);
+				const starting = sendEmail.start(run, "info@aiki.run");
+				await expect(starting).rejects.toBeInstanceOf(CodecInitFailedError);
+				await expect(starting).rejects.toMatchObject({ cause: initError });
+				expect(handlerCalls).toBe(0);
+			}));
 
-				await expect(sendEmail.start(run, input)).rejects.toBeInstanceOf(TaskFailedError);
+		test("throws CodecInitFailedError without running the handler when the task definition output codec factory throws on retry", () =>
+			withFakeClient(async (client) => {
+				const initError = new Error("output factory failed");
+				const input = "info@aiki.run";
+				const inputHash = await hashInput(input);
+				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
+				const runningTaskInfo = runningTaskInfoFactory.build({ name: "send-email", attempts: 1 });
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [address]: [runningTaskInfo] },
+				});
+				const run = createTestWorkflowRun(client, runRecord);
+
+				let handlerCalls = 0;
+				const sendEmail = task({
+					name: "send-email",
+					handler: async (to: string): Promise<string> => {
+						handlerCalls++;
+						return `Sent to ${to}`;
+					},
+					codec: {
+						output: () => {
+							throw initError;
+						},
+					},
+				});
+
+				const starting = sendEmail.start(run, input);
+				await expect(starting).rejects.toBeInstanceOf(CodecInitFailedError);
+				await expect(starting).rejects.toMatchObject({ cause: initError });
+				expect(handlerCalls).toBe(0);
+			}));
+
+		test("throws CodecInitFailedError when the task definition output codec factory throws when replaying a completed task", () =>
+			withFakeClient(async (client) => {
+				const initError = new Error("output factory failed");
+				const input = { to: "info@aiki.run" };
+				const storedOutput = asOpaquePayload({ def: "previously-sent" });
+				const inputHash = await hashInput(input);
+				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
+				const recordedTask = completedTaskInfoFactory.build({
+					name: "send-email",
+					state: { output: storedOutput, definitionOutputCodecApplied: true },
+				});
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [address]: [recordedTask] },
+				});
+				const run = createTestWorkflowRun(client, runRecord);
+
+				let handlerCalls = 0;
+				const sendEmail = task<{ to: string }, string, never, { def: string }>({
+					name: "send-email",
+					handler: async () => {
+						handlerCalls++;
+						return "freshly-sent";
+					},
+					codec: {
+						output: () => {
+							throw initError;
+						},
+					},
+				});
+
+				const starting = sendEmail.start(run, input);
+				await expect(starting).rejects.toBeInstanceOf(CodecInitFailedError);
+				await expect(starting).rejects.toMatchObject({ cause: initError });
+				expect(handlerCalls).toBe(0);
 			}));
 
 		test("does not apply the workflow definition codec to task input or output", () =>

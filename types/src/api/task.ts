@@ -1,3 +1,5 @@
+import type { OptionalProp } from "@aikirun/lib/object";
+
 import type { OpaquePayload } from "../payload";
 import type {
 	TaskInfo,
@@ -48,9 +50,7 @@ export interface TransitionTaskStateToRunningRetry extends TransitionTaskStateBa
 
 export type TransitionTaskStateToRunning = TransitionTaskStateToRunningCreate | TransitionTaskStateToRunningRetry;
 
-export type TaskStateCompletedRequest = Omit<TaskStateCompleted, "definitionOutputCodecApplied"> & {
-	definitionOutputCodecApplied?: boolean;
-};
+export type TaskStateCompletedRequest = OptionalProp<TaskStateCompleted, "definitionOutputCodecApplied">;
 
 export interface TransitionTaskStateToCompleted extends TransitionTaskStateBase {
 	id: string;

@@ -1,5 +1,4 @@
 import { delay } from "@aikirun/lib/async";
-import type { ConfigProvider } from "@aikirun/lib/config";
 import { getCompositeId } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import {
@@ -29,13 +28,13 @@ import type {
 	TaskName,
 	TaskStartOptions,
 	TaskStateAwaitingRetry,
+	TaskStateCompleted,
 } from "@aikirun/types/workflow/task";
 import { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
 import { composeCodecs, instantiateCodec, type OpaquePayloadCodec, resolveAppliedClientCodec } from "./run/codec";
-import type { WorkflowExecutionConfig } from "./run/execution/config";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
 import { isRequestInvalid, type WorkflowRunHandle } from "./run/handle/workflow-run";
@@ -183,7 +182,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	): Promise<Output> {
 		const {
 			logger,
-			[INTERNAL]: { handle, hasher, replayManifest, configProvider },
+			[INTERNAL]: { handle, hasher, replayManifest },
 		} = run;
 
 		const inputRaw = args[0];
@@ -199,10 +198,10 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		if (replayManifest.hasUnconsumedEntries()) {
 			const existingTaskInfo = replayManifest.consumeNextTask(address);
 			if (existingTaskInfo) {
-				return this.getExistingTaskResult(handle, executionTracker, input, existingTaskInfo, configProvider, logger);
+				return this.getExistingTaskResult(run, executionTracker, input, existingTaskInfo);
 			}
 
-			await this.throwNonDeterminismError(handle, inputHash, replayManifest.getUnconsumedEntries(), logger);
+			await this.throwNonDeterminismError(run, inputHash, replayManifest.getUnconsumedEntries());
 		}
 
 		const attempts = 1;
@@ -218,41 +217,19 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			inputHash,
 		});
 
-		const taskLogger = logger.child({
-			"aiki.taskName": this.name,
-			"aiki.taskId": taskInfo.id,
-		});
-
-		taskLogger.debug("Task started", { "aiki.attempts": attempts });
-
-		const { output, lastAttempt } = await this.tryExecuteTask(
-			handle,
-			executionTracker,
-			input,
-			taskInfo.id as TaskId,
-			retryStrategy,
-			attempts,
-			configProvider,
-			taskLogger
-		);
-
-		await this.completeTask(handle, taskInfo.id as TaskId, output, lastAttempt, taskLogger);
-
-		return output;
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts);
 	}
 
 	private async getExistingTaskResult(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		executionTracker: TaskExecutionTracker,
 		input: Input,
-		existingTaskInfo: TaskInfo,
-		configProvider: ConfigProvider<WorkflowExecutionConfig>,
-		logger: Logger
+		existingTaskInfo: TaskInfo
 	) {
 		const existingTaskState = existingTaskInfo.state;
 
 		if (existingTaskState.status === "completed") {
-			return this.decodeCompletedTaskOutput(handle, existingTaskInfo.id as TaskId, existingTaskState, logger);
+			return this.decodeCompletedTaskOutput(run, existingTaskInfo.id as TaskId, existingTaskState);
 		}
 
 		if (existingTaskState.status === "failed") {
@@ -272,88 +249,71 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		}
 		const retryStrategy = existingTaskInfo.options?.retry ?? { type: "never" };
 		if (existingTaskState.status === "awaiting_retry") {
-			await this.assertRetryIsDue(
-				handle,
-				executionTracker,
-				existingTaskInfo.id as TaskId,
-				existingTaskState,
-				configProvider,
-				logger
-			);
+			await this.assertRetryIsDue(run, executionTracker, existingTaskInfo.id as TaskId, existingTaskState);
 		}
 
-		logger.debug("Retrying task", {
+		run.logger.debug("Retrying task", {
 			"aiki.taskName": this.name,
 			"aiki.taskId": existingTaskInfo.id,
 			"aiki.attempts": attempts,
 			"aiki.taskStatus": existingTaskState.status,
 		});
 
-		return this.retryExecute(
-			handle,
-			executionTracker,
-			input,
-			existingTaskInfo.id,
-			retryStrategy,
-			attempts,
-			configProvider,
-			logger
-		);
+		return this.retryExecute(run, executionTracker, input, existingTaskInfo.id, retryStrategy, attempts);
 	}
 
 	private async retryExecute(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		executionTracker: TaskExecutionTracker,
 		input: Input,
 		taskId: string,
 		retryStrategy: RetryStrategy,
-		previousAttempts: number,
-		configProvider: ConfigProvider<WorkflowExecutionConfig>,
-		logger: Logger
+		previousAttempts: number
 	): Promise<Output> {
 		const attempts = previousAttempts + 1;
 
-		const taskInfo = await handle[INTERNAL].transitionTaskState({
+		const taskInfo = await run[INTERNAL].handle[INTERNAL].transitionTaskState({
 			type: "retry",
 			id: taskId,
 			attempts,
 		});
 
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts);
+	}
+
+	private async executeTask(
+		run: UnknownWorkflowRun,
+		executionTracker: TaskExecutionTracker,
+		input: Input,
+		taskId: TaskId,
+		retryStrategy: RetryStrategy,
+		attempts: number
+	): Promise<Output> {
+		const {
+			logger,
+			[INTERNAL]: { handle },
+		} = run;
+		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, logger);
+		const outputCodec = this.resolveTaskCodec(handle, definitionOutputCodec);
 		const taskLogger = logger.child({
 			"aiki.taskName": this.name,
-			"aiki.taskId": taskInfo.id,
+			"aiki.taskId": taskId,
 		});
 		taskLogger.debug("Task started", { "aiki.attempts": attempts });
 
 		const { output, lastAttempt } = await this.tryExecuteTask(
-			handle,
+			run,
 			executionTracker,
 			input,
-			taskInfo.id as TaskId,
+			taskId,
 			retryStrategy,
 			attempts,
-			configProvider,
 			taskLogger
 		);
 
-		await this.completeTask(handle, taskInfo.id as TaskId, output, lastAttempt, taskLogger);
-
-		return output;
-	}
-
-	private async completeTask(
-		handle: UnknownWorkflowRunHandle,
-		taskId: TaskId,
-		output: Output,
-		attempts: number,
-		taskLogger: Logger
-	): Promise<void> {
-		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, taskLogger);
-		const outputCodec = this.resolveTaskCodec(handle, definitionOutputCodec);
-
 		await handle[INTERNAL].transitionTaskState({
 			id: taskId,
-			attempts,
+			attempts: lastAttempt,
 			state: {
 				status: "completed",
 				output: await outputCodec.encode(output),
@@ -361,7 +321,9 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			},
 		});
 
-		taskLogger.debug("Task complete", { "aiki.attempts": attempts });
+		taskLogger.debug("Task complete", { "aiki.attempts": lastAttempt });
+
+		return output;
 	}
 
 	private resolveTaskCodec(
@@ -377,11 +339,14 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	}
 
 	private async decodeCompletedTaskOutput(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		taskId: TaskId,
-		state: Extract<TaskInfo["state"], { status: "completed" }>,
-		logger: Logger
+		state: TaskStateCompleted
 	): Promise<Output> {
+		const {
+			logger,
+			[INTERNAL]: { handle },
+		} = run;
 		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, logger);
 		if (state.definitionOutputCodecApplied && !definitionOutputCodec) {
 			throw new TaskDefinitionOutputCodecMissingError(taskId);
@@ -394,15 +359,15 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	}
 
 	private async tryExecuteTask(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		executionTracker: TaskExecutionTracker,
 		input: Input,
 		taskId: TaskId,
 		retryStrategy: RetryStrategy,
 		currentAttempt: number,
-		configProvider: ConfigProvider<WorkflowExecutionConfig>,
 		logger: Logger
 	): Promise<{ output: Output; lastAttempt: number }> {
+		const { handle, configProvider } = run[INTERNAL];
 		let attempts = currentAttempt;
 
 		while (true) {
@@ -549,11 +514,14 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	}
 
 	private async throwNonDeterminismError(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		inputHash: string,
-		unconsumedManifestEntries: UnconsumedManifestEntries,
-		logger: Logger
+		unconsumedManifestEntries: UnconsumedManifestEntries
 	): Promise<never> {
+		const {
+			logger,
+			[INTERNAL]: { handle },
+		} = run;
 		logger.error("Replay divergence", {
 			"aiki.taskName": this.name,
 			"aiki.inputHash": inputHash,
@@ -569,13 +537,15 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	}
 
 	private async assertRetryIsDue(
-		handle: UnknownWorkflowRunHandle,
+		run: UnknownWorkflowRun,
 		executionTracker: TaskExecutionTracker,
 		taskId: TaskId,
-		taskState: TaskStateAwaitingRetry,
-		configProvider: ConfigProvider<WorkflowExecutionConfig>,
-		logger: Logger
+		taskState: TaskStateAwaitingRetry
 	): Promise<void> {
+		const {
+			logger,
+			[INTERNAL]: { handle, configProvider },
+		} = run;
 		const remainingDelayMs = taskState.nextAttemptAt - Date.now();
 		if (remainingDelayMs > configProvider.config.maxInlineWaitMs) {
 			executionTracker.awaitingRetry();

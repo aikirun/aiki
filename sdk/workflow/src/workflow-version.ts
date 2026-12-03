@@ -42,7 +42,7 @@ import {
 	composeCodecs,
 	instantiateWorkflowDefinitionCodec,
 	resolveAppliedClientCodec,
-	resolveInputCodec,
+	resolveWorkflowInputCodec,
 } from "./run/codec";
 import type { EventsDefinition } from "./run/event/definition";
 import { createEventMulticasters, type EventMulticasters } from "./run/event/multicaster";
@@ -222,7 +222,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		let input = args[0];
 		const { hasher: clientHasher, codec: clientCodec } = client[INTERNAL];
 		const definitionCodec = instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, client.logger);
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec: definitionCodec?.input,
 			clientCodec,
 			policy: startOptions.clientCodecPolicy,
@@ -341,7 +341,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			return this.failRun(parentRunHandle, { attempts: parentRunHandle.run.attempts, err }, parentRunLogger);
 		}
 
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec: definitionCodec?.input,
 			clientCodec: client[INTERNAL].codec,
 			policy: startOptions.clientCodecPolicy,

@@ -126,7 +126,7 @@ export function composeCodecs(
  * Composes the definition input codec with the client codec chosen by policy.
  * `clientCodecApplied` reflects only the client layer; `definitionInputCodecApplied` only the definition.
  */
-export function resolveInputCodec(params: {
+export function resolveWorkflowInputCodec(params: {
 	definitionCodec: Codec<unknown> | undefined;
 	clientCodec: Codec<unknown> | undefined;
 	policy: ClientCodecPolicy | undefined;

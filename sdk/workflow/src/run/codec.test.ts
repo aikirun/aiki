@@ -17,7 +17,7 @@ import {
 	instantiateWorkflowDefinitionCodec,
 	noopCodec,
 	resolveAppliedClientCodec,
-	resolveInputCodec,
+	resolveWorkflowInputCodec,
 	toOpaquePayloadCodec,
 } from "./codec";
 
@@ -216,7 +216,7 @@ describe("composeCodecs", () => {
 	});
 });
 
-describe("resolveInputCodec", () => {
+describe("resolveWorkflowInputCodec", () => {
 	const definitionCodec = {
 		encode: async (payload: unknown) => ({ def: payload }),
 		decode: async (payload: unknown) => {
@@ -233,7 +233,7 @@ describe("resolveInputCodec", () => {
 	};
 
 	test("composes definition inside client when both are present", async () => {
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec,
 			clientCodec,
 			policy: undefined,
@@ -247,7 +247,7 @@ describe("resolveInputCodec", () => {
 	});
 
 	test("applies only the definition when the client codec is skipped", async () => {
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec,
 			clientCodec,
 			policy: "skip",
@@ -261,7 +261,7 @@ describe("resolveInputCodec", () => {
 	});
 
 	test("applies only the client when no definition codec is set", async () => {
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec: undefined,
 			clientCodec,
 			policy: "apply",
@@ -274,7 +274,7 @@ describe("resolveInputCodec", () => {
 	});
 
 	test("is a no-op when neither layer is present", async () => {
-		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
+		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec: undefined,
 			clientCodec: undefined,
 			policy: undefined,
