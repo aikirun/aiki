@@ -45,7 +45,7 @@ export function instantiateCodec(create: CreateCodec<unknown> | undefined, logge
 }
 
 /**
- * Instantiates definition codecs from their factories. A factory can throw anything, so its
+ * Instantiates workflow definition codecs from their factories. A factory can throw anything, so its
  * errors are wrapped in `CodecInitFailedError` for the SDK to recognise, with the factory's
  * error as the cause.
  */
@@ -58,12 +58,15 @@ export function instantiateWorkflowDefinitionCodec(
 	}
 
 	const codec: WorkflowDefinitionCodec = {};
+
 	if (create.input) {
 		codec.input = instantiateCodec(create.input, logger);
 	}
+
 	if (create.output) {
 		codec.output = instantiateCodec(create.output, logger);
 	}
+
 	return codec;
 }
 

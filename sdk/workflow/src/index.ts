@@ -34,7 +34,7 @@ export {
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
 export type { TaskId, TaskInfo, TaskName, TaskState, TaskStatus } from "@aikirun/types/workflow/task";
-export { TaskFailedError } from "@aikirun/types/workflow/task";
+export { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 
 export type { WorkflowRegistry } from "./registry";
 export { workflowRegistry } from "./registry";
@@ -52,7 +52,7 @@ export type { WorkflowRunHandle, WorkflowRunWaitOptions } from "./run/handle/wor
 export type { ScheduleDefinition, ScheduleHandle, ScheduleParams } from "./schedule";
 export { schedule } from "./schedule";
 export { getSystemWorkflows } from "./system";
-export type { Task, TaskParams } from "./task";
+export type { CreateTaskDefinitionCodec, Task, TaskParams } from "./task";
 export { task } from "./task";
 export type { Workflow, WorkflowParams } from "./workflow";
 export { workflow } from "./workflow";
