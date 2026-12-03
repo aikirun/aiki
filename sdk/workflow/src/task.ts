@@ -12,7 +12,7 @@ import type { RetryStrategy } from "@aikirun/lib/retry";
 import { getRetryParams } from "@aikirun/lib/retry";
 import type { Serializable, SerializableError } from "@aikirun/lib/serializable";
 import { createSerializableError } from "@aikirun/lib/serializable";
-import type { Codec, CreateCodec } from "@aikirun/types/infra/codec";
+import type { CreateCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { UnconsumedManifestEntries, WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
@@ -206,8 +206,8 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 
 		const attempts = 1;
 		const retryStrategy = startOptions.retry ?? { type: "never" };
-		const definitionInputCodec = instantiateCodec(this.params.codec?.input, logger);
-		const inputCodec = this.resolveTaskCodec(handle, definitionInputCodec);
+		const inputCodec = this.resolveTaskCodec(run, this.params.codec?.input);
+		const outputCodec = this.resolveTaskCodec(run, this.params.codec?.output);
 
 		const taskInfo = await handle[INTERNAL].transitionTaskState({
 			type: "create",
@@ -217,7 +217,10 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			inputHash,
 		});
 
-		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts);
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, {
+			codec: outputCodec,
+			definitionOutputCodecApplied: this.params.codec?.output !== undefined,
+		});
 	}
 
 	private async getExistingTaskResult(
@@ -270,6 +273,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		retryStrategy: RetryStrategy,
 		previousAttempts: number
 	): Promise<Output> {
+		const outputCodec = this.resolveTaskCodec(run, this.params.codec?.output);
 		const attempts = previousAttempts + 1;
 
 		const taskInfo = await run[INTERNAL].handle[INTERNAL].transitionTaskState({
@@ -278,7 +282,10 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			attempts,
 		});
 
-		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts);
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, {
+			codec: outputCodec,
+			definitionOutputCodecApplied: this.params.codec?.output !== undefined,
+		});
 	}
 
 	private async executeTask(
@@ -287,14 +294,13 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		input: Input,
 		taskId: TaskId,
 		retryStrategy: RetryStrategy,
-		attempts: number
+		attempts: number,
+		outputCodec: { codec: OpaquePayloadCodec; definitionOutputCodecApplied: boolean }
 	): Promise<Output> {
 		const {
 			logger,
 			[INTERNAL]: { handle },
 		} = run;
-		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, logger);
-		const outputCodec = this.resolveTaskCodec(handle, definitionOutputCodec);
 		const taskLogger = logger.child({
 			"aiki.taskName": this.name,
 			"aiki.taskId": taskId,
@@ -316,8 +322,8 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			attempts: lastAttempt,
 			state: {
 				status: "completed",
-				output: await outputCodec.encode(output),
-				definitionOutputCodecApplied: definitionOutputCodec !== undefined,
+				output: await outputCodec.codec.encode(output),
+				definitionOutputCodecApplied: outputCodec.definitionOutputCodecApplied,
 			},
 		});
 
@@ -327,9 +333,14 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 	}
 
 	private resolveTaskCodec(
-		handle: UnknownWorkflowRunHandle,
-		definitionCodec: Codec<unknown> | undefined
+		run: UnknownWorkflowRun,
+		createDefinitionCodec: CreateCodec<unknown> | undefined
 	): OpaquePayloadCodec {
+		const {
+			logger,
+			[INTERNAL]: { handle },
+		} = run;
+		const definitionCodec = instantiateCodec(createDefinitionCodec, logger);
 		const clientCodec = resolveAppliedClientCodec(handle[INTERNAL].client, {
 			runId: handle.run.id as WorkflowRunId,
 			clientCodecApplied: handle.run.clientCodecApplied,
@@ -343,16 +354,15 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		taskId: TaskId,
 		state: TaskStateCompleted
 	): Promise<Output> {
-		const {
-			logger,
-			[INTERNAL]: { handle },
-		} = run;
-		const definitionOutputCodec = instantiateCodec(this.params.codec?.output, logger);
-		if (state.definitionOutputCodecApplied && !definitionOutputCodec) {
+		const createDefinitionOutputCodec = this.params.codec?.output;
+		if (state.definitionOutputCodecApplied && !createDefinitionOutputCodec) {
 			throw new TaskDefinitionOutputCodecMissingError(taskId);
 		}
 
-		const codec = this.resolveTaskCodec(handle, state.definitionOutputCodecApplied ? definitionOutputCodec : undefined);
+		const codec = this.resolveTaskCodec(
+			run,
+			state.definitionOutputCodecApplied ? createDefinitionOutputCodec : undefined
+		);
 		const output = await codec.decode(state.output);
 
 		return output as Output;
