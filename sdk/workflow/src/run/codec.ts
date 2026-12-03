@@ -18,12 +18,12 @@ export interface OpaquePayloadCodec {
 	decode(payload: OpaquePayload | undefined): Promise<unknown>;
 }
 
-export type DefinitionCodec = {
+export type WorkflowDefinitionCodec = {
 	input?: Codec<unknown>;
 	output?: Codec<unknown>;
 };
 
-export type CreateDefinitionCodec<EncodedInput = never, EncodedOutput = never> = RequireAtLeastOneProp<{
+export type CreateWorkflowDefinitionCodec<EncodedInput = never, EncodedOutput = never> = RequireAtLeastOneProp<{
 	input?: CreateCodec<EncodedInput>;
 	output?: CreateCodec<EncodedOutput>;
 }>;
@@ -45,19 +45,19 @@ export function instantiateCodec(create: CreateCodec<unknown> | undefined, logge
 }
 
 /**
- * Instantiates definition codecs from their factories. A factory can throw anything, so its
+ * Instantiates workflow definition codecs from their factories. A factory can throw anything, so its
  * errors are wrapped in `CodecInitFailedError` for the SDK to recognise, with the factory's
  * error as the cause.
  */
-export function instantiateDefinitionCodec(
-	create: CreateDefinitionCodec<unknown, unknown> | undefined,
+export function instantiateWorkflowDefinitionCodec(
+	create: CreateWorkflowDefinitionCodec<unknown, unknown> | undefined,
 	logger: Logger
-): DefinitionCodec | undefined {
+): WorkflowDefinitionCodec | undefined {
 	if (!create) {
 		return undefined;
 	}
 
-	const codec: DefinitionCodec = {};
+	const codec: WorkflowDefinitionCodec = {};
 
 	if (create.input) {
 		codec.input = instantiateCodec(create.input, logger);

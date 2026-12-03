@@ -39,7 +39,7 @@ export { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun
 export type { WorkflowRegistry } from "./registry";
 export { workflowRegistry } from "./registry";
 export type { WorkflowRun } from "./run";
-export type { CreateDefinitionCodec } from "./run/codec";
+export type { CreateWorkflowDefinitionCodec } from "./run/codec";
 export type { EventDefinition } from "./run/event/definition";
 export { event } from "./run/event/definition";
 export type { EventMulticaster, EventMulticasters } from "./run/event/multicaster";
@@ -52,7 +52,7 @@ export type { WorkflowRunHandle, WorkflowRunWaitOptions } from "./run/handle/wor
 export type { ScheduleDefinition, ScheduleHandle, ScheduleParams } from "./schedule";
 export { schedule } from "./schedule";
 export { getSystemWorkflows } from "./system";
-export type { Task, TaskParams } from "./task";
+export type { CreateTaskDefinitionCodec, Task, TaskParams } from "./task";
 export { task } from "./task";
 export type { Workflow, WorkflowParams } from "./workflow";
 export { workflow } from "./workflow";

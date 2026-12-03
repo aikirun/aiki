@@ -35,7 +35,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, test } from "vitest";
 
 import type { WorkflowRun } from "./run";
-import type { DefinitionCodec } from "./run/codec";
+import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
 import { createReplayManifest } from "./run/execution/replay-manifest";
 import { taskExecutionTracker } from "./run/execution/task-execution-tracker";
@@ -46,7 +46,7 @@ import { workflow } from "./workflow";
 function createTestWorkflowRun(
 	client: Client,
 	record: WorkflowRunRecord,
-	options: { definitionCodec?: DefinitionCodec } = {}
+	options: { definitionCodec?: WorkflowDefinitionCodec } = {}
 ): WorkflowRun<null, Record<string, never>> {
 	const handle = workflowRunHandle(client, record, options);
 	return {

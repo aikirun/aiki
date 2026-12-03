@@ -28,7 +28,12 @@ import {
 } from "@aikirun/types/workflow/run";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 
-import { composeCodecs, type DefinitionCodec, type OpaquePayloadCodec, resolveAppliedClientCodec } from "../codec";
+import {
+	composeCodecs,
+	type OpaquePayloadCodec,
+	resolveAppliedClientCodec,
+	type WorkflowDefinitionCodec,
+} from "../codec";
 import type { EventsDefinition } from "../event/definition";
 import { createEventSenders, type EventSenders } from "../event/sender";
 import { isControlFlowError } from "../execution/control-flow-error";
@@ -37,7 +42,7 @@ import { taskHandlerScopeStorage } from "../execution/task-handler-scope";
 export interface WorkflowRunHandleOptions<TEvents extends EventsDefinition> {
 	eventsDefinition?: TEvents;
 	logger?: Logger;
-	definitionCodec?: DefinitionCodec;
+	definitionCodec?: WorkflowDefinitionCodec;
 }
 
 export function workflowRunHandle<Output, Context, TEvents extends EventsDefinition>(
@@ -153,7 +158,7 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 
 	[INTERNAL]: {
 		client: Client<Context>;
-		definitionCodec: DefinitionCodec | undefined;
+		definitionCodec: WorkflowDefinitionCodec | undefined;
 		transitionStateOptimistic: (state: WorkflowRunTransitionStateRequestOptimistic["state"]) => Promise<void>;
 		transitionTaskState: (
 			request: DistributiveOmit<
@@ -224,7 +229,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 		private _run: WorkflowRunRecord,
 		eventsDefinition: TEvents,
 		private readonly logger: Logger,
-		definitionCodec?: DefinitionCodec
+		definitionCodec?: WorkflowDefinitionCodec
 	) {
 		this.api = client.api;
 		this.events = createEventSenders(client, this._run.id, eventsDefinition, this.logger);

@@ -38,9 +38,9 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
 import {
-	type CreateDefinitionCodec,
+	type CreateWorkflowDefinitionCodec,
 	composeCodecs,
-	instantiateDefinitionCodec,
+	instantiateWorkflowDefinitionCodec,
 	resolveAppliedClientCodec,
 	resolveInputCodec,
 } from "./run/codec";
@@ -87,7 +87,7 @@ export interface WorkflowVersionParams<
 	 * honour the stored declaration, and refuse with `WorkflowDefinitionCodecMissingError` when a
 	 * payload was written with a definition codec that is no longer present.
 	 */
-	codec?: CreateDefinitionCodec<EncodedInput, EncodedOutput>;
+	codec?: CreateWorkflowDefinitionCodec<EncodedInput, EncodedOutput>;
 }
 
 export interface WorkflowVersion<Input, Output, Context, TEvents extends EventsDefinition = EventsDefinition> {
@@ -135,7 +135,7 @@ export interface WorkflowVersion<Input, Output, Context, TEvents extends EventsD
 		eventsDefinition: TEvents;
 		handler: (run: Omit<WorkflowRun<Context, TEvents>, "context">, input: Input) => Promise<void>;
 		runOptions: () => WorkflowRunOptions;
-		codec: CreateDefinitionCodec<unknown, unknown> | undefined;
+		codec: CreateWorkflowDefinitionCodec<unknown, unknown> | undefined;
 	};
 }
 
@@ -221,7 +221,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	): Promise<WorkflowRunHandle<Output, Context, TEvents>> {
 		let input = args[0];
 		const { hasher: clientHasher, codec: clientCodec } = client[INTERNAL];
-		const definitionCodec = instantiateDefinitionCodec(this[INTERNAL].codec, client.logger);
+		const definitionCodec = instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, client.logger);
 		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveInputCodec({
 			definitionCodec: definitionCodec?.input,
 			clientCodec,
@@ -291,7 +291,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			inputSchemaValidationResult instanceof Promise ? await inputSchemaValidationResult : inputSchemaValidationResult;
 		// we should use a parent hasher instead of the client to enforce consistency
 		const inputHash = { value: await parentRunHasher(input) };
-		const definitionCodec = instantiateDefinitionCodec(this[INTERNAL].codec, parentRunLogger);
+		const definitionCodec = instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, parentRunLogger);
 
 		const referenceId = startOptions.reference?.id;
 		const address = getCompositeId<WorkflowRunAddress>({
@@ -432,7 +432,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		});
 		return workflowRunHandle(client, run as WorkflowRunRecord, {
 			eventsDefinition: this[INTERNAL].eventsDefinition,
-			definitionCodec: instantiateDefinitionCodec(this[INTERNAL].codec, client.logger),
+			definitionCodec: instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, client.logger),
 		});
 	}
 
@@ -448,7 +448,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 
 		return workflowRunHandle(client, run as WorkflowRunRecord, {
 			eventsDefinition: this[INTERNAL].eventsDefinition,
-			definitionCodec: instantiateDefinitionCodec(this[INTERNAL].codec, client.logger),
+			definitionCodec: instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, client.logger),
 		});
 	}
 

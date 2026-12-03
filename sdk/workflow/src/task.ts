@@ -13,7 +13,7 @@ import type { RetryStrategy } from "@aikirun/lib/retry";
 import { getRetryParams } from "@aikirun/lib/retry";
 import type { Serializable, SerializableError } from "@aikirun/lib/serializable";
 import { createSerializableError } from "@aikirun/lib/serializable";
-import type { Codec } from "@aikirun/types/infra/codec";
+import type { Codec, CreateCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { UnconsumedManifestEntries, WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
@@ -34,13 +34,7 @@ import { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
-import {
-	type CreateDefinitionCodec,
-	composeCodecs,
-	instantiateCodec,
-	type OpaquePayloadCodec,
-	resolveAppliedClientCodec,
-} from "./run/codec";
+import { composeCodecs, instantiateCodec, type OpaquePayloadCodec, resolveAppliedClientCodec } from "./run/codec";
 import type { WorkflowExecutionConfig } from "./run/execution/config";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
@@ -111,6 +105,11 @@ export function task<Input = void, Output = void, EncodedInput = never, EncodedO
 	return new TaskImpl(params);
 }
 
+export type CreateTaskDefinitionCodec<EncodedInput = never, EncodedOutput = never> = RequireAtLeastOneProp<{
+	input?: CreateCodec<EncodedInput>;
+	output?: CreateCodec<EncodedOutput>;
+}>;
+
 export interface TaskParams<Input, Output, EncodedInput = never, EncodedOutput = never> {
 	name: string;
 	handler: (input: Input) => Promise<Output>;
@@ -133,7 +132,7 @@ export interface TaskParams<Input, Output, EncodedInput = never, EncodedOutput =
 	 * refuse with `TaskDefinitionOutputCodecMissingError` when a payload was written with a definition codec
 	 * that is no longer present.
 	 */
-	codec?: CreateDefinitionCodec<EncodedInput, EncodedOutput>;
+	codec?: CreateTaskDefinitionCodec<EncodedInput, EncodedOutput>;
 }
 
 export interface Task<Input, Output> {

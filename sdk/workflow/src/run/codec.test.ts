@@ -14,7 +14,7 @@ import { describe, expect, test } from "vitest";
 import {
 	composeCodecs,
 	instantiateCodec,
-	instantiateDefinitionCodec,
+	instantiateWorkflowDefinitionCodec,
 	noopCodec,
 	resolveAppliedClientCodec,
 	resolveInputCodec,
@@ -42,12 +42,12 @@ describe("instantiateCodec", () => {
 	});
 });
 
-describe("instantiateDefinitionCodec", () => {
+describe("instantiateWorkflowDefinitionCodec", () => {
 	test("throws CodecInitFailedError, caused by the factory's error, when the input factory throws", () => {
 		const codecError = new Error("No keyring available");
 		let thrown: unknown;
 		try {
-			instantiateDefinitionCodec(
+			instantiateWorkflowDefinitionCodec(
 				{
 					input: () => {
 						throw codecError;
@@ -67,7 +67,7 @@ describe("instantiateDefinitionCodec", () => {
 		const codecError = new Error("No keyring available");
 		let thrown: unknown;
 		try {
-			instantiateDefinitionCodec(
+			instantiateWorkflowDefinitionCodec(
 				{
 					output: () => {
 						throw codecError;
