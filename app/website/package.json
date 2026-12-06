@@ -11,26 +11,26 @@
 		"preview": "bun run build && bunx serve --no-clipboard -l 9852 build/client"
 	},
 	"dependencies": {
-		"@react-router/node": "^8.5.2",
-		"@react-router/serve": "^8.5.2",
-		"fumadocs-core": "16.19.4",
-		"fumadocs-mdx": "15.6.3",
+		"@react-router/node": "^8.5.3",
+		"@react-router/serve": "^8.5.3",
+		"fumadocs-core": "16.19.9",
+		"fumadocs-mdx": "15.6.5",
 		"fumadocs-ui": "npm:@fumadocs/base-ui@16.11.3",
-		"isbot": "^5.2.3",
+		"isbot": "^5.2.5",
 		"react": "^19.2.7",
 		"react-dom": "^19.2.7",
-		"react-router": "^8.5.2",
-		"takumi-js": "^2.20.0"
+		"react-router": "^8.5.3",
+		"takumi-js": "^2.22.1"
 	},
 	"devDependencies": {
-		"@react-router/dev": "^8.5.2",
+		"@react-router/dev": "^8.5.3",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/mdx": "^2.0.14",
-		"@types/node": "^26.1.1",
+		"@types/node": "^22.20.7",
 		"@types/react": "^19.2.17",
 		"@types/react-dom": "^19.2.3",
 		"tailwindcss": "^4.3.2",
 		"typescript": "^6.0.3",
-		"vite": "^8.3.8"
+		"vite": "^8.4.1"
 	}
 }
