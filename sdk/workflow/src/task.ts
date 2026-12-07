@@ -125,7 +125,7 @@ export interface TaskParams<Input, Output, EncodedInput = never, EncodedOutput =
 	 * Each start and each replay builds its own codec from these factories, so keep any state that
 	 * should outlive a start or a replay outside the factory.
 	 *
-	 * Completed outputs a definition codec writes record whether it did (`definitionOutputCodecApplied`).
+	 * A completed output records whether a definition codec wrote it  (`definitionOutputCodecApplied`).
 	 * Stored task inputs are never decoded, so they carry no such flag. Adding or removing an output
 	 * codec on a task that has stored results is safe: readers honour the stored declaration, and
 	 * refuse with `TaskDefinitionOutputCodecMissingError` when a payload was written with a definition codec
@@ -217,10 +217,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			inputHash,
 		});
 
-		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, {
-			codec: outputCodec,
-			definitionOutputCodecApplied: this.params.codec?.output !== undefined,
-		});
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, outputCodec);
 	}
 
 	private async getExistingTaskResult(
@@ -282,10 +279,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			attempts,
 		});
 
-		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, {
-			codec: outputCodec,
-			definitionOutputCodecApplied: this.params.codec?.output !== undefined,
-		});
+		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, outputCodec);
 	}
 
 	private async executeTask(
@@ -295,7 +289,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		taskId: TaskId,
 		retryStrategy: RetryStrategy,
 		attempts: number,
-		outputCodec: { codec: OpaquePayloadCodec; definitionOutputCodecApplied: boolean }
+		outputCodec: OpaquePayloadCodec
 	): Promise<Output> {
 		const {
 			logger,
@@ -322,8 +316,8 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			attempts: lastAttempt,
 			state: {
 				status: "completed",
-				output: await outputCodec.codec.encode(output),
-				definitionOutputCodecApplied: outputCodec.definitionOutputCodecApplied,
+				output: await outputCodec.encode(output),
+				definitionOutputCodecApplied: this.params.codec?.output !== undefined,
 			},
 		});
 
