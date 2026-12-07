@@ -13,3 +13,17 @@ export class TaskFailedError extends Error {
 		this.reason = reason;
 	}
 }
+
+/**
+ * A stored task record declares that a definition output codec was applied, but the task has no
+ * output codec.
+ */
+export class TaskDefinitionOutputCodecMissingError extends Error {
+	public override readonly name = "TaskDefinitionOutputCodecMissingError";
+	public readonly taskId: TaskId;
+
+	constructor(taskId: TaskId) {
+		super(`Task ${taskId} expects a definition output codec, but none present`);
+		this.taskId = taskId;
+	}
+}

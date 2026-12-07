@@ -42,7 +42,7 @@ import { taskHandlerScopeStorage } from "../execution/task-handler-scope";
 export interface WorkflowRunHandleOptions<TEvents extends EventsDefinition> {
 	eventsDefinition?: TEvents;
 	logger?: Logger;
-	workflowCodec?: WorkflowDefinitionCodec;
+	definitionCodec?: WorkflowDefinitionCodec;
 }
 
 export function workflowRunHandle<Output, Context, TEvents extends EventsDefinition>(
@@ -76,7 +76,7 @@ export function workflowRunHandle<Output, Context, TEvents extends EventsDefinit
 						"aiki.workflowVersionId": run.versionId,
 						"aiki.workflowRunId": run.id,
 					}),
-				options?.workflowCodec
+				options?.definitionCodec
 			);
 		})();
 	}
@@ -92,7 +92,7 @@ export function workflowRunHandle<Output, Context, TEvents extends EventsDefinit
 				"aiki.workflowVersionId": run.versionId,
 				"aiki.workflowRunId": run.id,
 			}),
-		options?.workflowCodec
+		options?.definitionCodec
 	);
 }
 

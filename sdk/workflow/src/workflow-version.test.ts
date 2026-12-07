@@ -30,6 +30,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
+import { TaskDefinitionOutputCodecMissingError, type TaskId } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, test } from "vitest";
 
@@ -45,7 +46,7 @@ import { workflow } from "./workflow";
 function createTestWorkflowRun(
 	client: Client,
 	record: WorkflowRunRecord,
-	options: { workflowCodec?: WorkflowDefinitionCodec } = {}
+	options: { definitionCodec?: WorkflowDefinitionCodec } = {}
 ): WorkflowRun<null, Record<string, never>> {
 	const handle = workflowRunHandle(client, record, options);
 	return {
@@ -302,7 +303,7 @@ describe("workflow version execution", () => {
 				});
 				const runRecord = runningWorkflowRunRecordFactory.build();
 				const run = createTestWorkflowRun(client, runRecord, {
-					workflowCodec: {
+					definitionCodec: {
 						input: {
 							encode: async (payload) => ({ input: payload }),
 							decode: async (payload) => payload,
@@ -361,7 +362,7 @@ describe("workflow version execution", () => {
 				});
 				const runRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const run = createTestWorkflowRun(client, runRecord, {
-					workflowCodec: {
+					definitionCodec: {
 						input: {
 							encode: async (payload) => ({ input: payload }),
 							decode: async (payload) => payload,
@@ -413,7 +414,7 @@ describe("workflow version execution", () => {
 				});
 				const runRecord = runningWorkflowRunRecordFactory.build();
 				const run = createTestWorkflowRun(client, runRecord, {
-					workflowCodec: {
+					definitionCodec: {
 						output: {
 							encode: async () => {
 								throw encodeError;
@@ -884,6 +885,7 @@ describe("workflow version execution", () => {
 				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [] }),
 			ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
 			WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
+			TaskDefinitionOutputCodecMissingError: () => new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),
 			CodecInitFailedError: () => new CodecInitFailedError(new Error("No keyring available")),
 			CodecEncodeFailedError: () => new CodecEncodeFailedError(new Error("Key 2025-06 not found")),
 			CodecDecodeFailedError: () => new CodecDecodeFailedError(new Error("No codec named aes-v1")),
