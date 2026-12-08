@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Runs before the body is drawn, so content meant only for readers without scripts never flashes on a slow load. -->
+<!-- Runs before the body is drawn, so the demo's description is out of sight before it can flash on a slow load. -->
 <script>document.documentElement.classList.add('js');</script>
 <title>Durable execution for workflows — Aiki</title>
 <meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Use Aiki inside your app or as its own server. Open source, with a TypeScript SDK.">
@@ -105,8 +105,9 @@
   .ln[data-state="interrupted"] .chip { color: #f3b0b0; background: rgba(229,120,122,0.16); }
   @keyframes pulse { 50% { opacity: 0.55; } }
   .demo-say, .demo-about { margin: 0; min-height: 3em; padding: 15px 22px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 14.5px; line-height: 1.5; color: #ecebef; text-wrap: pretty; }
-  /* What the demo shows, for readers that don't run scripts (search engines, AI tools, link previews). */
-  .js .demo-about { display: none; }
+  /* What the demo shows, in words. Without scripts it is shown under the code. With scripts it is hidden from
+     sight only, so agents that read the page text and screen readers still get it. */
+  .js .demo-about { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .demo-say code { color: #b9d3f2; }
   .demo-controls { display: flex; flex-wrap: wrap; gap: 9px; padding: 0 22px 20px; }
   .demo-btn { background: rgba(255,255,255,0.05); color: #ecebef; border: 1px solid rgba(255,255,255,0.16); border-radius: 7px; padding: 9px 14px; font-family: 'Archivo', system-ui, sans-serif; font-size: 13.5px; font-weight: 600; cursor: pointer; }
