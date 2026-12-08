@@ -133,6 +133,13 @@
   /* An odd number of cells over two columns would leave an empty half-row, so the last one spans the width. */
   @media (min-width: 620px) and (max-width: 939px) { .grid .cell:last-child:nth-child(odd) { grid-column: 1 / -1; } }
   .cell { background: #ffffff; padding: 28px 26px 32px; display: flex; flex-direction: column; gap: 10px; }
+  /* Each cell links to its docs page through its heading: the link stretches over the cell, so the
+     whole cell is the target, and a screen reader hears one link named after the heading. */
+  .cell:has(h3 a) { position: relative; }
+  .cell h3 a { color: inherit; }
+  .cell h3 a::after { content: ''; position: absolute; inset: 0; }
+  .cell:has(h3 a):hover, .cell:has(h3 a:focus-visible) { background: #faf7fd; }
+  .cell:hover h3 a, .cell h3 a:focus-visible { color: var(--accent); }
   .cell p, .card p { margin: 0; font-size: 16px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
   .card { background: #ffffff; border: 1px solid rgba(23,23,26,0.075); border-radius: 16px; box-shadow: 0 1px 2px rgba(23,23,26,0.04); padding: clamp(24px, 4vw, 36px); min-width: 0; }
   .more { font-weight: 600; font-size: 15px; }
@@ -278,39 +285,39 @@
     </div>
     <div class="grid">
       <div class="cell">
-        <h3>Sleeps</h3>
+        <h3><a href="/docs/core-concepts/sleeps">Sleeps</a></h3>
         <p>A workflow can sleep for seconds or for months. While it waits, it holds no worker, no thread and no database connection.</p>
       </div>
       <div class="cell">
-        <h3>Events</h3>
+        <h3><a href="/docs/core-concepts/events">Events</a></h3>
         <p>A workflow can wait for an event, such as a payment. If the event arrives early, it's held until the workflow waits for it.</p>
       </div>
       <div class="cell">
-        <h3>Versions</h3>
+        <h3><a href="/docs/core-concepts/workflows#workflow-versioning">Versions</a></h3>
         <p>Ship a new version of a workflow at any time. Workflows already in progress finish on the version they started on.</p>
       </div>
       <div class="cell">
-        <h3>Schedules</h3>
+        <h3><a href="/docs/core-concepts/schedules">Schedules</a></h3>
         <p>Start workflows on a recurring schedule. You set a policy for what happens if the previous one hasn't finished: start anyway, skip, or cancel it.</p>
       </div>
       <div class="cell">
-        <h3>Retries</h3>
+        <h3><a href="/docs/guides/retry-strategies">Retries</a></h3>
         <p>Failures are retried with fixed, exponential or jittered backoff, up to the number of attempts you set.</p>
       </div>
       <div class="cell">
-        <h3>Deduplication</h3>
+        <h3><a href="/docs/guides/reference-ids">Deduplication</a></h3>
         <p>Give a workflow or an event a reference ID for idempotency, so a repeated request takes effect only once.</p>
       </div>
       <div class="cell">
-        <h3>Queues and distribution</h3>
+        <h3><a href="/docs/core-concepts/workers#scaling">Queues and distribution</a></h3>
         <p>By default, a workflow goes to whichever worker is free, so adding workers spreads the load. For faster hand-off, add a broker like Redis.</p>
       </div>
       <div class="cell">
-        <h3>Pools</h3>
+        <h3><a href="/docs/core-concepts/workflows#worker-pools">Pools</a></h3>
         <p>Give a workflow its own group of workers, instead of sharing them with the rest.</p>
       </div>
       <div class="cell">
-        <h3>Priorities</h3>
+        <h3><a href="/docs/core-concepts/workflows#priority">Priorities</a></h3>
         <p>When several workflows are due at once, priority decides which goes first.</p>
       </div>
     </div>
@@ -348,6 +355,7 @@
         <div class="shape-text">
           <h3>As its own server</h3>
           <p>Choose it when several apps or services start workflows, or when workers deploy separately from your app.</p>
+          <a class="more" href="/docs/getting-started/installation#run-the-standalone-server-and-dashboard">See the setup</a>
         </div>
       </div>
     </div>
