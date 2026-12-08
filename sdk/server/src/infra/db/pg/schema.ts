@@ -220,6 +220,14 @@ export const workflowRun = pgTable(
 			"chk_workflow_run_sleeping_requires_wakeup_at",
 			sql`${table.status} != 'sleeping' OR ${table.wakeupAt} IS NOT NULL`
 		),
+		check(
+			"chk_workflow_run_scheduled_requires_scheduled_at",
+			sql`${table.status} != 'scheduled' OR ${table.scheduledAt} IS NOT NULL`
+		),
+		check(
+			"chk_workflow_run_retrying_requires_next_attempt_at",
+			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+		),
 	]
 );
 
