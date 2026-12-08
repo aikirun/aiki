@@ -586,6 +586,28 @@ describe("update", () => {
 				);
 			}));
 
+		test("rejects a sleeping update without a wakeup", () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { runId, revisionWhenClaimed } = await seedClaimedRun({
+					namespaceRequestContext: context,
+					repos,
+					publisher,
+				});
+
+				await expect(
+					repos.workflowRun.update({
+						waitForSignal: false,
+						filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
+						updates: { status: "sleeping", latestStateTransitionId: ulid() },
+					})
+				).rejects.toThrow();
+				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
+					id: runId,
+					revision: revisionWhenClaimed,
+					status: "running",
+				});
+			}));
+
 		test("writes the next attempt for an awaiting_retry update", () =>
 			withHarness(async ({ context, repos, publisher }) => {
 				const nextAttemptAt = 4_000_000 as TimestampMs;
