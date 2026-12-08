@@ -16,7 +16,7 @@ import type { EventsDefinition } from "../event/definition";
 
 export interface ChildWorkflowRunHandleOptions<TEvents extends EventsDefinition> {
 	eventsDefinition?: TEvents;
-	workflowCodec?: WorkflowDefinitionCodec;
+	definitionCodec?: WorkflowDefinitionCodec;
 }
 
 export function childWorkflowRunHandle<Output, Context, TEvents extends EventsDefinition>(

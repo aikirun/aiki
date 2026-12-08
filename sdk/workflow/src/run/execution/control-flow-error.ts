@@ -11,6 +11,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
+import { TaskDefinitionOutputCodecMissingError } from "@aikirun/types/workflow/task";
 
 /**
  * True for an error the SDK throws to stop the workflow code and end the execution. It does not
@@ -26,6 +27,7 @@ export function isControlFlowError(err: unknown) {
 		err instanceof NonDeterminismError ||
 		err instanceof ClientCodecMissingError ||
 		err instanceof WorkflowDefinitionCodecMissingError ||
+		err instanceof TaskDefinitionOutputCodecMissingError ||
 		err instanceof CodecInitFailedError ||
 		err instanceof CodecEncodeFailedError ||
 		err instanceof CodecDecodeFailedError
