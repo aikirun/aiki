@@ -1,0 +1,2 @@
+ALTER TABLE "workflow_run" ADD CONSTRAINT "chk_workflow_run_scheduled_requires_scheduled_at" CHECK ("workflow_run"."status" != 'scheduled' OR "workflow_run"."scheduled_at" IS NOT NULL);--> statement-breakpoint
+ALTER TABLE "workflow_run" ADD CONSTRAINT "chk_workflow_run_retrying_requires_next_attempt_at" CHECK ("workflow_run"."status" NOT IN ('awaiting_retry', 'awaiting_task_retry') OR "workflow_run"."next_attempt_at" IS NOT NULL);

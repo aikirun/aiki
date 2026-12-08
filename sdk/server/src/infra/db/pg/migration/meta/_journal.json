@@ -330,6 +330,13 @@
 			"when": 1795703648300,
 			"tag": "0047_chemical_starfox",
 			"breakpoints": true
+		},
+		{
+			"idx": 48,
+			"version": "7",
+			"when": 1796692979653,
+			"tag": "0048_ambiguous_photon",
+			"breakpoints": true
 		}
 	]
 }
