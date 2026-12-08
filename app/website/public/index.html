@@ -22,7 +22,8 @@
 <style>
   /* Page gutter shrinks on small screens. */
   :root { --gut: 36px; --mono: ui-monospace, 'SF Mono', Menlo, monospace; --ink: #17171a; --muted: #5c5c64; --faint: #86868d; --accent: #764ba2; --accent-dark: #5d3a83; --line: rgba(23,23,26,0.1); }
-  html { scroll-behavior: smooth; }
+  /* Phone browsers enlarge text they judge too small, long code lines first, so some lines come out bigger than others. */
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body { margin: 0; overscroll-behavior-y: contain; background: #f8f8f5; color: var(--ink); font-family: 'Archivo', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   a { color: var(--accent); text-decoration: none; }
   a:hover { color: var(--accent-dark); }
@@ -62,7 +63,7 @@
   .hero-text { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
   h1 { margin: 0; font-size: clamp(46px, 10vw, 82px); line-height: 0.98; letter-spacing: -0.048em; font-weight: 800; }
   .lead { margin: 0; font-size: 18px; line-height: 1.56; color: var(--muted); max-width: 500px; text-wrap: pretty; }
-  .lead-strong { color: var(--ink); }
+  .lead-strong { color: var(--ink); font-weight: 600; }
   .actions { display: flex; gap: 11px; align-items: center; flex-wrap: wrap; padding-top: 6px; }
   .copy-btn { display: flex; align-items: center; gap: 7px; background: transparent; border: none; color: #6b6b72; font-family: var(--mono); font-size: 12px; padding: 13px 2px; cursor: pointer; white-space: nowrap; }
   .copy-btn svg { display: block; flex: none; }
@@ -113,7 +114,9 @@
   @media (max-width: 640px) {
     :root { --gut: 20px; }
     .demo-bar, .demo-say { padding-left: 16px; padding-right: 16px; }
-    .demo-controls { padding: 0 16px 16px; }
+    /* The buttons wrap two and two here, so an even grid keeps them the same width and lined up. */
+    .demo-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 16px; }
+    .demo-reset { margin-left: 0; }
     .demo-code { font-size: 11px; }
     .ln { padding: 0 14px; }
   }
