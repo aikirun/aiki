@@ -2,7 +2,7 @@
   <img src="app/website/public/assets/aiki-logo-combo.svg" alt="Aiki" height="80">
 </p>
 
-<h3 align="center">A durable execution platform</h3>
+<h3 align="center">Durable workflow engine</h3>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-yellowgreen" alt="Status">
@@ -16,9 +16,9 @@
 
 Durable execution is a fault-tolerant paradigm for building applications, especially long-running workflows. Some workflows take minutes, others take days, months or years. They wait on humans, survive crashes, retry on failure, and coordinate across systems. Building these with traditional code means wiring together message queues, crons, state machines, and fragile recovery logic.
 
-With Aiki, workflows are plain TypeScript. The platform makes them durable: each workflow is a virtual thread of execution that can be suspended intentionally or due to crashes/intermittent failures, and automatically resumed from where it left off.
+With Aiki, workflows are plain TypeScript. Aiki makes them durable: each workflow is a virtual thread of execution that can be suspended intentionally or due to crashes/intermittent failures, and automatically resumed from where it left off.
 
-Aiki's architecture is a server that orchestrates, and workers that execute — all shipped as libraries. Run everything in a single process, or pull the components apart as you grow. Where each component runs is configuration, not architecture; workflow code never changes.
+Aiki's architecture is a server that orchestrates, and workers that execute — all shipped as libraries. Run both inside your app, or run the server as its own service. Where each component runs is configuration, not architecture; workflow code never changes.
 
 ## Example: Subscription Trial
 
