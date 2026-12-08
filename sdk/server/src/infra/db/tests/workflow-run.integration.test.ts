@@ -586,93 +586,39 @@ describe("update", () => {
 				);
 			}));
 
-		test("rejects a sleeping update without a wakeup", () =>
-			withHarness(async ({ context, repos, publisher }) => {
-				const { runId, revisionWhenClaimed } = await seedClaimedRun({
-					namespaceRequestContext: context,
-					repos,
-					publisher,
-				});
+		/** The statuses a run can only enter with a due time. */
+		const dueTimeRequiredCaseByStatus = {
+			scheduled: { status: "scheduled" },
+			sleeping: { status: "sleeping" },
+			awaiting_retry: { status: "awaiting_retry" },
+			awaiting_task_retry: { status: "awaiting_task_retry" },
+		} satisfies {
+			[Status in Exclude<TimedWorkflowRunStatus, WaitingForSignalWorkflowRunStatus>]: { status: Status };
+		};
 
-				await expect(
-					repos.workflowRun.update({
-						waitForSignal: false,
-						filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
-						updates: { status: "sleeping", latestStateTransitionId: ulid() },
-					})
-				).rejects.toThrow();
-				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
-					id: runId,
-					revision: revisionWhenClaimed,
-					status: "running",
-				});
-			}));
+		for (const { status } of Object.values(dueTimeRequiredCaseByStatus)) {
+			test(`rejects an update to ${status} without a due time`, () =>
+				withHarness(async ({ context, repos, publisher }) => {
+					const { runId, revisionWhenClaimed } = await seedClaimedRun({
+						namespaceRequestContext: context,
+						repos,
+						publisher,
+					});
 
-		test("rejects a scheduled update without a scheduled time", () =>
-			withHarness(async ({ context, repos, publisher }) => {
-				const { runId, revisionWhenClaimed } = await seedClaimedRun({
-					namespaceRequestContext: context,
-					repos,
-					publisher,
-				});
-
-				await expect(
-					repos.workflowRun.update({
-						waitForSignal: false,
-						filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
-						updates: { status: "scheduled", latestStateTransitionId: ulid() },
-					})
-				).rejects.toThrow();
-				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
-					id: runId,
-					revision: revisionWhenClaimed,
-					status: "running",
-				});
-			}));
-
-		test("rejects an awaiting_retry update without a next attempt", () =>
-			withHarness(async ({ context, repos, publisher }) => {
-				const { runId, revisionWhenClaimed } = await seedClaimedRun({
-					namespaceRequestContext: context,
-					repos,
-					publisher,
-				});
-
-				await expect(
-					repos.workflowRun.update({
-						waitForSignal: false,
-						filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
-						updates: { status: "awaiting_retry", latestStateTransitionId: ulid() },
-					})
-				).rejects.toThrow();
-				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
-					id: runId,
-					revision: revisionWhenClaimed,
-					status: "running",
-				});
-			}));
-
-		test("rejects an awaiting_task_retry update without a next attempt", () =>
-			withHarness(async ({ context, repos, publisher }) => {
-				const { runId, revisionWhenClaimed } = await seedClaimedRun({
-					namespaceRequestContext: context,
-					repos,
-					publisher,
-				});
-
-				await expect(
-					repos.workflowRun.update({
-						waitForSignal: false,
-						filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
-						updates: { status: "awaiting_task_retry", latestStateTransitionId: ulid() },
-					})
-				).rejects.toThrow();
-				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
-					id: runId,
-					revision: revisionWhenClaimed,
-					status: "running",
-				});
-			}));
+					await expect(
+						repos.workflowRun.update({
+							waitForSignal: false,
+							filter: { namespaceId: context.namespaceId, id: runId as WorkflowRunId, revision: revisionWhenClaimed },
+							updates: { status, latestStateTransitionId: ulid() },
+						})
+					).rejects.toThrow();
+					expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
+						id: runId,
+						revision: revisionWhenClaimed,
+						status: "running",
+					});
+				}));
+		}
 
 		test("writes the next attempt for an awaiting_retry update", () =>
 			withHarness(async ({ context, repos, publisher }) => {
