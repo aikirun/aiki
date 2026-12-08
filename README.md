@@ -2,7 +2,7 @@
   <img src="app/website/public/assets/aiki-logo-combo.svg" alt="Aiki" height="80">
 </p>
 
-<h3 align="center">Durable workflow engine</h3>
+<h3 align="center">Durable execution engine</h3>
 
 <p align="center">
   <img src="https://img.shields.io/badge/status-beta-yellowgreen" alt="Status">

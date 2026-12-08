@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Durable execution for workflows — Aiki</title>
-<meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Run them inside your app or as their own server. Open source, with a TypeScript SDK.">
+<meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Use Aiki inside your app or as its own server. Open source, with a TypeScript SDK.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aiki">
-<meta property="og:title" content="Aiki — Durable workflow engine">
-<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Run them inside your app or as their own server.">
+<meta property="og:title" content="Aiki — Durable execution engine">
+<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Use Aiki inside your app or as its own server.">
 <meta property="og:url" content="https://aiki.run/">
 <meta property="og:image" content="https://aiki.run/og/home/image.webp">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Aiki — Durable workflow engine">
-<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Run them inside your app or as their own server.">
+<meta name="twitter:title" content="Aiki — Durable execution engine">
+<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Use Aiki inside your app or as its own server.">
 <meta name="twitter:image" content="https://aiki.run/og/home/image.webp">
 <link rel="icon" href="assets/aiki-favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -169,7 +169,7 @@
   .cloud { background: var(--accent); border-radius: 18px; padding: clamp(30px, 6vw, 52px) clamp(22px, 4.5vw, 44px) clamp(32px, 6vw, 56px); color: #ffffff; box-shadow: 0 24px 54px -22px rgba(23,23,26,0.28); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 36px 44px; align-items: end; }
   .cloud h2 { color: #ffffff; }
   .cloud-text { display: flex; flex-direction: column; gap: 12px; }
-  .cloud-text p { margin: 0; font-size: 16.5px; color: rgba(255,255,255,0.84); }
+  .cloud-text p { margin: 0; font-size: 16.5px; line-height: 1.6; color: rgba(255,255,255,0.84); max-width: 52ch; text-wrap: pretty; }
   .cloud-tag { font-size: 14px; font-weight: 600; color: rgba(255,255,255,0.78); }
   #waitlist { display: flex; gap: 10px; flex-wrap: wrap; }
   #waitlist-email { flex: 1; min-width: 200px; background: #ffffff; border: none; border-radius: 9px; padding: 14px 16px; color: var(--ink); font-family: 'Archivo', system-ui, sans-serif; font-size: 16px; }
@@ -216,10 +216,10 @@
   <section id="top" class="wrap">
     <div class="hero">
       <div class="hero-text">
-        <div class="eyebrow">apache-2.0 / sqlite or postgres</div>
-        <h1>Durable workflow engine</h1>
+        <div class="eyebrow">durable execution engine / apache-2.0</div>
+        <h1>Build durable workflows</h1>
         <p class="lead">A workflow is an async function that survives crashes, restarts and deploys. It can wait for months without holding a process, then resume where it left off.</p>
-        <p class="lead"><span class="lead-strong">Run it inside your app, with nothing else to deploy, or as its own server.</span> Your workflow code is the same either way.</p>
+        <p class="lead"><span class="lead-strong">Use Aiki inside your app, with nothing else to deploy, or as its own server.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
         <div class="actions">
           <a class="btn btn-p" href="/docs/getting-started/quick-start">Quick Start</a>
           <a class="btn btn-s" href="https://github.com/aikirun/aiki">GitHub</a>
@@ -283,35 +283,35 @@
       </div>
       <div class="cell">
         <h3>Events</h3>
-        <p>A webhook, a click or another service can send a running workflow a typed event. An event that arrives before the workflow is ready for it isn't lost: it's held until the workflow waits for it.</p>
+        <p>A workflow can wait for an event, such as a payment webhook or a user's approval. If the event arrives early, it's held until the workflow waits for it.</p>
       </div>
       <div class="cell">
         <h3>Versions</h3>
-        <p>Ship a new version while runs are in flight. Runs that started on the old version finish on it.</p>
+        <p>Ship a new version of a workflow at any time. Workflows already in progress finish on the version they started on.</p>
       </div>
       <div class="cell">
         <h3>Schedules</h3>
-        <p>Cron expressions and intervals, with timezones, overlap policies (allow, skip or cancel the previous run) and separate schedules per tenant.</p>
+        <p>Start workflows on a cron expression or an interval. You set a policy for what happens if the previous one is still going: start the next one anyway, skip it, or cancel the previous one.</p>
       </div>
       <div class="cell">
         <h3>Retries</h3>
-        <p>Retry policies per task and per workflow: fixed, exponential or jittered backoff, with attempt limits.</p>
-      </div>
-      <div class="cell">
-        <h3>Queues and distribution</h3>
-        <p>A run goes to whichever worker is free. Add workers and the load spreads across them, and add Redis for faster dispatch across hosts.</p>
+        <p>Failures are retried with fixed, exponential or jittered backoff, up to the number of attempts you set.</p>
       </div>
       <div class="cell">
         <h3>Deduplication</h3>
-        <p>Reference IDs deduplicate workflow starts and event deliveries, so a request sent twice takes effect once.</p>
+        <p>Start a workflow with a reference ID, such as an order number, and starting it again with the same ID doesn't start a second one. Events work the same way.</p>
+      </div>
+      <div class="cell">
+        <h3>Queues and distribution</h3>
+        <p>By default, a workflow goes to whichever worker is free. Add workers and the load spreads across them. To hand workflows out faster across machines, add a broker like Redis.</p>
       </div>
       <div class="cell">
         <h3>Pools</h3>
-        <p>Route workflows to dedicated groups of workers.</p>
+        <p>Give a workflow its own group of workers, instead of sharing them with the rest.</p>
       </div>
       <div class="cell">
         <h3>Priorities</h3>
-        <p>When several runs are due at once, priority decides which goes first.</p>
+        <p>When several workflows are due at once, priority decides which goes first.</p>
       </div>
     </div>
   </section>
@@ -319,7 +319,7 @@
   <section id="where" class="wrap sec">
     <div class="sec-head">
       <h2>Where it runs</h2>
-      <p class="sec-lead">The server that orchestrates workflows is a library, so where you put it is configuration, not architecture. In both shapes, everything stays on your own machines.</p>
+      <p class="sec-lead">The server keeps track of every workflow and hands it to a worker. It's a library, so where you put it is configuration, not architecture. Either way, everything stays on your own machines.</p>
     </div>
     <div class="shapes">
       <div class="card shape">
@@ -354,27 +354,27 @@
     <div class="card store">
       <div class="shape-text">
         <h3>Your database</h3>
-        <p>Aiki keeps its state in your own database, SQLite or Postgres, whichever shape you choose.</p>
+        <p>Aiki keeps its state in your own database: SQLite or Postgres.</p>
       </div>
       <div class="dbs" aria-hidden="true">
         <span class="db">SQLite</span>
         <span class="db">Postgres</span>
       </div>
     </div>
-    <p class="note">Coming soon: serverless endpoints, so your workflows run on serverless functions instead of long&#8209;lived workers.</p>
+    <p class="note">Coming soon: serverless endpoints, so your workflows execute on serverless functions instead of long&#8209;lived workers.</p>
   </section>
 
   <section id="dashboard" class="wrap sec">
     <div class="card">
       <div class="sec-head" style="margin-bottom: 0;">
-        <h2>See every run</h2>
-        <p class="sec-lead">Status, task history, timings and failures.</p>
+        <h2>See every workflow</h2>
+        <p class="sec-lead">Status, history, timings and failures.</p>
       </div>
       <div class="video">
-        <video autoplay loop muted playsinline preload="none" poster="assets/aiki-dashboard-poster.jpg" width="1000" height="758" aria-label="Aiki dashboard, run detail view">
+        <video autoplay loop muted playsinline preload="none" poster="assets/aiki-dashboard-poster.jpg" width="1000" height="758" aria-label="Aiki dashboard, showing one workflow's details">
           <source src="assets/aiki-dashboard-demo.webm" type="video/webm">
           <source src="assets/aiki-dashboard-demo.mp4" type="video/mp4">
-          <img src="assets/aiki-dashboard-demo.gif" alt="Aiki dashboard, run detail view" loading="lazy" width="1000" height="758">
+          <img src="assets/aiki-dashboard-demo.gif" alt="Aiki dashboard, showing one workflow's details" loading="lazy" width="1000" height="758">
         </video>
       </div>
     </div>
@@ -384,8 +384,8 @@
     <div class="cloud">
       <div class="cloud-text">
         <span class="cloud-tag">Aiki Cloud is coming soon</span>
-        <h2>Managed orchestration</h2>
-        <p>Same developer experience.</p>
+        <h2>A hosted server</h2>
+        <p>Your workflow code doesn't change, and your workers stay on your own machines.</p>
       </div>
       <div class="cloud-text">
         <div id="signup-done"></div>
@@ -400,8 +400,8 @@
 
   <section class="wrap">
     <div class="try">
-      <h2>Crash it yourself</h2>
-      <p class="sec-lead">The Quick Start sets up Aiki in a new project. You start a workflow, crash your app while it waits, and see the run finish.</p>
+      <h2>Try Aiki</h2>
+      <p class="sec-lead">In the Quick Start, you start a workflow, then crash your app while the workflow waits. Restart the app, and the workflow resumes where it left off.</p>
       <a class="btn btn-p" href="/docs/getting-started/quick-start">Open the Quick Start</a>
     </div>
   </section>
@@ -452,25 +452,26 @@
 
   const steps = ['activate', 'wait', 'downgrade', 'receipt'];
   const taskName = { activate: 'activateTrial', downgrade: 'downgradeToFree', receipt: 'sendReceipt' };
-  const doneText = {
-    activate: 'The trial is activated, and the result is saved.',
-    downgrade: 'The user is moved to the free plan, and the result is saved.',
-    receipt: 'The receipt is sent, and the result is saved.'
-  };
-  const savedText = {
-    activate: 'The trial is not activated twice.',
-    downgrade: 'The user is not downgraded twice.',
-    receipt: 'No second receipt.'
-  };
   let timers = [];
   // wait: 'none' until the handler reaches the wait, then 'waiting', then 'paid' or 'timedout'.
   // held: a payment sent before the run reached the wait, kept for it.
   let run;
 
-  const later = (ms, fn) => { timers.push(setTimeout(fn, ms)); };
-  const cancel = () => { timers.forEach(clearTimeout); timers = []; };
+  // A caption shown between the demo's own captions (an early payment) holds the demo until
+  // it has been read: a timer that comes due before then waits out the rest.
+  let holdUntil = 0;
+  const later = (ms, fn) => {
+    const fire = () => {
+      const rest = holdUntil - Date.now();
+      if (rest > 0) timers.push(setTimeout(fire, rest));
+      else fn();
+    };
+    timers.push(setTimeout(fire, ms));
+  };
+  const cancel = () => { timers.forEach(clearTimeout); timers = []; holdUntil = 0; };
 
-  // Text between backticks is set as code.
+  // Text between backticks is set as code. Returns how long the caption stays up before the demo
+  // moves on: a moment to look, then about 4 words a second to read it.
   const say = (text) => {
     sayEl.textContent = '';
     text.split('`').forEach((part, i) => {
@@ -482,6 +483,7 @@
         sayEl.appendChild(document.createTextNode(part));
       }
     });
+    return 600 + 240 * text.split(' ').length;
   };
 
   const mark = (step, state, label) => {
@@ -511,8 +513,8 @@
     run.finished = true;
     mark('start', 'done', 'completed');
     const outcome = run.wait === 'paid'
-      ? 'The run is complete: the user paid and got a receipt.'
-      : 'The run is complete: no payment came, so the user is on the free plan.';
+      ? 'The workflow is complete: the user paid and got a receipt.'
+      : 'The workflow is complete: no payment came, so the user is on the free plan.';
     say(outcome);
     render();
   };
@@ -524,21 +526,21 @@
       if (run.wait === 'paid' || run.wait === 'timedout') {
         const paid = run.wait === 'paid';
         mark('wait', 'replayed', paid ? 'payment received' : 'timed out');
-        say(paid ? 'The wait already received the payment, so it returns at once.' : 'The wait already timed out, so it returns at once.');
-        next(1700, paid ? 'receipt' : 'downgrade');
+        const shown = say(paid ? 'The payment already arrived, so the wait returns at once.' : 'The wait already timed out, so it returns at once.');
+        next(shown, paid ? 'receipt' : 'downgrade');
         return;
       }
       if (run.held) {
         run.wait = 'paid';
         mark('wait', 'done', 'payment received');
-        say('The payment was already held for the run, so the wait returns at once.');
+        const shown = say('The payment already arrived, so the wait returns at once.');
         render();
-        next(1700, 'receipt');
+        next(shown, 'receipt');
         return;
       }
       run.wait = 'waiting';
       mark('wait', 'waiting', 'waiting, up to day 14');
-      say('The run waits up to 14 days for the payment. It waits in the database and holds no worker.');
+      say('The workflow waits up to 14 days for the payment. It waits in the database and holds no worker.');
       render();
       return;
     }
@@ -546,20 +548,18 @@
     const fn = taskName[name];
     if (run.saved[name]) {
       mark(name, 'replayed', 'saved result');
-      say(`\`${fn}\` already finished, so it returns its saved result. ${savedText[name]}`);
-      next(1900, after);
+      next(say(`\`${fn}\` already finished, so it doesn't execute again.`), after);
       return;
     }
-    say(run.tried[name] ? `\`${fn}\` never finished, so it starts again.` : `Worker ${run.worker} executes \`${fn}\`.`);
+    const shown = say(run.tried[name] ? `\`${fn}\` never finished, so it starts again.` : `Worker ${run.worker} executes \`${fn}\`.`);
     run.tried[name] = true;
     run.running = name;
     mark(name, 'running', 'running');
-    later(1700, () => {
+    later(shown, () => {
       run.running = null;
       run.saved[name] = true;
       mark(name, 'done', 'done, saved');
-      say(doneText[name]);
-      next(1500, after);
+      next(say(`\`${fn}\` finished, and its result is saved.`), after);
     });
   };
 
@@ -575,10 +575,10 @@
     cancel();
     run = { day: 0, worker: 1, up: true, wait: 'none', held: false, running: null, saved: {}, tried: {}, finished: false };
     clearSteps();
-    mark('start', 'done', 'run started');
-    say('Someone signs up, and your app starts a workflow run.');
+    mark('start', 'done', 'started');
+    const shown = say('Someone signs up, and your app starts the workflow.');
     render();
-    later(1600, () => { go('activate'); });
+    later(shown, () => { go('activate'); });
   };
 
   crashBtn.addEventListener('click', () => {
@@ -590,25 +590,25 @@
     run.running = null;
     render();
     if (run.wait === 'waiting') {
-      say(`Worker ${crashed} crashed. The run wasn't on it: it's in the database, waiting for the payment.`);
-      later(2200, () => {
+      const shown = say(`Worker ${crashed} crashed, but the workflow wasn't on it: it's waiting in the database.`);
+      later(shown, () => {
         run.worker = crashed + 1;
         run.up = true;
-        say(`Worker ${run.worker} starts. Nothing needs recovering: the run is still waiting for the payment.`);
+        say(`Worker ${run.worker} starts. Nothing needs recovering: the workflow is still waiting for the payment.`);
         render();
       });
       return;
     }
     if (cutOff) mark(cutOff, 'interrupted', 'interrupted');
-    say(cutOff
-      ? `Worker ${crashed} crashed while \`${taskName[cutOff]}\` was running. The task never finished, so nothing was saved for it.`
-      : `Worker ${crashed} crashed mid-run. Every finished step is already saved.`);
-    later(2400, () => {
+    const shown = say(cutOff
+      ? `Worker ${crashed} crashed during \`${taskName[cutOff]}\`, so nothing was saved.`
+      : `Worker ${crashed} crashed. Everything that finished is saved.`);
+    later(shown, () => {
       run.worker = crashed + 1;
       run.up = true;
-      say(`Worker ${run.worker} picks up the run and starts the function again from the top.`);
+      const pickedUp = say(`Worker ${run.worker} starts the workflow again from the top.`);
       render();
-      resume(1200);
+      resume(pickedUp);
     });
   });
 
@@ -618,15 +618,15 @@
       cancel();
       run.wait = 'paid';
       mark('wait', 'done', 'payment received');
-      say(`The payment arrives, and worker ${run.worker} starts the function again from the top.`);
+      const shown = say('The payment arrives, so the workflow starts again from the top.');
       render();
-      resume(1900);
+      resume(shown);
       return;
     }
     // The run hasn't reached the wait yet: the payment is held for it.
     run.held = true;
     mark('wait', 'waiting', 'payment held');
-    say('The payment arrives before the run waits for it, so it is held until the run gets there.');
+    holdUntil = Date.now() + say('The payment arrives early, so it\'s held until the workflow waits for it.');
     render();
   });
 
@@ -636,9 +636,9 @@
     run.day = 14;
     run.wait = 'timedout';
     mark('wait', 'done', 'timed out on day 14');
-    say(`Day 14 and no payment. The wait times out, and worker ${run.worker} starts the function again from the top.`);
+    const shown = say('The wait times out, so the workflow starts again from the top.');
     render();
-    resume(1900);
+    resume(shown);
   });
 
   resetBtn.addEventListener('click', begin);

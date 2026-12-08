@@ -9,8 +9,9 @@ import { OgCard } from "@/components/og-card";
 export function loader() {
 	return new ImageResponse(
 		<OgCard
-			title="Durable workflow engine"
-			description="An async function that survives crashes, restarts and deploys. Run it inside your app or as its own server."
+			eyebrow="durable execution engine"
+			title="Build durable workflows"
+			description="An async function that survives crashes, restarts and deploys. Use Aiki inside your app or as its own server."
 		/>,
 		{
 			width: 1200,
