@@ -283,7 +283,7 @@
       </div>
       <div class="cell">
         <h3>Events</h3>
-        <p>A workflow can wait for an event, such as a payment webhook or a user's approval. If the event arrives early, it's held until the workflow waits for it.</p>
+        <p>A workflow can wait for an event, such as a payment. If the event arrives early, it's held until the workflow waits for it.</p>
       </div>
       <div class="cell">
         <h3>Versions</h3>
@@ -291,7 +291,7 @@
       </div>
       <div class="cell">
         <h3>Schedules</h3>
-        <p>Start workflows on a cron expression or an interval. You set a policy for what happens if the previous one is still going: start the next one anyway, skip it, or cancel the previous one.</p>
+        <p>Start workflows on a recurring schedule. You set a policy for what happens if the previous one hasn't finished: start anyway, skip, or cancel it.</p>
       </div>
       <div class="cell">
         <h3>Retries</h3>
@@ -299,11 +299,11 @@
       </div>
       <div class="cell">
         <h3>Deduplication</h3>
-        <p>Start a workflow with a reference ID, such as an order number, and starting it again with the same ID doesn't start a second one. Events work the same way.</p>
+        <p>Give a workflow or an event a reference ID for idempotency, so a repeated request takes effect only once.</p>
       </div>
       <div class="cell">
         <h3>Queues and distribution</h3>
-        <p>By default, a workflow goes to whichever worker is free. Add workers and the load spreads across them. To hand workflows out faster across machines, add a broker like Redis.</p>
+        <p>By default, a workflow goes to whichever worker is free, so adding workers spreads the load. For faster hand-off, add a broker like Redis.</p>
       </div>
       <div class="cell">
         <h3>Pools</h3>
