@@ -7,7 +7,7 @@ Some workflows finish in seconds. Others run for days or months - waiting on a p
 
 Aiki makes them plain TypeScript instead. A workflow is an async function that survives crashes, restarts and deploys: it can suspend for months without holding a process, then resume where it left off, with the work it already finished replayed rather than repeated.
 
-A server orchestrates and workers execute, and both ship as libraries. Run everything in one process to start with, and pull the pieces apart when you need to - where each component runs is configuration, and your workflow code does not change.
+A server orchestrates and workers execute, and both ship as libraries. Run both inside your app, or run the server as its own service - where each component runs is configuration, and your workflow code does not change.
 
 ## Getting Started
 
