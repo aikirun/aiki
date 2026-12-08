@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Runs before the body is drawn, so content meant only for readers without scripts never flashes on a slow load. -->
+<script>document.documentElement.classList.add('js');</script>
 <title>Durable execution for workflows — Aiki</title>
 <meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Use Aiki inside your app or as its own server. Open source, with a TypeScript SDK.">
 <meta property="og:type" content="website">
@@ -81,6 +83,8 @@
   .demo { min-width: 0; background: #16161b; border-radius: 14px; overflow: hidden; color: #d7d6de; box-shadow: 0 30px 70px rgba(118,75,162,0.2), 0 4px 14px rgba(23,23,26,0.14); }
   .demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 22px; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: var(--mono); font-size: 11.5px; color: #8b8794; }
   .demo-status { display: flex; align-items: center; gap: 18px; }
+  /* The demo's status, caption and buttons stay hidden until its script runs; their classes set display, which would otherwise show them. */
+  .demo [hidden] { display: none; }
   .demo-worker { display: inline-flex; align-items: center; gap: 7px; color: #d7d6de; }
   .demo-worker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7fcf95; }
   .demo-worker[data-up="false"] { color: #f0a0a0; }
@@ -100,7 +104,9 @@
   .ln[data-state="interrupted"] { background: rgba(229,120,122,0.08); border-left-color: #e5787a; }
   .ln[data-state="interrupted"] .chip { color: #f3b0b0; background: rgba(229,120,122,0.16); }
   @keyframes pulse { 50% { opacity: 0.55; } }
-  .demo-say { margin: 0; min-height: 3em; padding: 15px 22px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 14.5px; line-height: 1.5; color: #ecebef; text-wrap: pretty; }
+  .demo-say, .demo-about { margin: 0; min-height: 3em; padding: 15px 22px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 14.5px; line-height: 1.5; color: #ecebef; text-wrap: pretty; }
+  /* What the demo shows, for readers that don't run scripts (search engines, AI tools, link previews). */
+  .js .demo-about { display: none; }
   .demo-say code { color: #b9d3f2; }
   .demo-controls { display: flex; flex-wrap: wrap; gap: 9px; padding: 0 22px 20px; }
   .demo-btn { background: rgba(255,255,255,0.05); color: #ecebef; border: 1px solid rgba(255,255,255,0.16); border-radius: 7px; padding: 9px 14px; font-family: 'Archivo', system-ui, sans-serif; font-size: 13.5px; font-weight: 600; cursor: pointer; }
@@ -113,7 +119,7 @@
   .demo-quiet:hover { background: transparent; border-color: transparent; color: #ecebef; }
   @media (max-width: 640px) {
     :root { --gut: 20px; }
-    .demo-bar, .demo-say { padding-left: 16px; padding-right: 16px; }
+    .demo-bar, .demo-say, .demo-about { padding-left: 16px; padding-right: 16px; }
     /* The buttons wrap two and two here, so an even grid keeps them the same width and lined up. */
     .demo-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 16px; }
     .demo-reset { margin-left: 0; }
@@ -267,6 +273,7 @@
           <div class="ln"><code><span class="t-c">// when someone signs up</span></code></div>
           <div class="ln" data-step="start"><code><span class="t-k">await</span> trialV1.<span class="t-f">start</span>(aikiClient, { userId });</code><span class="chip" aria-hidden="true"></span></div>
         </div>
+        <p class="demo-about">In this interactive demo, which needs JavaScript, you can crash the worker, send the payment or skip ahead 14 days while the code above runs. When someone signs up, the workflow activates their trial, then waits up to 14 days for a payment. After a crash, another worker starts the workflow again from the top: anything that already finished returns its saved result instead of executing again, and the wait carries on where it left off.</p>
         <p class="demo-say" id="demo-say" aria-live="polite" hidden></p>
         <div class="demo-controls" hidden>
           <button class="demo-btn" id="demo-crash" type="button">Crash the worker</button>
@@ -445,7 +452,7 @@
 
   // Demo. A small model of one run: the handler walks its steps in order, a finished task's
   // result is saved, and every time the run carries on, the handler starts again from the top.
-  // Without JavaScript the panel is just the code.
+  // Without JavaScript the panel is the code and a description of the demo.
   const demo = document.getElementById('demo');
   const sayEl = document.getElementById('demo-say');
   const dayEl = document.getElementById('demo-day');
