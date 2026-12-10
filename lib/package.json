@@ -109,7 +109,7 @@
 		"cac": "^6.7.14",
 		"dotenv": "^16.4.5",
 		"drizzle-orm": "^0.45.1",
-		"postgres": "^3.4.8"
+		"postgres": "^4.2.0"
 	},
 	"license": "Apache-2.0"
 }
