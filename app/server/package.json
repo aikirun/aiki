@@ -21,7 +21,7 @@
 		"@aikirun/types": "workspace:*",
 		"arktype": "^2.2.10",
 		"dotenv": "^16.4.5",
-		"ioredis": "^5.4.1",
+		"ioredis": "^6.1.0",
 		"pino": "^9.6.0",
 		"pino-pretty": "^13.0.0"
 	},
