@@ -1,244 +1,122 @@
 ---
 title: Quick Start
-description: Start a workflow that waits for a payment, crash your app while it waits, and see the run finish.
+description: Create a small subscription app, crash it while a workflow waits for a payment, and see the workflow finish.
 ---
 
-This example is a workflow for a subscription app: when a user signs up, it gives them a 14-day free trial, then waits for their payment. While the workflow waits, it holds no worker, no thread and no database connection. You'll crash your app in the middle of the wait, start it again, then send the payment, and the run continues from where it stopped.
+In this guide you create a small demo app in a new folder. It's a subscription app: when a user signs up, a workflow gives them a 14-day free trial, then waits for their payment. While the workflow waits, it holds no worker, no thread and no database connection. You'll crash your app in the middle of the wait, start it again, then send the payment, and the run continues from where it stopped.
 
-The Aiki server runs inside your app, so there is no separate Aiki server to run.
+The Aiki server runs inside the app, so there is no separate Aiki server to run. To add Aiki to an app you already have, see [Add Aiki to your project](./installation.mdx#add-aiki-to-your-project).
 
 ## Prerequisites
 
-You need Node.js 22.16+ or Bun 1.4+, and a database: SQLite, which needs nothing installed, or a PostgreSQL server.
+You need Node.js 22.16+ or Bun 1.4+, and a database: SQLite, which needs nothing installed, or a PostgreSQL server of your own.
 
-Create a project:
-
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-mkdir aiki-quickstart && cd aiki-quickstart
-npm init -y
-npm pkg set type=module
-npm install --save-dev tsx
-```
-
-The last line installs `tsx`, which runs TypeScript files on Node.
-
-</Tab>
-<Tab value="Bun">
-
-```bash
-mkdir aiki-quickstart && cd aiki-quickstart
-bun init -y
-```
-
-</Tab>
-</Tabs>
-
-Install the SDK and apply the database migrations. [Installation](./installation.mdx) covers both in full.
+## 1. Create the project
 
 <Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
 <Tab value="SQLite">
 
-```package-install
-@aikirun/workflow @aikirun/client @aikirun/worker @aikirun/server @aikirun/memory srvx
-```
-
-SQLite needs no driver: Aiki uses the SQLite built into Node.js and Bun. `srvx` serves the Aiki server over HTTP.
-
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-DATABASE_PROVIDER=sqlite DATABASE_PATH=./aiki.db \
-  npx aiki-server migrate apply
-```
-
-On Node 22 and 24, this command and your app print `ExperimentalWarning: SQLite is an experimental feature and might change at any time`. It is Node's notice about its built-in SQLite.
-
-</Tab>
-<Tab value="Bun">
-
-```bash
-DATABASE_PROVIDER=sqlite DATABASE_PATH=./aiki.db \
-  bunx aiki-server migrate apply
-```
-
-</Tab>
-</Tabs>
-
-</Tab>
-<Tab value="Postgres">
-
-```package-install
-@aikirun/workflow @aikirun/client @aikirun/worker @aikirun/server @aikirun/memory postgres srvx
-```
-
-`postgres` is the driver for Postgres, and `srvx` serves the Aiki server over HTTP.
-
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-DATABASE_PROVIDER=pg DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki \
-  npx aiki-server migrate apply
-```
-
-</Tab>
-<Tab value="Bun">
-
-```bash
-DATABASE_PROVIDER=pg DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki \
-  bunx aiki-server migrate apply
-```
-
-</Tab>
-</Tabs>
-
-</Tab>
-</Tabs>
-
-## 1. The workflow
-
-This is the part you write for your business: two tasks and a workflow that ties them together. Save it as `workflow.ts`:
-
-```typescript
-import { event, task, workflow } from "@aikirun/workflow";
-
-const activateTrial = task({
-  name: "activate-trial",
-  async handler(userId: string) {
-    console.log(`Activated 14-day trial for ${userId}`);
-  },
-});
-
-const downgradeToFree = task({
-  name: "downgrade-to-free",
-  async handler(userId: string) {
-    console.log(`Downgraded ${userId} to the free plan`);
-  },
-});
-
-const sendReceipt = task({
-  name: "send-receipt",
-  async handler(userId: string) {
-    console.log(`Sent a receipt to ${userId}`);
-  },
-});
-
-export const trialV1 = workflow({ name: "subscription-trial" }).v("1.0.0", {
-  events: {
-    paymentReceived: event(),
-  },
-  async handler(run, input: { userId: string }) {
-    await activateTrial.start(run, input.userId);
-
-    // Wait until payment is received or the 14-day trial expires
-    const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
-    if (result.timeout) {
-      await downgradeToFree.start(run, input.userId);
-      return;
-    }
-    await sendReceipt.start(run, input.userId);
-  },
-});
-```
-
-`activateTrial` runs, then `paymentReceived.wait()` pauses the run until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead.
-
-## 2. The app
-
-Your app runs the Aiki server and a worker. Save it as `app.ts`:
-
-<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
-<Tab value="SQLite">
-
-```typescript
-import { client } from "@aikirun/client";
-import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
-import { database, server } from "@aikirun/server";
-import { worker } from "@aikirun/worker";
-import { serve } from "srvx";
-import { trialV1 } from "./workflow";
-
-const aikiServer = server({
-  db: database({ provider: "sqlite", path: "./aiki.db" }),
-  timerPriorityQueue: inMemoryTimerPriorityQueue(),
-});
-const runtimeHandle = aikiServer.runtime.start();
-serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
-
-const aikiClient = client({ handler: aikiServer.handler });
-const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient);
-
-const shutdown = async () => {
-  await workerHandle.stop();
-  await runtimeHandle.stop();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+```npm
+npx @aikirun/create@latest aiki-quickstart
 ```
 
 </Tab>
 <Tab value="Postgres">
 
-```typescript
-import { client } from "@aikirun/client";
-import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
-import { database, server } from "@aikirun/server";
-import { worker } from "@aikirun/worker";
-import { serve } from "srvx";
-import { trialV1 } from "./workflow";
-
-const aikiServer = server({
-  db: database({ provider: "pg", url: "postgresql://user:password@your-db-host:5432/aiki" }),
-  timerPriorityQueue: inMemoryTimerPriorityQueue(),
-});
-const runtimeHandle = aikiServer.runtime.start();
-serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
-
-const aikiClient = client({ handler: aikiServer.handler });
-const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient);
-
-const shutdown = async () => {
-  await workerHandle.stop();
-  await runtimeHandle.stop();
-  process.exit(0);
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+```npm
+npx @aikirun/create@latest aiki-quickstart --db pg
 ```
+
+Then open `aiki-quickstart/.env` and replace the `DATABASE_URL` value with your Postgres server's address.
 
 </Tab>
 </Tabs>
 
+The command creates the `aiki-quickstart` folder and installs its packages. If you run it with bun, the folder is set up to run on Bun; otherwise it runs on Node.
+
+```
+aiki-quickstart/
+├── .env                           database settings
+├── package.json
+└── src/
+    ├── app.ts                     the server and worker
+    ├── workflows/
+    │   └── subscription-trial.ts  the workflow and its tasks
+    └── scripts/
+        ├── start-trial.ts         starts a trial
+        └── send-payment.ts        sends the payment
+```
+
+Run the commands in the rest of this guide inside the folder:
+
+```bash
+cd aiki-quickstart
+```
+
+## 2. The workflow
+
+`src/workflows/subscription-trial.ts` is the part you write for your business. It starts with a task:
+
+<include>../../../../../create/template/src/workflows/subscription-trial.ts#task</include>
+
+A [task](../core-concepts/tasks.md) is a unit of work whose result is saved, so once it finishes, a restart never runs it again. The file has two more tasks like it, `downgradeToFree` and `sendReceipt`.
+
+The [workflow](../core-concepts/workflows.md) runs the tasks in order:
+
+<include>../../../../../create/template/src/workflows/subscription-trial.ts#workflow</include>
+
+`activateTrial` runs, then `paymentReceived.wait()` pauses the run until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead. `paymentReceived` is an [event](../core-concepts/events.md): other code sends it to the run.
+
+## 3. The app
+
+`src/app.ts` runs the Aiki server and a worker in one process. First the server:
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+<include>../../../../../create/template/src/app.sqlite.ts#server</include>
+
+</Tab>
+<Tab value="Postgres">
+
+<include>../../../../../create/template/src/app.pg.ts#server</include>
+
+</Tab>
+</Tabs>
+
+- The [server](../architecture/server.md) keeps track of every run and hands it to a worker. It reads its database from `.env`.
 - `runtime.start()` runs the server's background loops, and the timer priority queue lets them wake a run the moment it's ready.
-- `serve(...)` puts the server on http://localhost:9850, so the scripts in the next steps and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
-- The worker executes your workflows. Its client calls the server inside the same process, with no network hop. When it has no work, the worker checks for new runs once a second. If your worker and server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) delivers each run the moment it's ready instead.
-- When you stop the app, for example with Ctrl+C, `shutdown` [stops the worker](../core-concepts/workers.md#graceful-shutdown) and the runtime before the app exits.
+- `serve(...)`, from the `srvx` package, puts the server on http://localhost:9850, so the scripts and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
+
+Then the worker:
+
+<include>../../../../../create/template/src/app.sqlite.ts#worker</include>
+
+The [worker](../core-concepts/workers.md) executes your workflows. Its client calls the server inside the same process, with no network hop. When it has no work, the worker checks for new runs once a second. If your worker and server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) delivers each run the moment it's ready instead.
+
+The rest of the file [stops the worker](../core-concepts/workers.md#graceful-shutdown) and the runtime when you stop the app.
+
+## 4. Apply the migrations
+
+Aiki keeps its runs in your database, so the database needs Aiki's tables before the app starts. Create them with:
+
+```npm
+npm run migrate
+```
+
+Run it again when you upgrade Aiki, to apply new migrations.
+
+With SQLite on Node 22 and 24, this command and your app print `ExperimentalWarning: SQLite is an experimental feature and might change at any time`. It is Node's notice about its built-in SQLite.
+
+## 5. Start the app
 
 Start the app and leave it running:
 
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-npx tsx app.ts
+```npm
+npm run app
 ```
 
-</Tab>
-<Tab value="Bun">
-
-```bash
-bun app.ts
-```
-
-</Tab>
-</Tabs>
-
-## 3. Open the dashboard (optional)
+## 6. Open the dashboard (optional)
 
 The dashboard is a web page that shows your runs. It reads them from the server your app serves on port 9850. With [Docker](https://docs.docker.com/get-docker/), start it in a new terminal:
 
@@ -270,39 +148,19 @@ docker run --rm --network host \
 
 Open http://localhost:9851. The list of runs is empty for now. Reload the page after each of the next steps to follow the run.
 
-## 4. Start a trial
+## 7. Start a trial
 
-Other code reaches the server over HTTP. Save this as `start.ts`:
+`src/scripts/start-trial.ts` stands in for the rest of your app, the code that starts a trial when someone signs up. It reaches the server over HTTP, through a [client](../core-concepts/client.mdx):
 
-```typescript
-import { client } from "@aikirun/client";
-import { trialV1 } from "./workflow";
+<include>../../../../../create/template/src/scripts/start-trial.ts#start</include>
 
-const aikiClient = client({ url: "http://localhost:9850" });
-const handle = await trialV1.start(aikiClient, { userId: "user-123" });
-console.log(`Started run ${handle.run.id}`);
+Run it in another terminal, inside the `aiki-quickstart` folder:
+
+```npm
+npm run start-trial
 ```
 
-Run it in another terminal:
-
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-npx tsx start.ts
-```
-
-</Tab>
-<Tab value="Bun">
-
-```bash
-bun start.ts
-```
-
-</Tab>
-</Tabs>
-
-The last line it prints is the run's id; keep it for step 6. In the app's terminal, you'll see the line `activateTrial` printed:
+The last line it prints is the run's id; keep it for step 9. In the app's terminal, `activateTrial` prints:
 
 ```
 Activated 14-day trial for user-123
@@ -310,50 +168,25 @@ Activated 14-day trial for user-123
 
 The run is now waiting for the payment. In the dashboard, it shows as Awaiting Event.
 
-## 5. Crash the app
+## 8. Crash the app
 
-Stop the app with Ctrl+C, or kill it outright, then start it again.
+Stop the app with Ctrl+C, or kill it outright, then start it again as in step 5.
 
 `Activated 14-day trial` doesn't print again: the trial isn't activated a second time. The run is still waiting for the payment, and the dashboard still shows it as Awaiting Event. Aiki keeps the run in your database, so a crash or a restart doesn't lose it or start it over.
 
-## 6. Send the payment
+## 9. Send the payment
 
-Save this as `pay.ts`:
+`src/scripts/send-payment.ts` sends the `paymentReceived` event to the run:
 
-```typescript
-import { client } from "@aikirun/client";
-import { trialV1 } from "./workflow";
+<include>../../../../../create/template/src/scripts/send-payment.ts#send</include>
 
-const runId = process.argv[2];
-if (!runId) {
-  throw new Error("Pass the run id as the first argument");
-}
+Run it with the id from step 7:
 
-const aikiClient = client({ url: "http://localhost:9850" });
-await trialV1.events.paymentReceived.send(aikiClient, runId);
-console.log(`Sent the payment to run ${runId}`);
+```npm
+npm run send-payment <run id>
 ```
 
-Run it with the id from step 4:
-
-<Tabs groupId="runtime" persist items={["Node", "Bun"]}>
-<Tab value="Node">
-
-```bash
-npx tsx pay.ts <run id>
-```
-
-</Tab>
-<Tab value="Bun">
-
-```bash
-bun pay.ts <run id>
-```
-
-</Tab>
-</Tabs>
-
-The payment ends the wait, and the run completes. In the app's terminal, you'll see the line `sendReceipt` printed:
+The payment ends the wait, and the run completes. In the app's terminal, `sendReceipt` prints:
 
 ```
 Sent a receipt to user-123
@@ -361,25 +194,9 @@ Sent a receipt to user-123
 
 Your restarted app ran the rest of the workflow, from the line after the wait:
 
-```typescript
-const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
-if (result.timeout) {
-  await downgradeToFree.start(run, input.userId);
-  return;
-}
-await sendReceipt.start(run, input.userId);
-```
+<include>../../../../../create/template/src/workflows/subscription-trial.ts#wait</include>
 
 The payment came before the 14 days were up, so `result.timeout` is `false` and `sendReceipt` runs, not `downgradeToFree`. In the dashboard, the run now shows as Completed.
-
-## What you just used
-
-- **[Task](../core-concepts/tasks.md)** — `activateTrial` / `sendReceipt` / `downgradeToFree`: a unit of work whose result is saved, so a restart never redoes it.
-- **[Workflow](../core-concepts/workflows.md)** — `trialV1`: runs tasks in order and waits for events, and every step is saved.
-- **[Event](../core-concepts/events.md)** — `paymentReceived`: `wait()` pauses the run with nothing held; `send()` or the 14-day timeout resumes it.
-- **[Server](../architecture/server.md)** — `server({ db, timerPriorityQueue })` + `runtime.start()`: keeps track of every run and wakes it when it's ready.
-- **[Client](../core-concepts/client.mdx)** — `client({ handler })` in the app, `client({ url })` in the scripts: the connection to the server.
-- **[Worker](../core-concepts/workers.md)** — `worker({...}).start(client)`: executes your workflows.
 
 ## Next Steps
 

@@ -1,0 +1,34 @@
+import { client } from "@aikirun/client";
+import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
+import { database, server } from "@aikirun/server";
+import { worker } from "@aikirun/worker";
+import { serve } from "srvx";
+
+import { trialV1 } from "./workflows/subscription-trial";
+
+// #region server
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is not set. Check your .env file.");
+}
+
+const aikiServer = server({
+  db: database({ provider: "pg", url: databaseUrl }),
+  timerPriorityQueue: inMemoryTimerPriorityQueue(),
+});
+const runtimeHandle = aikiServer.runtime.start();
+serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
+// #endregion server
+
+// #region worker
+const aikiClient = client({ handler: aikiServer.handler });
+const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient);
+// #endregion worker
+
+const shutdown = async () => {
+  await workerHandle.stop();
+  await runtimeHandle.stop();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

@@ -110,7 +110,7 @@
 			}
 		},
 		{
-			"includes": ["lib/src/**", "sdk/**/src/**", "types/src/**", "!**/*.test.ts", "!**/testing/**"],
+			"includes": ["lib/src/**", "sdk/**/src/**", "types/src/**", "create/src/**", "!**/*.test.ts", "!**/testing/**"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -138,13 +138,20 @@
 			}
 		},
 		{
-			"includes": ["scripts/**", "lib/**", "cli/**", "app/website/scripts/**"],
+			"includes": ["scripts/**", "lib/**", "cli/**", "create/**", "app/website/scripts/**"],
 			"linter": {
 				"rules": {
 					"suspicious": {
 						"noConsole": "off"
 					}
 				}
+			}
+		},
+		{
+			"includes": ["create/template/**"],
+			"formatter": {
+				"indentStyle": "space",
+				"indentWidth": 2
 			}
 		}
 	]

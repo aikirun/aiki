@@ -349,7 +349,7 @@
         <div class="shape-text">
           <h3>Inside your app</h3>
           <p>The server and workers run in your app's process, so there is nothing else to deploy or operate, whether you run one copy of your app or many.</p>
-          <a class="more" href="/docs/getting-started/quick-start#2-the-app">See the setup</a>
+          <a class="more" href="/docs/getting-started/quick-start#3-the-app">See the setup</a>
         </div>
       </div>
       <div class="card shape">
@@ -462,7 +462,13 @@
   const skipBtn = document.getElementById('demo-skip');
   const resetBtn = document.getElementById('demo-reset');
   const rows = {};
-  demo.querySelectorAll('[data-step]').forEach((row) => { (rows[row.getAttribute('data-step')] ??= []).push(row); });
+  demo.querySelectorAll('[data-step]').forEach((row) => {
+    const step = row.getAttribute('data-step');
+    if (!rows[step]) {
+      rows[step] = [];
+    }
+    rows[step].push(row);
+  });
   demo.querySelectorAll('[hidden]').forEach((el) => { el.hidden = false; });
 
   const steps = ['activate', 'wait', 'downgrade', 'receipt'];

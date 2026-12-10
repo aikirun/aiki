@@ -16,6 +16,7 @@ COPY sdk/server/package.json ./sdk/server/
 COPY sdk/worker/package.json ./sdk/worker/
 COPY sdk/workflow/package.json ./sdk/workflow/
 COPY cli/package.json ./cli/
+COPY create/package.json ./create/
 COPY app/server/package.json ./app/server/
 COPY app/dashboard/package.json ./app/dashboard/
 COPY app/website/package.json ./app/website/

@@ -45,6 +45,7 @@
 		"testing/**/*",
 		"app/server/**/*",
 		"cli/**/*",
+		"create/**/*",
 		"examples/**/*",
 		"scripts/**/*",
 		"vitest.config.ts"

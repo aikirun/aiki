@@ -1,0 +1,32 @@
+{
+	"name": "@aikirun/create",
+	"version": "0.45.1",
+	"description": "Creates the Aiki quick start project.",
+	"type": "module",
+	"engines": {
+		"node": ">=22.16"
+	},
+	"bin": {
+		"create-aiki": "./dist/index.js"
+	},
+	"files": [
+		"dist",
+		"template"
+	],
+	"scripts": {
+		"build": "tsup"
+	},
+	"devDependencies": {
+		"@aikirun/lib": "workspace:*",
+		"@types/bun": "^1.4.5",
+		"@types/node": "^22.10.2",
+		"cac": "^6.7.14",
+		"postgres": "^3.4.8",
+		"srvx": "^1.0.9",
+		"tsx": "^4.23.15"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"license": "Apache-2.0"
+}

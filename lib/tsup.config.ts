@@ -13,6 +13,7 @@ export default defineConfig({
 		"db/index": "src/db/index.ts",
 		"db/migrate/index": "src/db/migrate/index.ts",
 		"db/migrate/cli": "src/db/migrate/cli.ts",
+		"db/provider": "src/db/provider.ts",
 		"db/sqlite/index": "src/db/sqlite/index.ts",
 		"duration/index": "src/duration/index.ts",
 		"error/index": "src/error/index.ts",

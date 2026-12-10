@@ -49,6 +49,10 @@
 			"types": "./dist/db/migrate/cli.d.ts",
 			"import": "./dist/db/migrate/cli.js"
 		},
+		"./db/provider": {
+			"types": "./dist/db/provider.d.ts",
+			"import": "./dist/db/provider.js"
+		},
 		"./db/sqlite": {
 			"types": "./dist/db/sqlite/index.d.ts",
 			"import": "./dist/db/sqlite/index.js"
