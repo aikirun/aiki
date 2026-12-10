@@ -28,7 +28,7 @@
 		"autoprefixer": "^10.6.2",
 		"postcss": "^8.4.49",
 		"tailwindcss": "^3.4.17",
-		"typescript": "~5.7.2",
+		"typescript": "~6.0.3",
 		"vite": "^8.3.8"
 	},
 	"license": "Apache-2.0"
