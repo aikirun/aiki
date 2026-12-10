@@ -1,6 +1,6 @@
 import { cp, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
-import { DATABASE_PROVIDERS } from "@aikirun/lib/db";
+import { DATABASE_PROVIDERS } from "@aikirun/lib/db/provider";
 import { defineConfig } from "tsup";
 
 export default defineConfig({

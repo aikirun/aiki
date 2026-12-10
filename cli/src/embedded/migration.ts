@@ -1,5 +1,5 @@
-import type { DatabaseProvider } from "@aikirun/lib/db";
 import type { Migrations } from "@aikirun/lib/db/migrate";
+import type { DatabaseProvider } from "@aikirun/lib/db/provider";
 
 export const MIGRATION_PACKAGES = ["server", "iam"] as const;
 export type MigrationPackage = (typeof MIGRATION_PACKAGES)[number];

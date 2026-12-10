@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { DatabaseConfig, DatabaseProvider } from "@aikirun/lib/db";
+import type { DatabaseConfig } from "@aikirun/lib/db";
 import {
 	migrateApply as _migrateApply,
 	migrationSource as _migrationSource,
@@ -8,6 +8,7 @@ import {
 	type MigrationSource,
 	readMigrationsDirectory,
 } from "@aikirun/lib/db/migrate";
+import type { DatabaseProvider } from "@aikirun/lib/db/provider";
 import { consoleLogger, type Logger } from "@aikirun/lib/logger";
 
 import pgJournal from "./infra/db/pg/migration/meta/_journal.json" with { type: "json" };

@@ -4,8 +4,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MIGRATIONS_TABLE as IAM_MIGRATIONS_TABLE } from "@aikirun/iam/migrate";
-import { DATABASE_PROVIDERS } from "@aikirun/lib/db";
 import { readMigrationsDirectory } from "@aikirun/lib/db/migrate";
+import { DATABASE_PROVIDERS } from "@aikirun/lib/db/provider";
 import { MIGRATIONS_TABLE as SERVER_MIGRATIONS_TABLE } from "@aikirun/server/migrate";
 import {
 	type EmbeddedMigrationData,

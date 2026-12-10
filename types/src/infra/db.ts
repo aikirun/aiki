@@ -1,4 +1,4 @@
-import type { DatabaseProvider } from "@aikirun/lib/db";
+import type { DatabaseProvider } from "@aikirun/lib/db/provider";
 
 import { INTERNAL } from "../symbols";
 
