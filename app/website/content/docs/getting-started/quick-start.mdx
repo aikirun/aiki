@@ -138,9 +138,9 @@ export const trialV1 = workflow({ name: "subscription-trial" }).v("1.0.0", {
     const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
     if (result.timeout) {
       await downgradeToFree.start(run, input.userId);
-    } else {
-      await sendReceipt.start(run, input.userId);
+      return;
     }
+    await sendReceipt.start(run, input.userId);
   },
 });
 ```
@@ -216,7 +216,7 @@ process.on("SIGTERM", shutdown);
 
 - `runtime.start()` runs the server's background loops, and the timer priority queue lets them wake a run the moment it's ready.
 - `serve(...)` puts the server on http://localhost:9850, so the scripts in the next steps and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
-- The worker executes your workflows. Its client calls the server inside the same process, with no network hop.
+- The worker executes your workflows. Its client calls the server inside the same process, with no network hop. When it has no work, the worker checks for new runs once a second. If your worker and server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) delivers each run the moment it's ready instead.
 - When you stop the app, for example with Ctrl+C, `shutdown` [stops the worker](../core-concepts/workers.md#graceful-shutdown) and the runtime before the app exits.
 
 Start the app and leave it running:
@@ -314,7 +314,7 @@ The run is now waiting for the payment. In the dashboard, it shows as Awaiting E
 
 Stop the app with Ctrl+C, or kill it outright, then start it again.
 
-`Activated 14-day trial` doesn't print again: the trial isn't activated a second time. The run is still waiting for the payment, and the dashboard still shows it as Awaiting Event. The run lives in your database, not in your app's memory, so a crash or a restart doesn't lose it or start it over.
+`Activated 14-day trial` doesn't print again: the trial isn't activated a second time. The run is still waiting for the payment, and the dashboard still shows it as Awaiting Event. Aiki keeps the run in your database, so a crash or a restart doesn't lose it or start it over.
 
 ## 6. Send the payment
 
@@ -359,7 +359,18 @@ The payment ends the wait, and the run completes. In the app's terminal, you'll 
 Sent a receipt to user-123
 ```
 
-The workflow continues from the line after the wait, as if the app had never gone down. The payment came before the 14 days were up, so `downgradeToFree` never runs. In the dashboard, the run now shows as Completed.
+Your restarted app ran the rest of the workflow, from the line after the wait:
+
+```typescript
+const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
+if (result.timeout) {
+  await downgradeToFree.start(run, input.userId);
+  return;
+}
+await sendReceipt.start(run, input.userId);
+```
+
+The payment came before the 14 days were up, so `result.timeout` is `false` and `sendReceipt` runs, not `downgradeToFree`. In the dashboard, the run now shows as Completed.
 
 ## What you just used
 

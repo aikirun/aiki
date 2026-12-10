@@ -6,16 +6,16 @@
 <!-- Runs before the body is drawn, so the demo's description is out of sight before it can flash on a slow load. -->
 <script>document.documentElement.classList.add('js');</script>
 <title>Durable execution for workflows — Aiki</title>
-<meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Use Aiki inside your app or as its own server. Open source, with a TypeScript SDK.">
+<meta name="description" content="Durable workflows: async functions that survive crashes, restarts and deploys, and can wait for months. Aiki is an open-source library for building them.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aiki">
 <meta property="og:title" content="Aiki — Durable execution engine">
-<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Use Aiki inside your app or as its own server.">
+<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run it as its own server.">
 <meta property="og:url" content="https://aiki.run/">
 <meta property="og:image" content="https://aiki.run/og/home/image.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Aiki — Durable execution engine">
-<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Use Aiki inside your app or as its own server.">
+<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run it as its own server.">
 <meta name="twitter:image" content="https://aiki.run/og/home/image.webp">
 <link rel="icon" href="assets/aiki-favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -178,7 +178,8 @@
   }
 
   /* Dashboard, Cloud, Quick Start */
-  .video { position: relative; width: 100%; aspect-ratio: 1000 / 758; border-radius: 12px; overflow: hidden; background: #ffffff; border: 1px solid var(--line); box-shadow: 0 18px 40px -24px rgba(23,23,26,0.26); margin-top: 28px; }
+  /* On short screens, the max-width keeps the card's height within the screen below the sticky header. */
+  .video { position: relative; width: 100%; max-width: max(480px, calc((100vh - 240px) * 1000 / 562)); aspect-ratio: 1000 / 562; border-radius: 12px; overflow: hidden; background: #ffffff; border: 1px solid var(--line); box-shadow: 0 18px 40px -24px rgba(23,23,26,0.26); margin: 28px auto 0; }
   .video video, .video img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .cloud { background: var(--accent); border-radius: 18px; padding: clamp(30px, 6vw, 52px) clamp(22px, 4.5vw, 44px) clamp(32px, 6vw, 56px); color: #ffffff; box-shadow: 0 24px 54px -22px rgba(23,23,26,0.28); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 36px 44px; align-items: end; }
   .cloud h2 { color: #ffffff; }
@@ -232,8 +233,8 @@
       <div class="hero-text">
         <div class="eyebrow">durable execution engine / apache-2.0</div>
         <h1>Build durable workflows</h1>
-        <p class="lead">A workflow is an async function that survives crashes, restarts and deploys. It can wait for months without holding a process, then resume where it left off.</p>
-        <p class="lead"><span class="lead-strong">Use Aiki inside your app, with nothing else to deploy, or as its own server.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
+        <p class="lead">A durable workflow is an async function that survives crashes, restarts and deploys. It can wait for months without holding a process, then resume where it left off.</p>
+        <p class="lead"><span class="lead-strong">Aiki is a library for building them: use it inside your app, with nothing else to deploy, or run it as its own server.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
         <div class="actions">
           <a class="btn btn-p" href="/docs/getting-started/quick-start">Quick Start</a>
           <a class="btn btn-s" href="https://github.com/aikirun/aiki">GitHub</a>
@@ -260,14 +261,14 @@
           <div class="ln"><code>  <span class="t-k">async</span> handler(run, input: { userId: <span class="t-k">string</span> }) {</code></div>
           <div class="ln" data-step="activate"><code>    <span class="t-k">await</span> activateTrial.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"></div>
-          <div class="ln"><code>    <span class="t-k">const</span> result = <span class="t-k">await</span> run.events.paymentReceived</code></div>
+          <div class="ln" data-step="wait"><code>    <span class="t-k">const</span> result = <span class="t-k">await</span> run.events.paymentReceived</code></div>
           <div class="ln" data-step="wait"><code>      .<span class="t-f">wait</span>({ timeout: { days: <span class="t-s">14</span> } });</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"></div>
           <div class="ln"><code>    <span class="t-k">if</span> (result.timeout) {</code></div>
           <div class="ln" data-step="downgrade"><code>      <span class="t-k">await</span> downgradeToFree.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
-          <div class="ln"><code>    } <span class="t-k">else</span> {</code></div>
-          <div class="ln" data-step="receipt"><code>      <span class="t-k">await</span> sendReceipt.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
+          <div class="ln"><code>      <span class="t-k">return</span>;</code></div>
           <div class="ln"><code>    }</code></div>
+          <div class="ln" data-step="receipt"><code>    <span class="t-k">await</span> sendReceipt.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"><code>  },</code></div>
           <div class="ln"><code>});</code></div>
           <div class="ln"></div>
@@ -289,7 +290,6 @@
   <section id="features" class="wrap sec">
     <div class="sec-head">
       <h2>What's built in</h2>
-      <p class="sec-lead">Use it for a five-second job or a six-month approval flow.</p>
     </div>
     <div class="grid">
       <div class="cell">
@@ -334,7 +334,7 @@
   <section id="where" class="wrap sec">
     <div class="sec-head">
       <h2>Where it runs</h2>
-      <p class="sec-lead">The server keeps track of every workflow and hands it to a worker. It's a library, so where you put it is configuration, not architecture. Either way, everything stays on your own machines.</p>
+      <p class="sec-lead">The server keeps track of every workflow and hands it to a worker. You can run the server in two ways.</p>
     </div>
     <div class="shapes">
       <div class="card shape">
@@ -384,13 +384,12 @@
     <div class="card">
       <div class="sec-head" style="margin-bottom: 0;">
         <h2>See every workflow</h2>
-        <p class="sec-lead">Status, history, timings and failures.</p>
       </div>
       <div class="video">
-        <video autoplay loop muted playsinline preload="none" poster="assets/aiki-dashboard-poster.jpg" width="1000" height="758" aria-label="Aiki dashboard, showing one workflow's details">
+        <video autoplay loop muted playsinline preload="none" poster="assets/aiki-dashboard-poster.jpg" width="1000" height="562" aria-label="Aiki dashboard, showing one workflow's details">
           <source src="assets/aiki-dashboard-demo.webm" type="video/webm">
           <source src="assets/aiki-dashboard-demo.mp4" type="video/mp4">
-          <img src="assets/aiki-dashboard-demo.gif" alt="Aiki dashboard, showing one workflow's details" loading="lazy" width="1000" height="758">
+          <img src="assets/aiki-dashboard-demo.gif" alt="Aiki dashboard, showing one workflow's details" loading="lazy" width="1000" height="562">
         </video>
       </div>
     </div>
@@ -463,7 +462,7 @@
   const skipBtn = document.getElementById('demo-skip');
   const resetBtn = document.getElementById('demo-reset');
   const rows = {};
-  demo.querySelectorAll('[data-step]').forEach((row) => { rows[row.getAttribute('data-step')] = row; });
+  demo.querySelectorAll('[data-step]').forEach((row) => { (rows[row.getAttribute('data-step')] ??= []).push(row); });
   demo.querySelectorAll('[hidden]').forEach((el) => { el.hidden = false; });
 
   const steps = ['activate', 'wait', 'downgrade', 'receipt'];
@@ -503,10 +502,12 @@
   };
 
   const mark = (step, state, label) => {
-    const row = rows[step];
-    if (state) row.setAttribute('data-state', state);
-    else row.removeAttribute('data-state');
-    row.querySelector('.chip').textContent = label || '';
+    for (const row of rows[step]) {
+      if (state) row.setAttribute('data-state', state);
+      else row.removeAttribute('data-state');
+      const chip = row.querySelector('.chip');
+      if (chip) chip.textContent = label || '';
+    }
   };
   // A fresh pass of the handler starts with clean lines; a held payment stays shown.
   const clearSteps = () => {

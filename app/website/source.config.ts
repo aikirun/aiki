@@ -13,6 +13,7 @@ export const docs = defineDocs({
 
 export default defineConfig({
 	mdxOptions: {
+		remarkNpmOptions: { persist: { id: "package-manager" } },
 		remarkPlugins: (plugins) => [...plugins, remarkDocsLinks],
 	},
 });
