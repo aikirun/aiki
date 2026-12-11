@@ -37,11 +37,13 @@ async function isMissingOrEmpty(folder: string): Promise<boolean> {
 	}
 }
 
-// The template marks the parts the quick start shows with `// #region` comments; the reader's copy has none.
-function withoutRegionMarkers(code: string): string {
+// The template marks what the quick start shows with `// #region` and `// [!docs hide-binding]` comments
+// (see app/website/lib/remark-hide-bindings.ts); the reader's copy has none.
+function withoutDocsMarkers(code: string): string {
 	return code
 		.split("\n")
 		.filter((line) => !/^\s*\/\/\s*#(?:end)?region\b/.test(line))
+		.map((line) => line.replace(/\s*\/\/ \[!docs hide-binding\]\s*$/, ""))
 		.join("\n");
 }
 
@@ -63,7 +65,7 @@ async function copyTemplate(targetFolder: string, database: DatabaseProvider): P
 		);
 		const code = await readFile(path.join(templateFolder, relativePath), "utf-8");
 		await mkdir(path.dirname(targetPath), { recursive: true });
-		await writeFile(targetPath, withoutRegionMarkers(code));
+		await writeFile(targetPath, withoutDocsMarkers(code));
 	}
 }
 

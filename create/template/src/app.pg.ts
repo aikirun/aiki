@@ -16,13 +16,13 @@ const aikiServer = server({
   db: database({ provider: "pg", url: databaseUrl }),
   timerPriorityQueue: inMemoryTimerPriorityQueue(),
 });
-const runtimeHandle = aikiServer.runtime.start();
+const runtimeHandle = aikiServer.runtime.start(); // [!docs hide-binding]
 serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
 // #endregion server
 
 // #region worker
 const aikiClient = client({ handler: aikiServer.handler });
-const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient);
+const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient); // [!docs hide-binding]
 // #endregion worker
 
 const shutdown = async () => {
