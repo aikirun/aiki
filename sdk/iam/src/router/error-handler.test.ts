@@ -39,17 +39,13 @@ describe("handleError", () => {
 			cause,
 		});
 
-		let thrown: ORPCError<string, unknown> | undefined;
-		try {
-			handleError(createContext(logger), err);
-		} catch (e) {
-			thrown = e as ORPCError<string, unknown>;
-		}
-
-		expect(thrown).toBeInstanceOf(ORPCError);
-		expect(thrown?.code).toBe("INTERNAL_SERVER_ERROR");
-		expect(thrown?.status).toBe(500);
-		expect(thrown?.message).toBe("Output validation failed");
+		expect(() => handleError(createContext(logger), err)).toThrow(
+			expect.objectContaining({
+				code: "INTERNAL_SERVER_ERROR",
+				status: 500,
+				message: "Output validation failed",
+			})
+		);
 		expect(logger.error.mock.calls).toEqual([
 			[
 				"Request error occurred",
