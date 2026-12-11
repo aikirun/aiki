@@ -33,7 +33,7 @@ const aikiClient = client({ handler: aikiServer.handler });
 
 ## Documentation
 
-See the [Server](https://aiki.run/docs/architecture/server) architecture guide and the [Installation Guide](https://aiki.run/docs/getting-started/installation).
+See the [Server](https://aiki.run/docs/architecture/server) architecture guide and the [Embedded server](https://aiki.run/docs/installation/embedded-server) setup.
 
 ## License
 

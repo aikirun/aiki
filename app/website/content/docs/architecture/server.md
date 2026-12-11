@@ -8,7 +8,7 @@ The Aiki server coordinates workflow execution — and it's a library. `server({
 - **`handler`** — a fetch-style HTTP handler `(Request) => Promise<Response>` serving the RPC API that clients call. Mount it in any HTTP framework.
 - **`runtime`** — background daemons that drive workflow state transitions. Start it with `runtime.start()`.
 
-The bundled standalone server (`app/server`) is a thin composition of this same library — see [Installation](../getting-started/installation.mdx).
+The bundled standalone server (`app/server`) is a thin composition of this same library — see [Standalone server](../installation/standalone-server.mdx).
 
 ## Request Handling
 
@@ -86,7 +86,7 @@ const aikiServer = server({
 });
 ```
 
-For the bundled standalone server's environment variables, see the [Installation Guide](../getting-started/installation.mdx).
+For the bundled standalone server's environment variables, see [Standalone server](../installation/standalone-server.mdx#settings).
 
 ## Next Steps
 

@@ -18,7 +18,7 @@ Durable execution is a fault-tolerant paradigm for building applications, especi
 
 With Aiki, workflows are plain TypeScript. Aiki makes them durable: each workflow is a virtual thread of execution that can be suspended intentionally or due to crashes/intermittent failures, and automatically resumed from where it left off.
 
-Aiki's architecture is a server that orchestrates, and workers that execute — all shipped as libraries. Run both inside your app, or run the server as its own service. Where each component runs is configuration, not architecture; workflow code never changes.
+Aiki's architecture is a server that orchestrates, and workers that execute — all shipped as libraries. Run both inside your app, or run the server standalone. Where each component runs is configuration, not architecture; workflow code never changes.
 
 ## Example: Subscription Trial
 
@@ -139,7 +139,7 @@ docker compose up -d
 # Server: http://localhost:9850 — Dashboard: http://localhost:9851
 ```
 
-That is the container path. You can also run the server from the `aiki` binary — one downloaded executable with its own runtime, no Node, Bun, or Docker — or run the server and dashboard from source with Bun. See the [Installation Guide](https://aiki.run/docs/getting-started/installation) for all three, plus env vars and configuration.
+That is the container path. You can also run the server from the `aiki` binary — one downloaded executable with its own runtime, no Node, Bun, or Docker — or run the server and dashboard from source with Bun. See [Standalone server](https://aiki.run/docs/installation/standalone-server) for all three, plus its settings.
 
 <br>
 <p align="center">
@@ -193,6 +193,7 @@ You choose where each component runs: everything in one process, or a central se
 
 - **[Getting Started](https://aiki.run/docs/getting-started/quick-start)** — Install, set up, and build your first workflow
 - **[Core Concepts](https://aiki.run/docs/core-concepts/workflows)** — Workflows, tasks, events, schedules, workers, and the client
+- **[Installation](https://aiki.run/docs/installation)** — Set Aiki up in your project, with the server embedded or standalone
 - **[Guides](https://aiki.run/docs/guides/determinism)** — Determinism, retries, refactoring, reference IDs, and reliable hooks
 - **[Architecture](https://aiki.run/docs/architecture/overview)** — How orchestration, state, and work discovery fit together
 - **[Examples](./examples/src/workflows)** — Runnable workflows
@@ -204,7 +205,7 @@ You choose where each component runs: everything in one process, or a central se
 - **Modules**: ESM only (`import`/`export`); CommonJS is not supported
 - **Database**: SQLite or PostgreSQL 14+ (MySQL coming soon)
 
-See the [Installation Guide](https://aiki.run/docs/getting-started/installation) for detailed setup instructions including environment variable configuration.
+See [Installation](https://aiki.run/docs/installation) to set Aiki up in your project.
 
 ## Packages
 

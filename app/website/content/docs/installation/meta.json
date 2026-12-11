@@ -1,0 +1,4 @@
+{
+	"title": "Installation",
+	"pages": ["embedded-server", "standalone-server", "dashboard"]
+}

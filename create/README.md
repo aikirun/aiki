@@ -17,7 +17,7 @@ The command creates the folder, writes the project's files and installs its pack
 
 ## Documentation
 
-The [Quick Start](https://aiki.run/docs/getting-started/quick-start) walks through the project's code and runs it. To add Aiki to an app you already have, see [Installation](https://aiki.run/docs/getting-started/installation).
+The [Quick Start](https://aiki.run/docs/getting-started/quick-start) walks through the project's code and runs it. To add Aiki to an app you already have, see [Installation](https://aiki.run/docs/installation).
 
 ## License
 

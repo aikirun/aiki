@@ -14,7 +14,7 @@ export function reportPendingMigrations(db: Database, logger: Logger): void {
 	fireAndForget(
 		_reportPendingMigrations({
 			name: "aiki-server",
-			docsUrl: "https://aiki.run/docs/getting-started/installation#apply-the-schema-migration",
+			docsUrl: "https://aiki.run/docs/installation/embedded-server#apply-the-schema-migration",
 			migrationsTable: MIGRATIONS_TABLE,
 			journal: migrationJournal(db.provider),
 			db: toMigrationsDatabase(db),

@@ -1,0 +1,82 @@
+---
+title: Dashboard
+description: Run the web dashboard against your Aiki server, embedded or standalone, from its Docker image or as a static site.
+---
+
+The dashboard is a web app that shows every run. It works with an embedded or a standalone server, and reaches it over HTTP: an [embedded server](./embedded-server.mdx#connect-other-processes) has to be served over HTTP first. If you run the [standalone server](./standalone-server.mdx#with-docker-compose) with Docker Compose, the dashboard is already running on http://localhost:9851.
+
+There are two ways to run it:
+
+- **From the Docker image**: the container serves the dashboard and passes the browser's calls on to the server, so the server needs no extra settings.
+- **As a static site**: you build the dashboard for your server's URL and serve the files from any static host. The browser then calls the server from another origin, so the server has to allow that origin.
+
+## From the Docker image
+
+```bash
+docker run -p 9851:9851 -e AIKI_SERVER_UPSTREAM_URL=http://your-server:9850 \
+  ghcr.io/aikirun/dashboard:<version>
+```
+
+`AIKI_SERVER_UPSTREAM_URL` is the server's address. Pick the version of your `@aikirun/*` packages from the [releases](https://github.com/aikirun/aiki/releases), then open http://localhost:9851.
+
+When the server runs on your own machine, the address needs care: inside a container, `localhost` means the container itself.
+
+<Tabs groupId="docker" persist items={["Docker Desktop", "Docker Engine on Linux"]}>
+<Tab value="Docker Desktop">
+
+```bash
+docker run --rm -p 127.0.0.1:9851:9851 \
+  -e AIKI_SERVER_UPSTREAM_URL=http://host.docker.internal:9850 \
+  ghcr.io/aikirun/dashboard:<version>
+```
+
+`host.docker.internal` is the name Docker gives your machine. `-p 127.0.0.1:9851:9851` opens the dashboard on port 9851, to your machine only.
+
+</Tab>
+<Tab value="Docker Engine on Linux">
+
+```bash
+docker run --rm --network host \
+  -e AIKI_DASHBOARD_HOST=127.0.0.1 \
+  -e AIKI_SERVER_UPSTREAM_URL=http://127.0.0.1:9850 \
+  ghcr.io/aikirun/dashboard:<version>
+```
+
+On Linux a container has its own network, and a server listening on `127.0.0.1` only accepts connections from your machine. `--network host` runs the dashboard on your machine's network instead, and `AIKI_DASHBOARD_HOST=127.0.0.1` opens it to your machine only.
+
+</Tab>
+</Tabs>
+
+## As a static site
+
+The server's URL is built into the dashboard, so you build it for your server (the build needs Bun), from the release tag that matches your `@aikirun/*` version:
+
+```bash
+git clone --branch <version> https://github.com/aikirun/aiki.git
+cd aiki
+bun install
+bun run build:types
+VITE_AIKI_SERVER_URL=https://aiki.example.com bun run build:dashboard
+```
+
+Deploy `app/dashboard/dist/` to any static file host. Because the browser calls the server from another origin, two things must line up:
+
+- The build sets `VITE_AIKI_SERVER_URL` to the server's URL.
+- The server allows the dashboard's origin. The standalone server reads it from `CORS_ORIGINS`. An embedded server sends no CORS headers itself, so the HTTP framework that serves it has to allow the origin.
+
+Miss either and the dashboard fails loudly in the browser; its error screen names both.
+
+## Settings
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `AIKI_SERVER_UPSTREAM_URL` | For the Docker image | — | Server address the Docker image passes the browser's calls on to; read when the container starts |
+| `AIKI_DASHBOARD_HOST` | No | `0.0.0.0` | Address the Docker image listens on. Set `127.0.0.1` when the container runs with `--network host`, so it accepts connections from this machine only. Keep the default when you publish the port with `-p` |
+| `AIKI_DASHBOARD_PORT` | No | `9851` | Port the standalone server's `docker-compose.yml` publishes the dashboard on |
+| `VITE_AIKI_SERVER_URL` | For a static site | — | Server URL, read when you build the dashboard |
+
+The standalone server's `docker-compose.yml` sets `AIKI_SERVER_UPSTREAM_URL` for you.
+
+## Next Steps
+
+- **[IAM](../guides/iam.mdx)** — Sign-in for the dashboard, and API keys for your apps

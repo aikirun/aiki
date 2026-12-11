@@ -1,0 +1,237 @@
+---
+title: Standalone server
+description: Run the Aiki server in its own process, from the aiki binary, the Docker images or from source, and connect your apps to it.
+---
+
+The standalone server is the same server library, prebuilt and configured with environment variables. It runs in its own process, and your apps connect to it over HTTP. Choose it when several apps or services start workflows, or when workers deploy separately from your app.
+
+## Pick a database
+
+The server keeps its runs in a database, SQLite or PostgreSQL 14+:
+
+- **SQLite** keeps everything in one file on the server's disk and needs nothing installed. A SQLite file serves one server process.
+- **PostgreSQL** lets several server instances share one database.
+
+## Run the server
+
+There are three ways to run it:
+
+- **The `aiki` binary**: one downloaded executable with its own runtime, with no Node, Bun or Docker to install.
+- **Docker**: the published images, brought up together by Compose or one by one. Best if you already run containers.
+- **From source**: clone at a release tag and run with Bun. Best for contributors.
+
+Each starts with a **migration step**, which creates Aiki's tables in the database: the server package's tables, plus the IAM package's when the server runs with authentication (`AIKI_SERVER_AUTH_SECRET`). Run it again when you upgrade Aiki, to apply new migrations. Migrations already applied are skipped.
+
+### With the aiki binary
+
+Download the binary for your platform from the [latest release](https://github.com/aikirun/aiki/releases/latest). It carries the migrate and server commands plus its own runtime. Assets are published for macOS on Apple Silicon (`aiki-darwin-arm64`) and Linux (`aiki-linux-arm64`, `aiki-linux-x64`); on any other platform use [Docker](#with-docker) or [From source](#from-source) instead.
+
+The asset is named for its platform and downloads without the executable bit, so rename it and make it executable before putting it on your `PATH`:
+
+```bash
+mv aiki-<platform> aiki
+chmod +x aiki
+```
+
+If macOS then refuses to run it, see [Troubleshooting](#troubleshooting).
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+```bash
+export DATABASE_PROVIDER=sqlite
+export DATABASE_PATH=./aiki.db
+```
+
+</Tab>
+<Tab value="Postgres">
+
+```bash
+export DATABASE_PROVIDER=pg
+export DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki
+```
+
+</Tab>
+</Tabs>
+
+```bash
+aiki migrate apply     # migrates the server package; use --package server,iam to include iam
+aiki server start      # serves on 127.0.0.1:9850
+```
+
+Both commands read their [settings](#settings) from the environment; pass `--env-file <path>` to load them from a file instead.
+
+The server accepts connections from this machine only. To serve other machines, set `AIKI_SERVER_HOST=0.0.0.0`, and turn on authentication with `AIKI_SERVER_AUTH_SECRET` and `AIKI_SERVER_BASE_URL`. Without it, anyone who can reach the server can start and read runs.
+
+The binary runs the server only. To add the dashboard, see [Dashboard](./dashboard.mdx).
+
+### With Docker
+
+There are three published images: `ghcr.io/aikirun/cli`, the same `aiki` binary, runs the migration; `ghcr.io/aikirun/server` runs the server; and `ghcr.io/aikirun/dashboard` serves the dashboard. Compose wires them together; you can also run them yourself.
+
+#### With Docker Compose
+
+Download the standalone compose file from the latest release into an empty directory. It pulls that release's published images, so there is nothing to clone or build:
+
+```bash
+mkdir aiki && cd aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/docker-compose.yml -o docker-compose.yml
+```
+
+Create a `.env` next to it that picks the database:
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+```bash
+DATABASE_PROVIDER=sqlite
+```
+
+The database file lives on a Docker volume, `aiki-data`, so it survives restarts and upgrades.
+
+</Tab>
+<Tab value="Postgres">
+
+```bash
+DATABASE_PROVIDER=pg
+DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki
+```
+
+Running Postgres on the same machine as Docker? See [Troubleshooting](#troubleshooting).
+
+</Tab>
+</Tabs>
+
+Compose also reads these variables from your shell or from `--env-file`. Every `docker compose` command needs `DATABASE_PROVIDER`, including `down` and `logs`, and stops with a message saying so when it's missing. A `.env` next to the compose file keeps it set for all of them.
+
+```bash
+docker compose up -d
+```
+
+This runs the migration, then starts the server and the dashboard:
+
+- Server: http://localhost:9850
+- Dashboard: http://localhost:9851
+
+The migration step applies the packages listed in `AIKI_MIGRATE_PACKAGES`: by default `server`, plus `iam` when `AIKI_SERVER_AUTH_SECRET` is set. Override the list to depart from that, for example to create the IAM tables before turning authentication on: `AIKI_MIGRATE_PACKAGES=server,iam docker compose up -d`.
+
+#### Without Docker Compose
+
+Run the images yourself when you orchestrate containers with your own tooling. Migrate first, then start the server against the same database:
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+The file sits on a volume that both containers mount, so it outlives them:
+
+```bash
+# migration
+docker run --rm -v aiki-data:/data -e DATABASE_PROVIDER=sqlite -e DATABASE_PATH=/data/aiki.db \
+  ghcr.io/aikirun/cli:<version> migrate apply --package server
+
+# server
+docker run -p 9850:9850 -v aiki-data:/data -e DATABASE_PROVIDER=sqlite -e DATABASE_PATH=/data/aiki.db \
+  ghcr.io/aikirun/server:<version>
+```
+
+</Tab>
+<Tab value="Postgres">
+
+```bash
+# migration
+docker run --rm -e DATABASE_PROVIDER=pg -e DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki \
+  ghcr.io/aikirun/cli:<version> migrate apply --package server
+
+# server
+docker run -p 9850:9850 -e DATABASE_PROVIDER=pg -e DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki \
+  ghcr.io/aikirun/server:<version>
+```
+
+</Tab>
+</Tabs>
+
+Add `--package server,iam` to the migration when the server runs with authentication. Pick versions from the [releases](https://github.com/aikirun/aiki/releases). To add the dashboard, run its image as in [Dashboard](./dashboard.mdx#from-the-docker-image).
+
+### From source
+
+The server and dashboard also run without Docker (this path needs Bun). Clone at a release tag so you run released code; pick one from the [releases](https://github.com/aikirun/aiki/releases):
+
+```bash
+git clone --branch <version> https://github.com/aikirun/aiki.git
+cd aiki
+bun install
+cp app/server/.env.example app/server/.env
+# Edit app/server/.env with your database settings
+
+bun run --cwd app/server db:migrate:apply:server   # the migration step
+bun run server                                     # Terminal 1
+bun run dashboard                                  # Terminal 2
+```
+
+Run `bun run --cwd app/server db:migrate:apply:iam` too when the server will run with authentication. The dashboard here is a dev server, and the browser calls the Aiki server directly on `localhost:9850`, with no proxy and no `AIKI_SERVER_UPSTREAM_URL` (the `.env.example` already allows the dashboard's origin through `CORS_ORIGINS`).
+
+## Settings
+
+The server reads these environment variables, whichever way you run it:
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_PROVIDER` | Yes | — | `sqlite` for SQLite or `pg` for Postgres |
+| `DATABASE_PATH` | For SQLite | — | Path to the SQLite file; created if it doesn't exist |
+| `DATABASE_URL` | For Postgres | — | Postgres connection string |
+| `DATABASE_MAX_CONNECTIONS` | No | driver default | Postgres connection pool size |
+| `DATABASE_CA_CERT` | No | — | PEM contents of a CA certificate used to verify Postgres's TLS certificate. Needed to verify against a private CA (e.g. DigitalOcean, RDS) |
+| `AIKI_SERVER_HOST` | No | `127.0.0.1` | Address the server listens on. `127.0.0.1` accepts connections from this machine only; `0.0.0.0` accepts them from any machine that can reach it. The Docker images set `0.0.0.0` |
+| `AIKI_SERVER_PORT` | No | `9850` | Server port |
+| `AIKI_SERVER_BASE_URL` | If IAM is on | — | Public URL of the server; required only when `AIKI_SERVER_AUTH_SECRET` is also set |
+| `AIKI_SERVER_AUTH_SECRET` | If IAM is on | — | Authentication secret; setting this (with `AIKI_SERVER_BASE_URL`) activates the IAM package |
+| `CORS_ORIGINS` | If the dashboard is cross-origin | — | Comma-separated allowed origins, e.g. a static-host dashboard's; unneeded behind the dashboard image's proxy |
+| `REDIS_URL` | No | — | Redis connection string, e.g. `redis://localhost:6379`; enables Redis-backed work distribution and moves timer dispatch from the in-process queue to a shared Redis-backed one |
+| `LOG_LEVEL` | No | `info` | Log level |
+| `PRETTY_LOGS` | No | `false` | Pretty-print logs; `false` prints JSON |
+
+## Connect your app
+
+Install the SDK in your app. You need Node.js 22.16+ or Bun 1.4+, and your project must be ESM, because Aiki ships as ESM only.
+
+```package-install
+@aikirun/workflow @aikirun/client @aikirun/worker
+```
+
+Point the client at the server, and start a worker in the process that runs your workflows:
+
+```typescript
+import { client } from "@aikirun/client";
+import { worker } from "@aikirun/worker";
+
+import { orderWorkflowV1 } from "./workflows/order";
+
+const aikiClient = client({ url: "http://localhost:9850" });
+const workerHandle = worker({ workflows: [orderWorkflowV1] }).start(aikiClient);
+```
+
+With authentication on, the client also needs an API key: see [IAM](../guides/iam.mdx). When your app stops, stop the worker so the runs it is executing can finish: see [Graceful Shutdown](../core-concepts/workers.md#graceful-shutdown).
+
+## Troubleshooting
+
+**macOS won't run the binary.** macOS quarantines anything downloaded with a browser. Clear the quarantine, using the name you gave the binary:
+
+```bash
+xattr -c aiki
+```
+
+Downloads fetched with `curl` are not quarantined.
+
+**The server can't reach your database.** The server runs in a container, so `localhost` in the `DATABASE_URL` you set names that container, not your machine. When Postgres runs on your machine, use `host.docker.internal` as the host:
+
+```bash
+DATABASE_URL=postgresql://user:password@host.docker.internal:5432/aiki
+```
+
+The bundled `docker-compose.yml` already maps that name to the host. If you run the images yourself, add `--add-host=host.docker.internal:host-gateway` to each `docker run`.
+
+## Next Steps
+
+- **[Dashboard](./dashboard.mdx)** — See every run
+- **[IAM](../guides/iam.mdx)** — Authentication, for a server other machines can reach
+- **[Server](../architecture/server.md)** — How the server works

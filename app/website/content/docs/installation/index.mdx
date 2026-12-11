@@ -1,0 +1,11 @@
+---
+title: Installation
+description: Set Aiki up in your own project, with the server embedded in your app or standalone.
+---
+
+The server keeps track of every run and hands it to a worker. You can run it in two ways, and your workflow code is the same with either:
+
+- **[Embedded server](./embedded-server.mdx)**: the server runs inside your app's process, so there is nothing else to deploy or operate, whether you run one copy of your app or many.
+- **[Standalone server](./standalone-server.mdx)**: the server runs in its own process, from the `aiki` binary or the Docker images, and your apps connect to it over HTTP. Choose it when several apps or services start workflows, or when workers deploy separately from your app.
+
+The [dashboard](./dashboard.mdx) works with either, and shows every run.

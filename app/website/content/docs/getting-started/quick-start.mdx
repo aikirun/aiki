@@ -5,7 +5,7 @@ description: Create a small subscription app, crash it while a workflow waits fo
 
 In this guide you create a small demo app in a new folder. It's a subscription app: when a user signs up, a workflow gives them a 14-day free trial, then waits for their payment. While the workflow waits, it holds no worker, no thread and no database connection. You'll crash your app in the middle of the wait, start it again, then send the payment, and the run continues from where it stopped.
 
-The Aiki server runs inside the app, so there is no separate Aiki server to run. To add Aiki to an app you already have, see [Add Aiki to your project](./installation.mdx#add-aiki-to-your-project).
+The Aiki server runs inside the app, so there is no separate Aiki server to run. To add Aiki to an app you already have, see [Installation](../installation/index.mdx).
 
 ## Prerequisites
 
@@ -93,8 +93,6 @@ Then the worker:
 <include>../../../../../create/template/src/app.sqlite.ts#worker</include>
 
 The [worker](../core-concepts/workers.md) executes your workflows. Its client calls the server inside the same process, with no network hop. When it has no work, the worker checks for new runs once a second. If your worker and server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) delivers each run the moment it's ready instead.
-
-The rest of the file [stops the worker](../core-concepts/workers.md#graceful-shutdown) and the runtime when you stop the app.
 
 ## 4. Apply the migrations
 

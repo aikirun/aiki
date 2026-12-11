@@ -1,0 +1,166 @@
+---
+title: Embedded server
+description: Run the Aiki server inside your app's process. Install the packages, apply the migrations, then start the server and a worker.
+---
+
+The server runs inside your app, from the `@aikirun/server` package, so there is nothing else to deploy. The [Quick Start](../getting-started/quick-start.mdx) builds a small app this way; this page sets it up in yours.
+
+You need Node.js 22.16+ or Bun 1.4+. Aiki ships as ESM only, so your project must be ESM.
+
+## Pick a database
+
+Aiki keeps its runs in your database, SQLite or PostgreSQL 14+:
+
+- **SQLite** keeps everything in one file and needs nothing installed, so it's the quickest way to start. A SQLite file serves one process: two copies of your app on the same file can stall each other.
+- **PostgreSQL** lets several copies of your app, each with its own embedded server, share one database.
+
+## Install the packages
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+```package-install
+@aikirun/workflow @aikirun/client @aikirun/worker @aikirun/server @aikirun/memory
+```
+
+SQLite needs no driver: Aiki uses the SQLite built into Node.js and Bun.
+
+</Tab>
+<Tab value="Postgres">
+
+```package-install
+@aikirun/workflow @aikirun/client @aikirun/worker @aikirun/server @aikirun/memory postgres
+```
+
+`postgres` is the Postgres driver. `@aikirun/server` declares it as an optional peer dependency, so your package manager doesn't install it on its own.
+
+</Tab>
+</Tabs>
+
+## Apply the schema migration
+
+The server needs Aiki's tables in your database before it starts. The `aiki-server` command, which comes with `@aikirun/server`, creates them. (Running the [standalone server](./standalone-server.mdx) instead? Its migration step depends on how you run it.)
+
+Put the database settings in a `.env` file:
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+```bash
+DATABASE_PROVIDER=sqlite
+DATABASE_PATH=./aiki.db
+```
+
+The file is created if it doesn't exist. On Node 22 and 24, the migration and your app print `ExperimentalWarning: SQLite is an experimental feature and might change at any time`. It is Node's notice about its built-in SQLite.
+
+</Tab>
+<Tab value="Postgres">
+
+```bash
+DATABASE_PROVIDER=pg
+DATABASE_URL=postgresql://user:password@your-db-host:5432/aiki
+```
+
+</Tab>
+</Tabs>
+
+Then apply the migrations:
+
+```bash
+npx aiki-server migrate apply --env-file .env
+```
+
+Run it again when you upgrade Aiki, to apply new migrations. Migrations already applied are skipped.
+
+## Start the server
+
+<Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
+<Tab value="SQLite">
+
+```typescript
+import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
+import { database, server } from "@aikirun/server";
+
+const aikiServer = server({
+  db: database({ provider: "sqlite", path: "./aiki.db" }),
+  timerPriorityQueue: inMemoryTimerPriorityQueue(),
+});
+const runtimeHandle = aikiServer.runtime.start();
+```
+
+</Tab>
+<Tab value="Postgres">
+
+```typescript
+import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
+import { database, server } from "@aikirun/server";
+
+const aikiServer = server({
+  db: database({ provider: "pg", url: "postgresql://user:password@your-db-host:5432/aiki" }),
+  timerPriorityQueue: inMemoryTimerPriorityQueue(),
+});
+const runtimeHandle = aikiServer.runtime.start();
+```
+
+</Tab>
+</Tabs>
+
+- `db` is the database you migrated.
+- `runtime.start()` runs the server's background loops, which move each run along.
+- The timer priority queue lets those loops wake a run the moment it's ready. Without one, a run can wait several seconds before it moves on: after it starts, after an event arrives, or when a sleep or retry comes due. `inMemoryTimerPriorityQueue()` serves one server instance; when several copies of your app each run one, use `@aikirun/redis`, which hands each timer to exactly one of them. See [Server](../architecture/server.md).
+
+## Start a worker
+
+```typescript
+import { client } from "@aikirun/client";
+import { worker } from "@aikirun/worker";
+
+import { orderWorkflowV1 } from "./workflows/order";
+
+const aikiClient = client({ handler: aikiServer.handler });
+const workerHandle = worker({ workflows: [orderWorkflowV1] }).start(aikiClient);
+```
+
+The client calls the server inside the same process, with no network hop. The [worker](../core-concepts/workers.md) executes the workflows you list, here the `orderWorkflowV1` from [Workflows](../core-concepts/workflows.md). When it has no work, the worker checks for new runs once a second. Because the worker and the server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) can deliver each run the moment it's ready instead.
+
+## Start workflows
+
+Start runs, and send them events, with the same client:
+
+```typescript
+const handle = await orderWorkflowV1.start(aikiClient, { orderId: "order-123", amount: 4999 });
+```
+
+## Connect other processes
+
+Code in other processes, such as scripts, other services or the [dashboard](./dashboard.mdx), reaches the server over HTTP. `aikiServer.handler` takes a `Request` and returns a `Response`, so any HTTP framework that accepts such a handler can serve it, for example `srvx`:
+
+```typescript
+import { serve } from "srvx";
+
+serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
+```
+
+Other processes then connect with `client({ url: "http://localhost:9850" })`. `hostname: "127.0.0.1"` lets only programs on this machine connect: the server has no authentication unless you add [IAM](../guides/iam.mdx), so anyone who can reach it can start and read runs.
+
+## Shut down cleanly
+
+When your app stops, stop the worker and then the server's background loops:
+
+```typescript
+const shutdown = async () => {
+  await workerHandle.stop();
+  await runtimeHandle.stop();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
+```
+
+`workerHandle.stop()` stops the worker taking new runs and waits for the ones it is executing to finish, up to `gracefulShutdownTimeoutMs` (5 seconds by default). A run still executing after that resumes on another worker once its claim goes stale. `process.exit(0)` ends the process even when something else, such as an HTTP server, would keep it running.
+
+## Next Steps
+
+- **[Dashboard](./dashboard.mdx)** — See every run
+- **[Workers](../core-concepts/workers.md)** — Worker options
+- **[Server](../architecture/server.md)** — The server's options and background loops

@@ -10,12 +10,12 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Aiki">
 <meta property="og:title" content="Aiki — Durable execution engine">
-<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run it as its own server.">
+<meta property="og:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run its server standalone.">
 <meta property="og:url" content="https://aiki.run/">
 <meta property="og:image" content="https://aiki.run/og/home/image.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Aiki — Durable execution engine">
-<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run it as its own server.">
+<meta name="twitter:description" content="Async functions that survive crashes, restarts and deploys. Aiki is a library for building them: use it inside your app or run its server standalone.">
 <meta name="twitter:image" content="https://aiki.run/og/home/image.webp">
 <link rel="icon" href="assets/aiki-favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -234,7 +234,7 @@
         <div class="eyebrow">durable execution engine / apache-2.0</div>
         <h1>Build durable workflows</h1>
         <p class="lead">A durable workflow is an async function that survives crashes, restarts and deploys. It can wait for months without holding a process, then resume where it left off.</p>
-        <p class="lead"><span class="lead-strong">Aiki is a library for building them: use it inside your app, with nothing else to deploy, or run it as its own server.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
+        <p class="lead"><span class="lead-strong">Aiki is a library for building them: use it inside your app, with nothing else to deploy, or run its server standalone.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
         <div class="actions">
           <a class="btn btn-p" href="/docs/getting-started/quick-start">Quick Start</a>
           <a class="btn btn-s" href="https://github.com/aikirun/aiki">GitHub</a>
@@ -349,7 +349,7 @@
         <div class="shape-text">
           <h3>Inside your app</h3>
           <p>The server and workers run in your app's process, so there is nothing else to deploy or operate, whether you run one copy of your app or many.</p>
-          <a class="more" href="/docs/getting-started/quick-start#3-the-app">See the setup</a>
+          <a class="more" href="/docs/installation/embedded-server">See the setup</a>
         </div>
       </div>
       <div class="card shape">
@@ -361,9 +361,9 @@
           <span class="stack"><span class="node">worker</span><span class="node">worker</span></span>
         </div>
         <div class="shape-text">
-          <h3>As its own server</h3>
+          <h3>Standalone server</h3>
           <p>Choose it when several apps or services start workflows, or when workers deploy separately from your app.</p>
-          <a class="more" href="/docs/getting-started/installation#run-the-standalone-server-and-dashboard">See the setup</a>
+          <a class="more" href="/docs/installation/standalone-server">See the setup</a>
         </div>
       </div>
     </div>
