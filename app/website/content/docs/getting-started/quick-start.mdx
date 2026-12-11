@@ -32,7 +32,7 @@ Then open `aiki-quickstart/.env` and replace the `DATABASE_URL` value with your 
 </Tab>
 </Tabs>
 
-The command creates the `aiki-quickstart` folder and installs its packages. If you run it with bun, the folder is set up to run on Bun; otherwise it runs on Node.
+The command creates the `aiki-quickstart` folder and installs its packages.
 
 ```
 aiki-quickstart/
@@ -108,8 +108,6 @@ With SQLite on Node 22 and 24, this command and your app print `ExperimentalWarn
 
 ## 5. Start the app
 
-Start the app and leave it running:
-
 ```npm
 npm run app
 ```
@@ -158,7 +156,13 @@ Run it in another terminal, inside the `aiki-quickstart` folder:
 npm run start-trial
 ```
 
-The last line it prints is the run's id; keep it for step 9. In the app's terminal, `activateTrial` prints:
+It prints the run's id:
+
+```
+Started run <run id>
+```
+
+Keep that id for step 9. In the app's terminal, `activateTrial` prints:
 
 ```
 Activated 14-day trial for user-123

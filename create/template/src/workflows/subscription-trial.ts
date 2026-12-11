@@ -28,12 +28,14 @@ export const trialV1 = workflow({ name: "subscription-trial" }).v("1.0.0", {
   events: {
     paymentReceived: event(),
   },
+
   async handler(run, input: { userId: string }) {
     await activateTrial.start(run, input.userId);
 
     // #region wait
     // Wait until payment is received or the 14-day trial expires
     const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
+
     if (result.timeout) {
       await downgradeToFree.start(run, input.userId);
       return;
