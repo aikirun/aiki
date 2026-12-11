@@ -78,7 +78,19 @@ function envFile(database: DatabaseProvider): string {
 	}
 }
 
-function projectPackageJson(database: DatabaseProvider, packageManager: PackageManager): string {
+// npm package names are lowercase and URL-safe, so a folder named "My App" becomes "my-app".
+function packageNameFromFolderName(folderName: string): string {
+	const packageName = folderName
+		.toLowerCase()
+		.replace(/[^a-z0-9._~-]+/g, "-")
+		.replace(/^[._-]+|-+$/g, "");
+	if (packageName === "") {
+		return DEFAULT_FOLDER_NAME;
+	}
+	return packageName;
+}
+
+function projectPackageJson(projectName: string, database: DatabaseProvider, packageManager: PackageManager): string {
 	const aikiVersion = packageJson.version;
 	const versions = packageJson.devDependencies;
 
@@ -116,7 +128,7 @@ function projectPackageJson(database: DatabaseProvider, packageManager: PackageM
 				};
 
 	const manifest = {
-		name: DEFAULT_FOLDER_NAME,
+		name: packageNameFromFolderName(projectName),
 		private: true,
 		type: "module",
 		scripts: project.scripts,
@@ -183,11 +195,9 @@ async function createProject(folderName: string, database: DatabaseProvider): Pr
 
 	await copyTemplate(targetFolder, database);
 	await writeFile(path.join(targetFolder, ".env"), envFile(database));
-	await writeFile(path.join(targetFolder, "package.json"), projectPackageJson(database, packageManager));
-	await writeFile(
-		path.join(targetFolder, "README.md"),
-		projectReadme(path.basename(targetFolder), database, packageManager)
-	);
+	const projectName = path.basename(targetFolder);
+	await writeFile(path.join(targetFolder, "package.json"), projectPackageJson(projectName, database, packageManager));
+	await writeFile(path.join(targetFolder, "README.md"), projectReadme(projectName, database, packageManager));
 
 	console.log(`Installing packages with ${packageManager}...\n`);
 	const install = spawnSync(packageManager, ["install"], {
