@@ -11,9 +11,12 @@ name: Dismiss fork approvals
 # read-only token under pull_request, which cannot dismiss reviews. This job
 # never checks out the PR's code, so the elevated token is not exposed to it.
 
+# Opened and reopened too: the job is a required check, so it must report on
+# every pull request. On pull requests from this repository it is skipped, which
+# counts as passed.
 on:
   pull_request_target:
-    types: [synchronize]
+    types: [opened, reopened, synchronize]
 
 permissions:
   pull-requests: write
