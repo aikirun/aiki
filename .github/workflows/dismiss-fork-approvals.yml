@@ -1,0 +1,45 @@
+name: Dismiss fork approvals
+
+# Dismisses every approval on a pull request from a fork when new commits are
+# pushed to it, so the contributor cannot change the code after it was approved.
+# The ruleset's "dismiss stale approvals" setting would do this for every pull
+# request into the branch, not only those from forks.
+#
+# A push by a maintainer to the contributor's branch dismisses approvals too.
+#
+# pull_request_target rather than pull_request: a PR from a fork runs with a
+# read-only token under pull_request, which cannot dismiss reviews. This job
+# never checks out the PR's code, so the elevated token is not exposed to it.
+
+on:
+  pull_request_target:
+    types: [synchronize]
+
+permissions:
+  pull-requests: write
+
+# Runs for one pull request go one at a time, so two quick pushes do not both
+# try to dismiss the same review.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  dismiss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    steps:
+      - name: Dismiss approvals
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$REPOSITORY/pulls/$PULL_REQUEST/reviews" --paginate \
+            --jq '.[] | select(.state == "APPROVED") | .id' |
+          while read -r review_id; do
+            gh api -X PUT "repos/$REPOSITORY/pulls/$PULL_REQUEST/reviews/$review_id/dismissals" \
+              -f message="New commits were pushed from the fork after this approval." \
+              -f event=DISMISS
+          done
