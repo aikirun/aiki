@@ -242,6 +242,49 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 			]);
 		}));
 
+	test("a repeat send under the same reference does not wake a run parked on that event again", () =>
+		withHarness(async ({ repos, context, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				repos,
+				namespaceRequestContext: context,
+				publisher,
+			});
+			const eventService = createService(repos);
+			const send = () =>
+				eventService.sendEventToWorkflowRun(context, {
+					runId: runId as WorkflowRunId,
+					eventName: "paymentReceived",
+					data: asOpaquePayload({ transactionId: "txn_abc" }),
+					clientCodecApplied: false,
+					reference: { id: "payment-123" },
+				});
+
+			// The first send is recorded while the run is running, so it wakes nothing.
+			await send();
+			// The run parks on the same event name again, with that event already recorded.
+			const workflowRunStateMachine = createWorkflowRunStateMachine({ repos });
+			const parked = await workflowRunStateMachine.transitionState(context, {
+				type: "optimistic",
+				id: runId,
+				state: { status: "awaiting_event", eventName: "paymentReceived" },
+				expectedRevision: revisionWhenClaimed,
+				expectedSignalSequence: 1,
+			});
+
+			// The repeat send adds no event, so it must not schedule the run.
+			await send();
+
+			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual(
+				expect.objectContaining({
+					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: parked.revision }),
+					state: { status: "awaiting_event", eventName: "paymentReceived" },
+				})
+			);
+			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+				expect.objectContaining({ name: "paymentReceived", status: "received", referenceId: "payment-123" }),
+			]);
+		}));
+
 	test("leaves a running run running", () =>
 		withHarness(async ({ repos, context, publisher }) => {
 			const { runId, revisionWhenClaimed } = await seedClaimedRun({
