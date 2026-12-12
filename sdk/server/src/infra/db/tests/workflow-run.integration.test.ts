@@ -1,4 +1,5 @@
 import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
+import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import { hashInput } from "@aikirun/lib/crypto";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { FakePublisher } from "@aikirun/testing/infra/queue";
@@ -118,8 +119,10 @@ const seedRunByStatus: Record<WorkflowRunStatus, RunSeed> = {
 	failed: (deps) => seedFailedRun(deps),
 };
 
-function runSeedsForStatusesOtherThan(status: WorkflowRunStatus) {
-	return Object.entries(seedRunByStatus).filter(([seededStatus]) => seededStatus !== status);
+function runSeedsForStatusesOtherThan(...excludedStatuses: NonEmptyArray<WorkflowRunStatus>) {
+	return Object.entries(seedRunByStatus).filter(
+		([seededStatus]) => !excludedStatuses.includes(seededStatus as WorkflowRunStatus)
+	);
 }
 
 describe("getByIdWithState", () => {
@@ -1972,7 +1975,9 @@ describe("bulkTransitionToStalled", () => {
 				namespaceRequestContext: context,
 			});
 
-			expect(await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), [runId])).toEqual([
+			expect(
+				await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], [runId])
+			).toEqual([
 				{ id: runId, namespaceId: context.namespaceId, revision: revisionWhenQueued + 1, attempts: attemptsWhenQueued },
 			]);
 			expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
@@ -1983,14 +1988,71 @@ describe("bulkTransitionToStalled", () => {
 			});
 		}));
 
+	test("stalls both queued and running runs when both source statuses are given", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const queuedRun = await seedQueuedRun({ repos, namespaceRequestContext: context });
+			const claimedRun = await seedClaimedRun({ repos, namespaceRequestContext: context, publisher });
+
+			const stalledRuns = await repos.workflowRun.bulkTransitionToStalled(
+				daemonContextFactory.build(),
+				["queued", "running"],
+				[queuedRun.runId, claimedRun.runId]
+			);
+
+			expect([...stalledRuns].sort(orderById)).toEqual(
+				[
+					{
+						id: queuedRun.runId,
+						namespaceId: context.namespaceId,
+						revision: queuedRun.revisionWhenQueued + 1,
+						attempts: queuedRun.attemptsWhenQueued,
+					},
+					{
+						id: claimedRun.runId,
+						namespaceId: context.namespaceId,
+						revision: claimedRun.revisionWhenClaimed + 1,
+						attempts: claimedRun.attemptsWhenClaimed,
+					},
+				].sort(orderById)
+			);
+			expect(await readWorkflowRunDueTimes(db, queuedRun.runId)).toEqual(NO_DUE_TIMES);
+			expect(await readWorkflowRunDueTimes(db, claimedRun.runId)).toEqual(NO_DUE_TIMES);
+			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: queuedRun.runId })).toEqual({
+				id: queuedRun.runId,
+				revision: queuedRun.revisionWhenQueued + 1,
+				status: "stalled",
+			});
+			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: claimedRun.runId })).toEqual({
+				id: claimedRun.runId,
+				revision: claimedRun.revisionWhenClaimed + 1,
+				status: "stalled",
+			});
+		}));
+
 	for (const [status, seedRun] of runSeedsForStatusesOtherThan("queued")) {
-		test(`leaves a ${status} run alone`, () =>
+		test(`leaves a ${status} run alone when only queued is given`, () =>
 			withHarness(async ({ context, repos, publisher }) => {
 				const { runId } = await seedRun({ repos, namespaceRequestContext: context, publisher });
 				const rowBefore = await getRunRow(repos, context.namespaceId, runId);
 				expect(rowBefore).toEqual(expect.objectContaining({ status }));
 
-				expect(await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), [runId])).toEqual([]);
+				expect(
+					await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], [runId])
+				).toEqual([]);
+				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
+			}));
+	}
+
+	for (const [status, seedRun] of runSeedsForStatusesOtherThan("queued", "running")) {
+		test(`leaves a ${status} run alone when queued and running are given`, () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { runId } = await seedRun({ repos, namespaceRequestContext: context, publisher });
+				const rowBefore = await getRunRow(repos, context.namespaceId, runId);
+				expect(rowBefore).toEqual(expect.objectContaining({ status }));
+
+				expect(
+					await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued", "running"], [runId])
+				).toEqual([]);
 				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
 			}));
 	}

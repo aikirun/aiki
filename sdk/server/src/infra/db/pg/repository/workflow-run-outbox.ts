@@ -37,6 +37,21 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		await db.delete(workflowRunOutbox).where(inArray(workflowRunOutbox.workflowRunId, workflowRunIds));
 	},
 
+	async deleteStaleClaimed(ids: NonEmptyArray<string>, claimIdleTimeoutMs: number): Promise<string[]> {
+		const rows = await db
+			.delete(workflowRunOutbox)
+			.where(
+				and(
+					inArray(workflowRunOutbox.id, ids),
+					eq(workflowRunOutbox.status, "claimed"),
+					lt(workflowRunOutbox.claimedAt, (Date.now() - claimIdleTimeoutMs) as TimestampMs)
+				)
+			)
+			.returning({ workflowRunId: workflowRunOutbox.workflowRunId });
+
+		return rows.map((row) => row.workflowRunId);
+	},
+
 	async listPending(_context: DaemonContext, limit: number): Promise<WorkflowRunOutboxRowPending[]> {
 		const rows = await db
 			.select()

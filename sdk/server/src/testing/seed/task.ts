@@ -4,6 +4,7 @@ import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { TaskStatus } from "@aikirun/types/workflow/task";
 
 import { type SeedRunDeps, type SeedRunOverrides, seedClaimedRun } from "./run";
+import { defaultServerRuntimeConfig } from "../../config/runtime";
 import { recoverOverdueOutboxEntries } from "../../daemon/recover-overdue-outbox-entries";
 import { discardStaleTasks } from "../../service/discard-stale-tasks";
 import { createTaskStateMachine } from "../../service/state-machine/task";
@@ -308,7 +309,12 @@ export async function seedRecoveredRun(deps: SeedRunDeps & { publisher: FakePubl
 	await recoverOverdueOutboxEntries(
 		daemonContext,
 		{ repos },
-		{ claimIdleTimeoutMs: -1, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
+		{
+			claimIdleTimeoutMs: -1,
+			maxAgeMs: defaultServerRuntimeConfig.daemons.stallUndeliverableRuns.maxAgeMs,
+			pageSize: 100,
+			chunk: { size: 100, maxConcurrency: 10 },
+		}
 	);
 	const recoveredRun = await repos.workflowRun.getById({
 		namespaceId: namespaceRequestContext.namespaceId,

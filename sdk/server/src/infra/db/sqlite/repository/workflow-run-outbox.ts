@@ -23,6 +23,21 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 		await db.delete(workflowRunOutbox).where(inArray(workflowRunOutbox.workflowRunId, workflowRunIds));
 	},
 
+	async deleteStaleClaimed(ids, claimIdleTimeoutMs) {
+		const rows = await db
+			.delete(workflowRunOutbox)
+			.where(
+				and(
+					inArray(workflowRunOutbox.id, ids),
+					eq(workflowRunOutbox.status, "claimed"),
+					lt(workflowRunOutbox.claimedAt, (Date.now() - claimIdleTimeoutMs) as TimestampMs)
+				)
+			)
+			.returning({ workflowRunId: workflowRunOutbox.workflowRunId });
+
+		return rows.map((row) => row.workflowRunId);
+	},
+
 	async listPending(_context, limit) {
 		const rows = await db
 			.select()
