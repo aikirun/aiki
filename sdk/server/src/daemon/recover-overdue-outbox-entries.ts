@@ -38,7 +38,7 @@ export async function recoverOverdueOutboxEntries(
 ): Promise<void> {
 	const { claimIdleTimeoutMs, maxAgeMs, pageSize, chunk } = config;
 	const cutoffMs = Date.now() - maxAgeMs;
-	const maxId = cutoffMs >= 0 ? ulidUpperBound(cutoffMs) : undefined;
+	const stallBeforeId = cutoffMs >= 0 ? ulidUpperBound(cutoffMs) : undefined;
 
 	for await (const staleEntries of streamChunks(
 		(cursor) => repos.workflowRunOutbox.listStaleClaimed(context, { claimIdleTimeoutMs, limit: pageSize, cursor }),
@@ -56,7 +56,7 @@ export async function recoverOverdueOutboxEntries(
 				const entryIdsToStall: string[] = [];
 
 				for (const { id, workflowRunId } of entriesChunk) {
-					if (maxId !== undefined && id <= maxId) {
+					if (stallBeforeId !== undefined && id <= stallBeforeId) {
 						entryIdsToStall.push(id);
 					} else {
 						entryIdsToRelease.push(id);

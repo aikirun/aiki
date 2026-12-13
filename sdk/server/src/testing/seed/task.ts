@@ -311,7 +311,7 @@ export async function seedRecoveredRun(deps: SeedRunDeps & { publisher: FakePubl
 		{ repos },
 		{
 			claimIdleTimeoutMs: -1,
-			maxAgeMs: defaultServerRuntimeConfig.daemons.stallUndeliverableRuns.maxAgeMs,
+			maxAgeMs: defaultServerRuntimeConfig.undeliverableRunMaxAgeMs,
 			pageSize: 100,
 			chunk: { size: 100, maxConcurrency: 10 },
 		}

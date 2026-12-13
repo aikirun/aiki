@@ -27,7 +27,7 @@ The sweep that stalls over-age runs is a server daemon; the cap lives in the ser
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `daemons.stallUndeliverableRuns.maxAgeMs` | 86,400,000 (24h) | How long a run may sit undelivered before it stalls |
+| `undeliverableRunMaxAgeMs` | 86,400,000 (24h) | How long a run may sit undelivered before it stalls |
 
 ## Next Steps
 
