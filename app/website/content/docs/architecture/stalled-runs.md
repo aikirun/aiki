@@ -3,9 +3,9 @@ title: Stalled Runs
 description: What it means when the server gives up delivering a run, and why that is not a failure.
 ---
 
-A run **stalls** when the server gives up trying to deliver it — either because it sat ready for longer than the retention cap (`maxAgeMs`, 24 hours by default) with no executor taking it, or because its claim went stale more than `maxAgeMs` after it was queued (such as a run that keeps being claimed and abandoned). Stalling stops an undeliverable backlog from growing and stops the churn — the alternative would be re-offering the run forever.
+A run **stalls** when the server gives up trying to deliver it — either because it sat ready for longer than the retention cap (`undeliverableRunMaxAgeMs`, 24 hours by default) with no executor taking it, or because its claim went stale more than `undeliverableRunMaxAgeMs` after it was queued (such as a run that keeps being claimed and abandoned). Stalling stops an undeliverable backlog from growing and stops the churn — the alternative would be re-offering the run forever.
 
-A run whose executor keeps refreshing its claim is never stalled this way, however long it runs. When a run suspends (for a sleep, event, child workflow, or retry) and is queued again later, `maxAgeMs` is counted from when it was queued again.
+A run whose executor keeps refreshing its claim is never stalled this way, however long it runs. When a run suspends (for a sleep, event, child workflow, or retry) and is queued again later, `undeliverableRunMaxAgeMs` is counted from when it was queued again.
 
 `stalled` is not a failure and not a cancellation: the workflow never ran out of retries and nobody asked it to stop — it could not be *delivered* or kept failing to finish without reporting back. The usual causes are operational: no worker is listening for that workflow, the worker fleet was down for longer than the cap, or workers keep crashing mid-run.
 
@@ -19,7 +19,7 @@ A run whose executor keeps refreshing its claim is never stalled this way, howev
 
 Requeue a stalled run from the dashboard — the **Requeue** button on the run page.
 
-The run re-enters delivery like any other scheduled run, with a fresh retention clock — a requeued run gets the full `maxAgeMs` again. The other exit is cancellation: a stalled run can be cancelled like any non-terminal run.
+The run re-enters delivery like any other scheduled run, with a fresh retention clock — a requeued run gets the full `undeliverableRunMaxAgeMs` again. The other exit is cancellation: a stalled run can be cancelled like any non-terminal run.
 
 ## Configuration
 
