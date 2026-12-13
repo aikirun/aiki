@@ -512,15 +512,12 @@ describe("recoverOverdueOutboxEntries", () => {
 				).toBeNull();
 			}));
 
-		test("stalls a stale claimed run exactly at maxAgeMs and releases one a millisecond newer", () =>
+		test("stalls a stale claimed run exactly at maxAgeMs", () =>
 			withHarness(async (deps) => {
 				const { context, repos, publisher } = deps;
 				const scannedAt = 1_000_000;
 				const cutoffAt = scannedAt - ONE_MINUTE_MS;
-				const runAtLimit = await withFakeClock(cutoffAt, () =>
-					seedClaimedRun({ daemonContext: context, namespaceRequestContext, publisher, repos })
-				);
-				const runInsideLimit = await withFakeClock(cutoffAt + 1, () =>
+				const { runId } = await withFakeClock(cutoffAt, () =>
 					seedClaimedRun({ daemonContext: context, namespaceRequestContext, publisher, repos })
 				);
 
@@ -540,29 +537,50 @@ describe("recoverOverdueOutboxEntries", () => {
 				expect(
 					await repos.workflowRun.getByIdWithState({
 						namespaceId: namespaceRequestContext.namespaceId,
-						id: runAtLimit.runId,
+						id: runId,
 					})
-				).toEqual(
-					expect.objectContaining({ run: expect.objectContaining({ id: runAtLimit.runId, status: "stalled" }) })
-				);
+				).toEqual(expect.objectContaining({ run: expect.objectContaining({ id: runId, status: "stalled" }) }));
 				expect(
 					await repos.workflowRunOutbox.getByWorkflowRunId({
 						namespaceId: namespaceRequestContext.namespaceId,
-						workflowRunId: runAtLimit.runId,
+						workflowRunId: runId,
 					})
 				).toBeNull();
+			}));
+
+		test("releases a stale claimed run one millisecond newer than maxAgeMs", () =>
+			withHarness(async (deps) => {
+				const { context, repos, publisher } = deps;
+				const scannedAt = 1_000_000;
+				const cutoffAt = scannedAt - ONE_MINUTE_MS;
+				const { runId, revisionWhenClaimed, outboxRowId } = await withFakeClock(cutoffAt + 1, () =>
+					seedClaimedRun({ daemonContext: context, namespaceRequestContext, publisher, repos })
+				);
+
+				await withFakeClock(scannedAt, () =>
+					recoverOverdueOutboxEntries(
+						context,
+						{ repos },
+						{
+							claimIdleTimeoutMs: EVERY_CLAIM_IS_STALE_MS,
+							maxAgeMs: ONE_MINUTE_MS,
+							pageSize: 100,
+							chunk: { size: 100, maxConcurrency: 10 },
+						}
+					)
+				);
 
 				expect(
 					await repos.workflowRun.getByIdWithState({
 						namespaceId: namespaceRequestContext.namespaceId,
-						id: runInsideLimit.runId,
+						id: runId,
 					})
 				).toEqual(
 					expect.objectContaining({
 						run: expect.objectContaining({
-							id: runInsideLimit.runId,
+							id: runId,
 							status: "queued",
-							revision: runInsideLimit.revisionWhenClaimed + 1,
+							revision: revisionWhenClaimed + 1,
 						}),
 						state: { status: "queued", reason: "recovery" },
 					})
@@ -570,9 +588,9 @@ describe("recoverOverdueOutboxEntries", () => {
 				expect(
 					await repos.workflowRunOutbox.getByWorkflowRunId({
 						namespaceId: namespaceRequestContext.namespaceId,
-						workflowRunId: runInsideLimit.runId,
+						workflowRunId: runId,
 					})
-				).toEqual(expect.objectContaining({ id: runInsideLimit.outboxRowId, status: "pending" }));
+				).toEqual(expect.objectContaining({ id: outboxRowId, status: "pending" }));
 			}));
 
 		test("stalls a stale claimed run whose worker died before transitioning the run to running", () =>
