@@ -3,6 +3,7 @@ import { defineConfig } from "tsup";
 export default defineConfig({
 	entry: {
 		"async/index": "src/async/index.ts",
+		"bytes/index": "src/bytes/index.ts",
 		"cache/index": "src/cache/index.ts",
 		"collection/array/index": "src/collection/array/index.ts",
 		"collection/heap/index": "src/collection/heap/index.ts",

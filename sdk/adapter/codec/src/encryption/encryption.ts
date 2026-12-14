@@ -1,3 +1,4 @@
+import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "@aikirun/lib/bytes";
 import { type AsyncLruCache, createAsyncLruCache } from "@aikirun/lib/cache";
 import {
 	asConfigProvider,
@@ -9,7 +10,6 @@ import { stableStringify } from "@aikirun/lib/json";
 import type { CodecContext } from "@aikirun/types/infra/codec";
 import type { BoundHasher, CreateHasher, Hash, Hasher } from "@aikirun/types/infra/hasher";
 
-import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "./base64-converter";
 import { createCipher } from "./cipher";
 import {
 	deriveAesGcmKey,

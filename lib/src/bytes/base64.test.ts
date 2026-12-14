@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { base64ToBytesWithAtob, bytesToBase64UrlWithBtoa, bytesToBase64WithBtoa } from "./base64-converter";
+import { base64ToBytesWithAtob, bytesToBase64UrlWithBtoa, bytesToBase64WithBtoa } from "./base64";
 
 describe("bytesToBase64WithBtoa", () => {
 	test("encodes an empty payload", () => {

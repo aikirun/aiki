@@ -9,6 +9,10 @@
 			"types": "./dist/async/index.d.ts",
 			"import": "./dist/async/index.js"
 		},
+		"./bytes": {
+			"types": "./dist/bytes/index.d.ts",
+			"import": "./dist/bytes/index.js"
+		},
 		"./cache": {
 			"types": "./dist/cache/index.d.ts",
 			"import": "./dist/cache/index.js"
