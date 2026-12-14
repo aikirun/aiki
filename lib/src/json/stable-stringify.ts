@@ -52,16 +52,8 @@ function stringifyValue(value: unknown, ancestors: Set<object>): string {
 		return value ? "true" : "false";
 	}
 
-	if (typeof value === "function") {
-		throw new Error("stableStringify does not support function values");
-	}
-
-	if (typeof value === "symbol") {
-		throw new Error("stableStringify does not support symbol values");
-	}
-
 	if (typeof value !== "object") {
-		return JSON.stringify(value);
+		throw new Error(`stableStringify does not support ${typeof value} values`);
 	}
 
 	if (ancestors.has(value)) {

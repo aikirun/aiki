@@ -76,6 +76,10 @@ describe("stableStringify", () => {
 		expect(() => stableStringify({ value: Symbol("x") })).toThrow("symbol");
 	});
 
+	test("throws on bigint value", () => {
+		expect(() => stableStringify({ value: 10n })).toThrow("stableStringify does not support bigint values");
+	});
+
 	test("throws on function nested inside object", () => {
 		expect(() => stableStringify({ nested: { callback: () => {} } })).toThrow("function");
 	});
