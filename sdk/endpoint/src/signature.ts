@@ -1,3 +1,5 @@
+import { bytesToHex } from "@aikirun/lib/bytes";
+
 const encoder = new TextEncoder();
 
 export async function verifySignature(params: {
@@ -60,13 +62,7 @@ async function computeHmac(secret: string, payload: string): Promise<string> {
 	]);
 
 	const signatureBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
-	const signatureArray = new Uint8Array(signatureBuffer);
-
-	let hex = "";
-	for (const byte of signatureArray) {
-		hex += byte.toString(16).padStart(2, "0");
-	}
-	return hex;
+	return bytesToHex(new Uint8Array(signatureBuffer));
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
