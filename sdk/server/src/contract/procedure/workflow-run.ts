@@ -164,7 +164,7 @@ const createV1: ContractProcedure<WorkflowRunCreateRequestV1, WorkflowRunCreateR
 			clientCodecApplied: "boolean",
 			definitionInputCodecApplied: "boolean = false",
 			"parent?": type({ workflowRunId: "string > 0", expectedRevision: "number.integer >= 0" }).or("undefined"),
-			"options?": workflowStartOptionsSchema,
+			"options?": workflowStartOptionsSchema.onDeepUndeclaredKey("reject"),
 		})
 	)
 	.output(

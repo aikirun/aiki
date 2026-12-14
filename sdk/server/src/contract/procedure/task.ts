@@ -40,7 +40,7 @@ const transitionStateV1: ContractProcedure<TaskTransitionStateRequestV1, TaskTra
 			type: "'create'",
 			workflowRunId: "string > 0",
 			taskName: "string > 0",
-			"options?": taskOptionsSchema,
+			"options?": taskOptionsSchema.onDeepUndeclaredKey("reject"),
 			"input?": opaquePayloadSchema,
 			inputHash: "string > 0",
 			expectedWorkflowRunRevision: "number.integer >= 0",
