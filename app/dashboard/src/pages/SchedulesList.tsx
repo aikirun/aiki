@@ -213,7 +213,6 @@ export function SchedulesList() {
 			limit: PAGE_SIZE,
 			offset: page * PAGE_SIZE,
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
-			sort: { order: "desc" as const },
 		};
 	}, [debouncedId, debouncedRefId, workflowFilter, versionFilter, selectedStatuses, page]);
 
