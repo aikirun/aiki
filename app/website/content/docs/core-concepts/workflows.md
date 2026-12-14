@@ -53,6 +53,8 @@ const fetchOrder = task({
 
 The same applies to `Map`, `Set`, `bigint`, class instances, and functions.
 
+`NaN` and `Infinity` compile, because TypeScript types them as `number`, but JSON can't hold them, so Aiki stores them as `null`. This applies to inputs, outputs and event data alike.
+
 ## Workflow Versioning
 
 Versioning allows safe updates to workflows without breaking existing runs.

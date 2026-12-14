@@ -2,11 +2,9 @@
  * Stable JSON serialization that sorts object keys for deterministic hashing.
  * Ensures {a: 1, b: 2} and {b: 2, a: 1} produce the same hash.
  *
- * Throws for values JSON would change silently (Date, Map, Set, class instances),
- * so two different values never appear equal.
- *
- * @param value - The record to serialize
- * @returns A stable JSON string representation
+ * Throws for functions, symbols, and any object that isn't a plain object or an array, such as a
+ * Date or a Map. Everything else is written the way JSON.stringify writes it: NaN and Infinity
+ * become null, undefined is left out of objects and becomes null in arrays, and -0 becomes 0.
  *
  * @example
  * ```ts
