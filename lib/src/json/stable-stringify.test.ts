@@ -91,6 +91,28 @@ describe("stableStringify", () => {
 	test("throws on promise inside array", () => {
 		expect(() => stableStringify({ items: [Promise.resolve()] })).toThrow("Promise");
 	});
+
+	test("throws for an object that contains itself", () => {
+		const order: Record<string, unknown> = { id: "ord_1" };
+		order.customer = { name: "Ada", lastOrder: order };
+
+		expect(() => stableStringify(order)).toThrow("stableStringify does not support circular references");
+	});
+
+	test("throws for an array that contains itself", () => {
+		const items: unknown[] = ["a"];
+		items.push(items);
+
+		expect(() => stableStringify({ items })).toThrow("stableStringify does not support circular references");
+	});
+
+	test("writes an object reached twice without a cycle both times", () => {
+		const address = { city: "Springfield", lines: ["1 Main Street"] };
+
+		expect(stableStringify({ billing: address, shipping: address })).toBe(
+			'{"billing":{"city":"Springfield","lines":["1 Main Street"]},"shipping":{"city":"Springfield","lines":["1 Main Street"]}}'
+		);
+	});
 });
 
 describe("stableStringify on objects JSON would change", () => {

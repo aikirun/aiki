@@ -2,9 +2,10 @@
  * Stable JSON serialization that sorts object keys for deterministic hashing.
  * Ensures {a: 1, b: 2} and {b: 2, a: 1} produce the same hash.
  *
- * Throws for functions, symbols, and any object that isn't a plain object or an array, such as a
- * Date or a Map. Everything else is written the way JSON.stringify writes it: NaN and Infinity
- * become null, undefined is left out of objects and becomes null in arrays, and -0 becomes 0.
+ * Throws for functions, symbols, any object that isn't a plain object or an array, such as a
+ * Date or a Map, and a value that contains itself. Everything else is written the way
+ * JSON.stringify writes it: NaN and Infinity become null, undefined is left out of objects and
+ * becomes null in arrays, and -0 becomes 0.
  *
  * @example
  * ```ts
@@ -14,7 +15,7 @@
  * ```
  */
 export function stableStringify(value: Record<string, unknown>): string {
-	return stringifyValue(value);
+	return stringifyValue(value, new Set());
 }
 
 // Most keys and values are short, and scanning a short string here is cheaper than a native
@@ -34,7 +35,7 @@ function quote(text: string): string {
 	return `"${text}"`;
 }
 
-function stringifyValue(value: unknown): string {
+function stringifyValue(value: unknown, ancestors: Set<object>): string {
 	if (value === null || value === undefined) {
 		return "null";
 	}
@@ -63,14 +64,20 @@ function stringifyValue(value: unknown): string {
 		return JSON.stringify(value);
 	}
 
+	if (ancestors.has(value)) {
+		throw new Error("stableStringify does not support circular references");
+	}
+
 	if (Array.isArray(value)) {
+		ancestors.add(value);
 		let out = "[";
 		for (let index = 0; index < value.length; index++) {
 			if (index > 0) {
 				out += ",";
 			}
-			out += stringifyValue(value[index]);
+			out += stringifyValue(value[index], ancestors);
 		}
+		ancestors.delete(value);
 		return `${out}]`;
 	}
 
@@ -79,6 +86,7 @@ function stringifyValue(value: unknown): string {
 		throw new Error(`stableStringify does not support ${typeName(value)} values`);
 	}
 
+	ancestors.add(value);
 	const keys = Object.keys(value);
 	if (keys.length > 1) {
 		keys.sort();
@@ -94,8 +102,9 @@ function stringifyValue(value: unknown): string {
 			out += ",";
 		}
 		first = false;
-		out += `${quote(key)}:${stringifyValue(keyValue)}`;
+		out += `${quote(key)}:${stringifyValue(keyValue, ancestors)}`;
 	}
+	ancestors.delete(value);
 	return `${out}}`;
 }
 
