@@ -201,6 +201,12 @@ async function transitionStateInTx(
 		toState = convertDurationToTimestamp(request.state, now);
 	}
 
+	const stateTransitionId = ulid();
+
+	// Lock the run first before any other writes
+	const updatedRun = await updateWorkflowRun(context, runId, request, toState, stateTransitionId, now, txRepos);
+	toState = updatedRun.state;
+
 	if (fromState.status === "sleeping" && (toState.status === "scheduled" || toState.status === "cancelled")) {
 		await cancelSleep(runId, fromState.sleepName, now, txRepos);
 	}
@@ -220,11 +226,6 @@ async function transitionStateInTx(
 	} else {
 		await txRepos.workflowRunOutbox.deleteByWorkflowRunId({ namespaceId, workflowRunId: runId });
 	}
-
-	const stateTransitionId = ulid();
-
-	const updatedRun = await updateWorkflowRun(context, runId, request, toState, stateTransitionId, now, txRepos);
-	toState = updatedRun.state;
 
 	await txRepos.stateTransition.append({
 		id: stateTransitionId,

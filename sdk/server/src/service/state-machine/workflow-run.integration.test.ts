@@ -1,4 +1,4 @@
-import { createBinaryLatch } from "@aikirun/lib/async";
+import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
 import { asConfigProvider } from "@aikirun/lib/config";
 import { NotFoundError } from "@aikirun/lib/error";
 import { noopLogger } from "@aikirun/lib/logger";
@@ -2105,4 +2105,80 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 				{ type: "sleep", id: runId, rank: computeRank({ dueAt: movedAt + ONE_HOUR_MS }) },
 			]);
 		}));
+});
+
+describe("WorkflowRunStateMachine concurrent transitions", () => {
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"a cancel that arrives while a worker is completing the run is refused once the completion commits",
+		() =>
+			withHarness(async ({ context, repos, publisher }) =>
+				withRepos(async (secondaryRepos) => {
+					const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
+						namespaceRequestContext: context,
+						repos,
+						publisher,
+					});
+
+					const completionWroteOutboxRow = createBinaryLatch();
+					const commitCompletion = createBinaryLatch();
+
+					const completionPromise = repos.transaction(async (txRepos) => {
+						const pausingTxRepos: TxRepositories = {
+							...txRepos,
+							workflowRunOutbox: {
+								...txRepos.workflowRunOutbox,
+								deleteByWorkflowRunId: async (params) => {
+									await txRepos.workflowRunOutbox.deleteByWorkflowRunId(params);
+									completionWroteOutboxRow.signal();
+									await commitCompletion.wait();
+								},
+							},
+						};
+
+						return createStateMachine(repos).transitionState(
+							context,
+							{
+								type: "optimistic",
+								id: runId,
+								state: {
+									status: "completed",
+									output: asOpaquePayload({ receipt: "r-1" }),
+									definitionOutputCodecApplied: false,
+								},
+								expectedRevision: revisionWhenClaimed,
+							},
+							pausingTxRepos
+						);
+					});
+					await completionWroteOutboxRow.wait();
+
+					const cancellationPromise = createStateMachine(secondaryRepos).transitionState(context, {
+						type: "pessimistic",
+						id: runId,
+						state: { status: "cancelled" },
+					});
+					// Gives the cancel time to reach the database while the completion is still open.
+					expect(await settleWithin(cancellationPromise, 100)).toBe(false);
+
+					commitCompletion.signal();
+					expect(await completionPromise).toEqual({
+						revision: revisionWhenClaimed + 1,
+						state: {
+							status: "completed",
+							output: asOpaquePayload({ receipt: "r-1" }),
+							definitionOutputCodecApplied: false,
+						},
+						attempts: attemptsWhenClaimed,
+					});
+					await expect(cancellationPromise).rejects.toThrow(InvalidWorkflowRunStateTransitionError);
+
+					const run = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });
+					expect(run).toEqual(
+						expect.objectContaining({
+							run: expect.objectContaining({ id: runId, status: "completed", revision: revisionWhenClaimed + 1 }),
+						})
+					);
+				})
+			)
+	);
 });
