@@ -99,11 +99,28 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 
 	// firstPublishedAt and lastPublishedAt are not cleared so that backoff anchors survive recovery churn.
 	// nextPublishAttemptRank resets to rank so the returned row is immediately due.
-	async returnToPending(ids, fromStatus) {
+	async returnPublishedToPending(_context, ids) {
 		await db
 			.update(workflowRunOutbox)
 			.set({ status: "pending", claimedAt: null, nextPublishAttemptRank: workflowRunOutbox.rank })
-			.where(and(inArray(workflowRunOutbox.id, ids), eq(workflowRunOutbox.status, fromStatus)));
+			.where(and(inArray(workflowRunOutbox.id, ids), eq(workflowRunOutbox.status, "published")));
+	},
+
+	// firstPublishedAt and lastPublishedAt are not cleared so that backoff anchors survive recovery churn.
+	// nextPublishAttemptRank resets to rank so the returned row is immediately due.
+	async returnStaleClaimedToPending(_context, params) {
+		const { ids, claimIdleTimeoutMs } = params;
+		return db
+			.update(workflowRunOutbox)
+			.set({ status: "pending", claimedAt: null, nextPublishAttemptRank: workflowRunOutbox.rank })
+			.where(
+				and(
+					inArray(workflowRunOutbox.id, ids),
+					eq(workflowRunOutbox.status, "claimed"),
+					lt(workflowRunOutbox.claimedAt, (Date.now() - claimIdleTimeoutMs) as TimestampMs)
+				)
+			)
+			.returning({ workflowRunId: workflowRunOutbox.workflowRunId });
 	},
 
 	async markClaimed(namespaceId, workflowRunId) {

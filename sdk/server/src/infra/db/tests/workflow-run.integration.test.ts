@@ -1996,6 +1996,91 @@ describe("bulkTransitionToStalled", () => {
 	}
 });
 
+describe("bulkLock", () => {
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"makes a write to a locked run wait until the locking transaction ends",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos, publisher }) =>
+				withRepos((secondaryRepos) =>
+					withRepos(async (readerRepos) => {
+						const daemonContext = daemonContextFactory.build();
+						const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
+							namespaceRequestContext: context,
+							repos: primaryRepos,
+							publisher,
+						});
+
+						const runLocked = createBinaryLatch();
+						const endPrimaryTx = createBinaryLatch();
+						const primaryPromise = primaryRepos.transaction(async (txRepos) => {
+							await txRepos.workflowRun.bulkLock(daemonContext, [runId]);
+							runLocked.signal();
+							await endPrimaryTx.wait();
+						});
+						await runLocked.wait();
+
+						const releasePromise = secondaryRepos.workflowRun.bulkReleaseToQueued(daemonContext, [runId]);
+						// Absence check: gives the release time to land before the run is read.
+						expect(await settleWithin(releasePromise, 100)).toBe(false);
+						expect(await readerRepos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
+							id: runId,
+							revision: revisionWhenClaimed,
+							status: "running",
+						});
+
+						endPrimaryTx.signal();
+						await primaryPromise;
+						expect(await releasePromise).toEqual([
+							{
+								id: runId,
+								namespaceId: context.namespaceId,
+								revision: revisionWhenClaimed + 1,
+								attempts: attemptsWhenClaimed,
+							},
+						]);
+					})
+				)
+			)
+	);
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"locks in id order, so two transactions locking the same runs in opposite orders both commit",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos, publisher }) =>
+				withRepos(async (secondaryRepos) => {
+					const daemonContext = daemonContextFactory.build();
+					// The higher-id run is inserted first, so a read in table order meets it before the lower-id one.
+					const { runId: higherIdRunId } = await withFakeClock(2_000_000 as TimestampMs, () =>
+						seedClaimedRun({ namespaceRequestContext: context, repos: primaryRepos, publisher })
+					);
+					const { runId: lowerIdRunId } = await withFakeClock(1_000_000 as TimestampMs, () =>
+						seedClaimedRun({ namespaceRequestContext: context, repos: primaryRepos, publisher })
+					);
+
+					const lowerIdRunLocked = createBinaryLatch();
+					const lockHigherIdRun = createBinaryLatch();
+					const primaryPromise = primaryRepos.transaction(async (txRepos) => {
+						await txRepos.workflowRun.bulkLock(daemonContext, [lowerIdRunId]);
+						lowerIdRunLocked.signal();
+						await lockHigherIdRun.wait();
+						await txRepos.workflowRun.bulkLock(daemonContext, [higherIdRunId]);
+					});
+					await lowerIdRunLocked.wait();
+
+					const secondaryPromise = secondaryRepos.transaction((txRepos) =>
+						txRepos.workflowRun.bulkLock(daemonContext, [higherIdRunId, lowerIdRunId])
+					);
+					// Gives the second lock time to reach the database while the lower-id run is held.
+					expect(await settleWithin(secondaryPromise, 100)).toBe(false);
+
+					lockHigherIdRun.signal();
+					await expect(primaryPromise).resolves.toBeUndefined();
+					await expect(secondaryPromise).resolves.toBeUndefined();
+				})
+			)
+	);
+});
+
 describe("bulkReleaseToQueued", () => {
 	test("returns running runs to queued and returns each run's namespace, revision and attempts", () =>
 		withHarness(async ({ context, db, repos, publisher }) => {

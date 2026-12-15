@@ -892,6 +892,17 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		return result;
 	},
 
+	async bulkLock(_context: DaemonContext, runIds: NonEmptyArray<string>): Promise<void> {
+		await db
+			.select({ id: workflowRun.id })
+			.from(workflowRun)
+			.where(inArray(workflowRun.id, runIds))
+			// Locks in id order whatever order runIds come in to prevent deadlock from
+			// concurrent transaction locking in reverse order
+			.orderBy(workflowRun.id)
+			.for("update");
+	},
+
 	async bulkReleaseToQueued(_context: DaemonContext, runIds: NonEmptyArray<string>) {
 		const result = await db
 			.update(workflowRun)

@@ -10,7 +10,7 @@ import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factor
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../../../testing/harness";
 import { seedQueuedRun } from "../../../testing/seed/run";
-import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
+import type { WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
 import type { Repositories } from "../types";
 import type {
 	WorkflowRunOutboxRow,
@@ -488,7 +488,7 @@ describe("markPublished", () => {
 		}));
 
 	test("a second publish after the row returns to pending keeps the first publish time and moves the last", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const firstPublishedAt = 1_000_000;
 			const secondPublishedAt = 2_000_000;
 			const row = pendingWorkflowRunOutboxRowFactory.build();
@@ -497,7 +497,7 @@ describe("markPublished", () => {
 			await withFakeClock(firstPublishedAt, () =>
 				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 20_000_000 }])
 			);
-			await repos.workflowRunOutbox.returnToPending([row.id], "published");
+			await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 			await withFakeClock(secondPublishedAt, () =>
 				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
 			);
@@ -533,17 +533,17 @@ describe("markPublished", () => {
 						repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
 					);
 
-					const untouchedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
+					const storedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
 						namespaceId: row.namespaceId,
 						workflowRunId: row.workflowRunId,
 					});
-					expect(untouchedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
+					expect(storedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
 				}));
 		}
 	});
 });
 
-describe("returnToPending", () => {
+describe("returnPublishedToPending", () => {
 	test("returns a published row to pending and makes it due at once, keeping the publish times its backoff is anchored on", () =>
 		withHarness(async ({ context, repos }) => {
 			const now = 1_000_000;
@@ -552,7 +552,7 @@ describe("returnToPending", () => {
 				await repos.workflowRunOutbox.createBatch([row]);
 				await repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 20_000_000 }]);
 
-				await repos.workflowRunOutbox.returnToPending([row.id], "published");
+				await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 
 				const restoredRow = await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: row.namespaceId,
@@ -574,77 +574,92 @@ describe("returnToPending", () => {
 			});
 		}));
 
-	test("resets nextPublishAttemptRank to rank so the row is immediately due", () =>
-		withHarness(async ({ context, repos }) => {
-			const now = 1_000_000;
-			await withFakeClock(now, async () => {
-				const { outboxRowId, runId } = await seedQueuedRun({
-					daemonContext: context,
-					namespaceRequestContext,
-					repos,
-				});
+	describe("published-only guard", () => {
+		const seedRowByOtherStatus = {
+			pending: seedOutboxRowByStatus.pending,
+			claimed: seedOutboxRowByStatus.claimed,
+		} satisfies Record<Exclude<WorkflowRunOutboxStatus, "published">, SeedOutboxRow>;
 
-				// Push the schedule beyond the cutoff so the reset back to rank is visible.
-				await repos.workflowRunOutbox.setNextPublishAttemptRank([
-					{ id: outboxRowId, nextPublishAttemptRank: 20_000_000 },
-				]);
-				await repos.workflowRunOutbox.markClaimed(namespaceRequestContext.namespaceId, runId);
+		for (const [status, seedOutboxRow] of Object.entries(seedRowByOtherStatus)) {
+			test(`leaves a ${status} row as it is`, () =>
+				withHarness(async ({ context, repos }) => {
+					const { row, columns } = await seedOutboxRow(repos);
 
-				const claimedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
-					namespaceId: namespaceRequestContext.namespaceId,
-					workflowRunId: runId,
-				});
-				expect(claimedRow).toEqual(
-					expect.objectContaining({ id: outboxRowId, status: "claimed", nextPublishAttemptRank: 20_000_000 })
-				);
+					await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 
-				await repos.workflowRunOutbox.returnToPending([outboxRowId], "claimed");
-
-				const restoredRow = await repos.workflowRunOutbox.getByWorkflowRunId({
-					namespaceId: namespaceRequestContext.namespaceId,
-					workflowRunId: runId,
-				});
-				expect(restoredRow).toEqual(
-					expect.objectContaining({ id: outboxRowId, status: "pending", nextPublishAttemptRank: 10_000_005 })
-				);
-
-				// The restored rank sits within the due cutoff, so the delivery lease takes it.
-				const leased = await repos.workflowRunOutbox.leaseDuePending(context, { leaseDurationMs: 5_000, limit: 100 });
-				expect(leased).toEqual([expect.objectContaining({ id: outboxRowId })]);
-			});
-		}));
-
-	describe("from-status guard", () => {
-		const seedRowByOtherStatusFrom = {
-			claimed: { pending: seedOutboxRowByStatus.pending, published: seedOutboxRowByStatus.published },
-			published: { pending: seedOutboxRowByStatus.pending, claimed: seedOutboxRowByStatus.claimed },
-		} satisfies {
-			[From in Exclude<WorkflowRunOutboxStatus, "pending">]: Record<
-				Exclude<WorkflowRunOutboxStatus, From>,
-				SeedOutboxRow
-			>;
-		};
-
-		for (const fromStatus of WORKFLOW_RUN_OUTBOX_STATUSES) {
-			if (fromStatus === "pending") {
-				continue;
-			}
-			for (const [status, seedOutboxRow] of Object.entries(seedRowByOtherStatusFrom[fromStatus])) {
-				test(`from ${fromStatus} leaves a ${status} row as it is`, () =>
-					withHarness(async ({ repos }) => {
-						const { row, columns } = await seedOutboxRow(repos);
-
-						await repos.workflowRunOutbox.returnToPending([row.id], fromStatus);
-
-						const untouchedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
-							namespaceId: row.namespaceId,
-							workflowRunId: row.workflowRunId,
-						});
-						expect(untouchedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
-					}));
-			}
+					const storedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
+						namespaceId: row.namespaceId,
+						workflowRunId: row.workflowRunId,
+					});
+					expect(storedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
+				}));
 		}
 	});
+});
+
+describe("returnStaleClaimedToPending", () => {
+	test("puts a row whose claim time is more than the timeout ago back to pending, ready to publish now, and returns its run id", () =>
+		withHarness(async ({ context, repos }) => {
+			const publishedAt = 1_000_000;
+			const claimedAt = 1_001_000;
+			const now = 1_010_000;
+			const row = pendingWorkflowRunOutboxRowFactory.build({ rank: 42, nextPublishAttemptRank: 42 });
+			await repos.workflowRunOutbox.createBatch([row]);
+			await withFakeClock(publishedAt, () =>
+				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: backedOffRank }])
+			);
+			await withFakeClock(claimedAt, () =>
+				repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
+			);
+
+			const returnedClaims = await withFakeClock(now, () =>
+				repos.workflowRunOutbox.returnStaleClaimedToPending(context, { ids: [row.id], claimIdleTimeoutMs: 5_000 })
+			);
+
+			expect(returnedClaims).toEqual([{ workflowRunId: row.workflowRunId }]);
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: row.namespaceId,
+					workflowRunId: row.workflowRunId,
+				})
+			).toEqual(
+				expect.objectContaining({
+					id: row.id,
+					status: "pending",
+					claimedAt: null,
+					nextPublishAttemptRank: 42,
+					firstPublishedAt: publishedAt,
+					lastPublishedAt: publishedAt,
+				})
+			);
+		}));
+
+	test("leaves a row whose claim time is exactly the timeout ago claimed", () =>
+		withHarness(async ({ context, repos }) => {
+			const claimedAt = 1_001_000;
+			const now = 1_006_000;
+			const claimIdleTimeoutMs = 5_000;
+			const row = pendingWorkflowRunOutboxRowFactory.build({ nextPublishAttemptRank: backedOffRank });
+			await repos.workflowRunOutbox.createBatch([row]);
+			// now - claimIdleTimeoutMs = 1_001_000: this claim sits exactly on the cutoff.
+			await withFakeClock(claimedAt, () =>
+				repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
+			);
+
+			const returnedClaims = await withFakeClock(now, () =>
+				repos.workflowRunOutbox.returnStaleClaimedToPending(context, { ids: [row.id], claimIdleTimeoutMs })
+			);
+
+			expect(returnedClaims).toEqual([]);
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: row.namespaceId,
+					workflowRunId: row.workflowRunId,
+				})
+			).toEqual(
+				expect.objectContaining({ id: row.id, status: "claimed", claimedAt, nextPublishAttemptRank: backedOffRank })
+			);
+		}));
 });
 
 describe("markClaimed", () => {
@@ -753,11 +768,11 @@ describe("refreshClaim", () => {
 						repos.workflowRunOutbox.refreshClaim(row.namespaceId, row.workflowRunId as WorkflowRunId)
 					);
 
-					const untouchedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
+					const storedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
 						namespaceId: row.namespaceId,
 						workflowRunId: row.workflowRunId,
 					});
-					expect(untouchedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
+					expect(storedRow).toEqual(expect.objectContaining({ id: row.id, ...columns }));
 				}));
 		}
 	});

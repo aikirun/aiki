@@ -354,6 +354,28 @@ copies its mistakes.
   that together cover the seeds — never the mechanics of one interleaving, such as "B
   blocked". Forcing the blocking path would take provider-specific lock inspection, which the
   contract suite's provider-blindness rules out.
+- The expected outcome must be impossible without the lock or guard the test is about, whatever
+  the timing. Before trusting a two-party test, take the mechanism away in your head and go
+  through every order in which the two connections' statements could reach the database. If
+  one of those orders still ends in the expected state, the test only passes because of timing.
+  Transaction A locks a run, then cancels it; B's release, started while A holds the lock, is
+  expected to release nothing. Without the lock it can still come out that way:
+
+  ```
+  A: locks R
+  B: releases R              → sent, not arrived yet
+  A: cancels R               → its own write holds R until commit
+  B's release arrives        → waits for A, finds R cancelled, releases nothing
+  ```
+
+  When no end state can tell the two apart, because all a lock does is make others wait, check
+  the waiting itself: give the other write a short window, then assert that its call has not
+  returned and that a read shows its write has not landed. This is not the "B blocked" warned
+  against above: B is sent only after A holds the lock, so with the lock B waits whatever the
+  timing. A plain read is not blocked by a row lock in Postgres, so it shows whether the write
+  got through. `.env.test` allows one connection per pool, so take that read on a connection of
+  its own (another `withRepos`): a read on the pool of an open transaction waits for that
+  transaction.
 - The full choreography:
 
   ```ts
