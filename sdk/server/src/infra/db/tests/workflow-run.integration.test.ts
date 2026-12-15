@@ -21,6 +21,7 @@ import { END_OF_TIME, withFakeClock } from "../../../testing/clock";
 import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/infra/workflow-run";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../../../testing/harness";
+import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
 import { NO_DUE_TIMES, readWorkflowRunDueTimes } from "../../../testing/infra/db/workflow-run";
 import {
 	type SeedRunDeps,
@@ -138,6 +139,56 @@ describe("getByIdWithState", () => {
 			expect(row?.state).toHaveProperty("output");
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"with a lock, returns the run's new state after waiting for another transaction to change it",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos, publisher }) =>
+				withRepos(async (secondaryRepos) => {
+					const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
+						namespaceRequestContext: context,
+						repos: primaryRepos,
+						publisher,
+					});
+
+					const runPaused = createBinaryLatch();
+					const commitPrimaryTx = createBinaryLatch();
+
+					const primaryPromise = primaryRepos.transaction(async (txRepos) => {
+						const pausedTransitionId = ulid();
+						await txRepos.workflowRun.update({
+							waitForSignal: false,
+							filter: { namespaceId: context.namespaceId, id: runId },
+							updates: { status: "paused", latestStateTransitionId: pausedTransitionId },
+						});
+						await txRepos.stateTransition.append({
+							id: pausedTransitionId,
+							workflowRunId: runId,
+							type: "workflow_run",
+							attempt: attemptsWhenClaimed,
+							revision: revisionWhenClaimed + 1,
+							state: { status: "paused" },
+						});
+						runPaused.signal();
+						await commitPrimaryTx.wait();
+					});
+					await runPaused.wait();
+
+					const lockingReadPromise = secondaryRepos.transaction((txRepos) =>
+						txRepos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId }, { lock: "update" })
+					);
+					// Gives the locking read time to reach the database while the pause is still open.
+					expect(await settleWithin(lockingReadPromise, 100)).toBe(false);
+
+					commitPrimaryTx.signal();
+					await primaryPromise;
+					expect(await lockingReadPromise).toEqual({
+						run: expect.objectContaining({ id: runId, status: "paused", revision: revisionWhenClaimed + 1 }),
+						state: { status: "paused" },
+					});
+				})
+			)
+	);
 });
 
 describe("getByIdWithWorkflowAndState", () => {

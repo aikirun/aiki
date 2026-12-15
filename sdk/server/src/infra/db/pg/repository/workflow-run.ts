@@ -245,7 +245,14 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		filter: { namespaceId: NamespaceId; id: string },
 		options?: { lock?: "update" }
 	): Promise<WorkflowRunWithState | null> {
-		const query = db
+		const conditions = and(eq(workflowRun.namespaceId, filter.namespaceId), eq(workflowRun.id, filter.id));
+
+		// Locked in its own statement, so the read below starts after any wait and sees the latest transition.
+		if (options?.lock) {
+			await db.select({ id: workflowRun.id }).from(workflowRun).where(conditions).for(options.lock);
+		}
+
+		const result = await db
 			.select({
 				run: {
 					id: workflowRun.id,
@@ -261,10 +268,8 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			})
 			.from(workflowRun)
 			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
-			.where(and(eq(workflowRun.namespaceId, filter.namespaceId), eq(workflowRun.id, filter.id)))
+			.where(conditions)
 			.limit(1);
-
-		const result = options?.lock ? await query.for(options.lock, { of: workflowRun }) : await query;
 		const row = result[0];
 		if (!row) {
 			return null;
