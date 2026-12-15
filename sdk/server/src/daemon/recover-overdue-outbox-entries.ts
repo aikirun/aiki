@@ -58,8 +58,10 @@ export async function recoverOverdueOutboxEntries(
 					return;
 				}
 
-				await repos.transaction(async (txRepos) => releaseStaleClaimsInTx(spanCtx, { entryIds, runIds }, txRepos));
-				spanCtx.logger.debug("Recovered stale claimed outbox entries", { "aiki.count": entriesChunk.length });
+				const staleClaimRunIds = await repos.transaction(async (txRepos) =>
+					releaseStaleClaimsInTx(spanCtx, { entryIds, runIds, claimIdleTimeoutMs }, txRepos)
+				);
+				spanCtx.logger.debug("Recovered stale claimed outbox entries", { "aiki.count": staleClaimRunIds.length });
 			},
 			{ concurrency: chunk.maxConcurrency }
 		);
@@ -81,7 +83,7 @@ export async function recoverOverdueOutboxEntries(
 					return;
 				}
 
-				await repos.workflowRunOutbox.returnToPending(entryIds, "published");
+				await repos.workflowRunOutbox.returnPublishedToPending(spanCtx, entryIds);
 				spanCtx.logger.debug("Recovered publishable outbox entries", { "aiki.count": entriesChunk.length });
 			},
 			{ concurrency: chunk.maxConcurrency }
@@ -94,10 +96,23 @@ async function releaseStaleClaimsInTx(
 	params: {
 		entryIds: NonEmptyArray<string>;
 		runIds: NonEmptyArray<string>;
+		claimIdleTimeoutMs: number;
 	},
 	txRepos: TxRepositories
-): Promise<void> {
-	const releasedRuns = await txRepos.workflowRun.bulkReleaseToQueued(context, params.runIds);
+): Promise<string[]> {
+	// Other transactions lock runs before outbox, so do the same here to prevent deadlocks
+	await txRepos.workflowRun.bulkLock(context, params.runIds);
+
+	const staleClaimEntries = await txRepos.workflowRunOutbox.returnStaleClaimedToPending(context, {
+		ids: params.entryIds,
+		claimIdleTimeoutMs: params.claimIdleTimeoutMs,
+	});
+	const staleClaimRunIds = staleClaimEntries.map((claim) => claim.workflowRunId);
+	if (!isNonEmptyArray(staleClaimRunIds)) {
+		return [];
+	}
+
+	const releasedRuns = await txRepos.workflowRun.bulkReleaseToQueued(context, staleClaimRunIds);
 
 	if (isNonEmptyArray(releasedRuns)) {
 		const stateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
@@ -128,5 +143,5 @@ async function releaseStaleClaimsInTx(
 		}
 	}
 
-	await txRepos.workflowRunOutbox.returnToPending(params.entryIds, "claimed");
+	return staleClaimRunIds;
 }

@@ -797,6 +797,9 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		return result;
 	},
 
+	// Needs no row lock
+	async bulkLock() {},
+
 	async bulkReleaseToQueued(_context: DaemonContext, runIds: NonEmptyArray<string>) {
 		const result = await db
 			.update(workflowRun)
