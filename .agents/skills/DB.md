@@ -37,6 +37,14 @@ When schema changes, commit generated migration SQL and `meta/` snapshot files t
 - **A SQLite table rebuild must not name the temporary table in front of a column.** drizzle-kit rebuilds a table as `__new_<table>` and renames it, and writes the table's constraints against the temporary name: `CHECK("__new_workflow"."source" IN (…))`. Delete the `"__new_workflow".` from the generated SQL before merging. The SQLite that ships with macOS, which Bun uses there, does not rewrite that name when it renames the table, so the migration fails. `migration.test.ts` beside each SQLite schema fails while one is left.
 - **Backfill before you drop.** When a migration replaces a column, order the statements: add new columns → backfill from the old column → drop the old column. Once the drop runs, the data is gone. If a new `CHECK` constraint depends on backfilled values, the backfill must cover every row the constraint binds, or the `ADD CONSTRAINT` fails on live data.
 - **`timestampMs` columns are `timestamp with time zone` in Postgres**, mapped to epoch milliseconds by a custom type whose `toDriver` serializes ISO strings. Drizzle operators (`lte`, `eq`, …) apply the mapping automatically, but raw `` sql`...` `` fragments do NOT — binding an epoch number (or casting `::bigint`) into a timestamptz column fails at runtime and typechecks fine. In raw fragments, bind `new Date(ms).toISOString()` with `::timestamptz`. Similarly, `` sql<Date>`${column}` `` strips the decoder — chain `.mapWith(column)`.
+- **Lock a run before its outbox row and its sleeps.** When two transactions lock the same two rows in opposite orders, each can end up waiting for the other, and Postgres aborts one of them with `deadlock detected`:
+
+    ```
+    A: locks the run                    B: locks the run's outbox row
+    A: wants the outbox row → waits     B: wants the run → waits
+    ```
+
+    So a transaction that writes a run and its outbox row or sleeps writes the run first. This holds when the decision depends on the outbox row too: lock the run, then read the outbox row and decide.
 - **A locking statement that waits re-checks only the row it locked.** When a `select … for update` or an `update` waits for another transaction, Postgres does not run it again once that transaction commits. It checks the newest version of the locked row against the statement's conditions. Rows from other tables keep the version the statement saw before the wait, and rows the other transaction inserted are not seen at all:
 
     ```
