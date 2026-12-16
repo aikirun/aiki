@@ -1,6 +1,6 @@
 # @aikirun/redis
 
-Redis adapter for Aiki: sub-second work delivery for workers via Redis Streams, plus a timer priority queue and cache for the server runtime.
+Redis adapter for Aiki: sub-second work delivery for workers via Redis Streams, plus a timer priority queue and a cache.
 
 ## Installation
 

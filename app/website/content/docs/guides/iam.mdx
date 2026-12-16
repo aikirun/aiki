@@ -74,6 +74,7 @@ const aikiServer = server({
 - `secret` signs sessions and credentials — keep it out of source control
 - `baseURL` is the public URL the server is reachable at
 - `trustedOrigins` lists the browser origins allowed to authenticate (typically where the dashboard is served)
+- `cache` (optional) caches API key lookups, so a request does not read its key from the database each time. `redisCache` from `@aikirun/redis` is one
 
 With IAM composed in, sign-in and the dashboard's admin pages activate — organizations, namespaces, members, invitations, and API keys are all managed from the dashboard UI — and the workflow API now requires credentials: an API key from machine clients, or a signed-in dashboard session in the browser.
 
