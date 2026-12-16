@@ -162,6 +162,36 @@ describe("stallUndeliverableRuns", () => {
 			).toEqual(expect.objectContaining({ id: runInsideLimit.outboxRowId, status: "pending" }));
 		}));
 
+	test("leaves runs queued when maxAgeMs reaches before the epoch", () =>
+		withHarness(async (deps) => {
+			const { context, repos } = deps;
+			const { runId, revisionWhenQueued, outboxRowId } = await withFakeClock(EPOCH_MS, () =>
+				seedQueuedRun({ daemonContext: context, namespaceRequestContext, repos })
+			);
+
+			await withFakeClock(EPOCH_MS, () =>
+				stallUndeliverableRuns(
+					context,
+					{ repos },
+					{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
+				)
+			);
+
+			expect(
+				await repos.workflowRun.getByIdWithState({ namespaceId: namespaceRequestContext.namespaceId, id: runId })
+			).toEqual(
+				expect.objectContaining({
+					run: expect.objectContaining({ id: runId, status: "queued", revision: revisionWhenQueued }),
+				})
+			);
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: namespaceRequestContext.namespaceId,
+					workflowRunId: runId,
+				})
+			).toEqual(expect.objectContaining({ id: outboxRowId, status: "pending" }));
+		}));
+
 	test("never stalls a run a worker has claimed, however old its row", () =>
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
