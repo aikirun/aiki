@@ -1,14 +1,7 @@
 import { toMilliseconds } from "@aikirun/lib/duration";
 import type { Logger } from "@aikirun/lib/logger";
 import { INTERNAL } from "@aikirun/types/symbols";
-import type {
-	EventName,
-	EventReceiveOptions,
-	EventReceiveResult,
-	EventWaitOptions,
-	EventWaitResult,
-	WorkflowRunId,
-} from "@aikirun/types/workflow/run";
+import type { EventName, EventReceiveOptions, EventReceiveResult, WorkflowRunId } from "@aikirun/types/workflow/run";
 import { WorkflowRunSuspendedError } from "@aikirun/types/workflow/run";
 
 import type { EventData, EventsDefinition } from "./definition";
@@ -19,22 +12,10 @@ export type EventReceivers<TEvents extends EventsDefinition> = {
 	[Name in keyof TEvents]: EventReceiver<EventData<TEvents[Name]>>;
 };
 
-/** @deprecated Use {@link EventReceivers}. */
-export type EventWaiters<TEvents extends EventsDefinition> = EventReceivers<TEvents>;
-
 export interface EventReceiver<Data> {
 	receive(options?: EventReceiveOptions<false>): Promise<EventReceiveResult<Data, false>>;
 	receive(options: EventReceiveOptions<true>): Promise<EventReceiveResult<Data, true>>;
-	/** @deprecated Use `receive`, which returns `sentAt` in place of `receivedAt`. */
-	wait(options?: EventWaitOptions<false>): Promise<EventWaitResult<Data, false>>;
-	/** @deprecated Use `receive`, which returns `sentAt` in place of `receivedAt`. */
-	wait(options: EventWaitOptions<true>): Promise<EventWaitResult<Data, true>>;
 }
-
-/** @deprecated Use {@link EventReceiver}. */
-export type EventWaiter<Data> = EventReceiver<Data>;
-
-type EventReceiveOutcome<Data> = { timeout: false; data: Data; sentAt: number } | { timeout: true; timedOutAt: number };
 
 export function createEventReceivers<TEvents extends EventsDefinition>(
 	handle: WorkflowRunHandle<unknown, unknown, TEvents>,
@@ -62,7 +43,9 @@ function createEventReceiver<TEvents extends EventsDefinition, Data>(
 ): EventReceiver<Data> {
 	let nextIndex = 0;
 
-	async function receiveOutcome(options: EventReceiveOptions<boolean> | undefined): Promise<EventReceiveOutcome<Data>> {
+	async function receive(options?: EventReceiveOptions<false>): Promise<EventReceiveResult<Data, false>>;
+	async function receive(options: EventReceiveOptions<true>): Promise<EventReceiveResult<Data, true>>;
+	async function receive(options?: EventReceiveOptions<boolean>): Promise<EventReceiveResult<Data, boolean>> {
 		return handle[INTERNAL].executeIfAllowed(async () => {
 			const eventWaits = handle.run.eventWaits[eventName] ?? [];
 
@@ -104,21 +87,5 @@ function createEventReceiver<TEvents extends EventsDefinition, Data>(
 		});
 	}
 
-	async function receive(options?: EventReceiveOptions<false>): Promise<EventReceiveResult<Data, false>>;
-	async function receive(options: EventReceiveOptions<true>): Promise<EventReceiveResult<Data, true>>;
-	async function receive(options?: EventReceiveOptions<boolean>): Promise<EventReceiveResult<Data, boolean>> {
-		return receiveOutcome(options);
-	}
-
-	async function wait(options?: EventWaitOptions<false>): Promise<EventWaitResult<Data, false>>;
-	async function wait(options: EventWaitOptions<true>): Promise<EventWaitResult<Data, true>>;
-	async function wait(options?: EventWaitOptions<boolean>): Promise<EventWaitResult<Data, boolean>> {
-		const outcome = await receiveOutcome(options);
-		if (outcome.timeout) {
-			return outcome;
-		}
-		return { timeout: false, data: outcome.data, receivedAt: outcome.sentAt };
-	}
-
-	return { receive, wait };
+	return { receive };
 }

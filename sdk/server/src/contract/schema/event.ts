@@ -7,7 +7,6 @@ export const eventWaitSchema = type({
 	"data?": opaquePayloadSchema,
 	clientCodecApplied: "boolean",
 	sentAt: "number > 0",
-	receivedAt: "number > 0",
 	"reference?": type({
 		id: "string > 0",
 	}).or("undefined"),
