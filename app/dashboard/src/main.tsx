@@ -8,7 +8,7 @@ import App from "./App";
 import { AuthProvider } from "./auth/AuthProvider";
 import { CapabilitiesProvider } from "./capabilities/CapabilitiesProvider";
 import { ErrorBoundary } from "./components/common/ErrorBoundary";
-import { AIKI_SERVER_URL } from "./config";
+import { AIKI_SERVER_URL, AIKI_SERVER_URL_SOURCE } from "./config";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -36,6 +36,40 @@ async function loadCapabilities(): Promise<Capabilities> {
 	return response.json();
 }
 
+function ServerUrlFix() {
+	switch (AIKI_SERVER_URL_SOURCE) {
+		case "injected":
+			return (
+				<>
+					Set <code>AIKI_SERVER_BASE_URL</code> for <code>aiki dashboard start</code> to an address of the server that
+					this browser can reach, and make sure the server's <code>CORS_ORIGINS</code> allows this dashboard's origin.
+				</>
+			);
+		case "build":
+			return (
+				<>
+					Build the dashboard with <code>VITE_AIKI_SERVER_URL</code> set to the server's URL, and make sure the server's{" "}
+					<code>CORS_ORIGINS</code> allows this dashboard's origin.
+				</>
+			);
+		case "dev":
+			return (
+				<>
+					Start the server with <code>bun run server</code>.
+				</>
+			);
+		case "origin":
+			return (
+				<>
+					This dashboard calls the server on its own origin. Behind the dashboard image, set{" "}
+					<code>AIKI_SERVER_UPSTREAM_URL</code> to the server's URL.
+				</>
+			);
+		default:
+			return AIKI_SERVER_URL_SOURCE satisfies never;
+	}
+}
+
 function CapabilitiesError({ error }: { error: unknown }) {
 	const message = error instanceof Error ? error.message : String(error);
 	return (
@@ -59,9 +93,7 @@ function CapabilitiesError({ error }: { error: unknown }) {
 					Could not load server capabilities from <code>{AIKI_SERVER_URL}</code>
 				</p>
 				<p style={{ fontSize: 13, color: "var(--t2)", lineHeight: 1.6, marginBottom: 16 }}>
-					When this dashboard is on a different origin from the server, ensure the dashboard is built with{" "}
-					<code>VITE_AIKI_SERVER_URL</code> set to the server's URL, and the server's <code>CORS_ORIGINS</code> allows
-					this dashboard's origin.
+					<ServerUrlFix />
 				</p>
 				<pre
 					style={{

@@ -179,6 +179,7 @@ function projectReadme(projectName: string, database: DatabaseProvider, packageM
 		[
 			"- `src/workflows/subscription-trial.ts`: the workflow and its tasks",
 			"- `src/app.ts`: the Aiki server and a worker, in one process",
+			"- `src/cors.ts`: CORS headers that let the Aiki dashboard call the server from your browser",
 			"- `src/scripts/start-trial.ts` and `src/scripts/send-payment.ts`: start a trial and send its payment",
 			"- `.env`: the database settings, read by the `migrate` script and the app",
 		].join("\n")

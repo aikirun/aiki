@@ -24,7 +24,7 @@ Each starts with a **migration step**, which creates Aiki's tables in the databa
 
 ### With the aiki binary
 
-Download the binary for your platform from the [latest release](https://github.com/aikirun/aiki/releases/latest). It carries the migrate and server commands plus its own runtime. Assets are published for macOS on Apple Silicon (`aiki-darwin-arm64`) and Linux (`aiki-linux-arm64`, `aiki-linux-x64`); on any other platform use [Docker](#with-docker) or [From source](#from-source) instead.
+Download the binary for your platform from the [latest release](https://github.com/aikirun/aiki/releases/latest). It carries the migrate, server and dashboard commands plus its own runtime. Assets are published for macOS on Apple Silicon (`aiki-darwin-arm64`) and Linux (`aiki-linux-arm64`, `aiki-linux-x64`); on any other platform use [Docker](#with-docker) or [From source](#from-source) instead.
 
 The asset is named for its platform and downloads without the executable bit, so rename it and make it executable before putting it on your `PATH`:
 
@@ -63,7 +63,7 @@ Both commands read their [settings](#settings) from the environment; pass `--env
 
 The server accepts connections from this machine only. To serve other machines, set `AIKI_SERVER_HOST=0.0.0.0`, and turn on authentication with `AIKI_SERVER_AUTH_SECRET` and `AIKI_SERVER_BASE_URL`. Without it, anyone who can reach the server can start and read runs.
 
-The binary runs the server only. To add the dashboard, see [Dashboard](./dashboard.mdx).
+To add the dashboard, run `aiki dashboard start` in a second terminal and open http://localhost:9851: see [Dashboard](./dashboard.mdx#from-the-aiki-binary).
 
 ### With Docker
 
@@ -185,7 +185,7 @@ The server reads these environment variables, whichever way you run it:
 | `AIKI_SERVER_PORT` | No | `9850` | Server port |
 | `AIKI_SERVER_BASE_URL` | If IAM is on | — | Public URL of the server; required only when `AIKI_SERVER_AUTH_SECRET` is also set |
 | `AIKI_SERVER_AUTH_SECRET` | If IAM is on | — | Authentication secret; setting this (with `AIKI_SERVER_BASE_URL`) activates the IAM package |
-| `CORS_ORIGINS` | If the dashboard is cross-origin | — | Comma-separated allowed origins, e.g. a static-host dashboard's; unneeded behind the dashboard image's proxy |
+| `CORS_ORIGINS` | If the dashboard is cross-origin | `http://localhost:9851` | Comma-separated allowed origins, e.g. a static-host dashboard's; unneeded behind the dashboard image's proxy |
 | `REDIS_URL` | No | — | Redis connection string, e.g. `redis://localhost:6379`; enables Redis-backed work distribution and moves timer dispatch from the in-process queue to a shared Redis-backed one |
 | `LOG_LEVEL` | No | `info` | Log level |
 | `PRETTY_LOGS` | No | `false` | Pretty-print logs; `false` prints JSON |

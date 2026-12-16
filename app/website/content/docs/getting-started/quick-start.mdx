@@ -40,6 +40,7 @@ aiki-quickstart/
 ├── package.json
 └── src/
     ├── app.ts                     the server and worker
+    ├── cors.ts                    CORS headers for the dashboard
     ├── workflows/
     │   └── subscription-trial.ts  the workflow and its tasks
     └── scripts/
@@ -87,6 +88,7 @@ The [workflow](../core-concepts/workflows.md) runs the tasks in order:
 - The [server](../architecture/server.md) keeps track of every run and hands it to a worker. It reads its database from `.env`.
 - `runtime.start()` runs the server's background loops, and the timer priority queue lets them wake a run the moment it's ready.
 - `serve(...)`, from the `srvx` package, puts the server on http://localhost:9850, so the scripts and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
+- `withDashboardCorsHeaders(...)`, from `src/cors.ts`, adds CORS headers to the server's answers. The dashboard is a page on another address, http://localhost:9851, and your browser blocks its calls to the server without those headers.
 
 Then the worker:
 
@@ -114,30 +116,45 @@ npm run app
 
 ## 6. Open the dashboard (optional)
 
-The dashboard is a web page that shows your runs. It reads them from the server your app serves on port 9850. With [Docker](https://docs.docker.com/get-docker/), start it in a new terminal:
+The dashboard is a web page that shows your runs. It reads them from the server your app serves on port 9850. The `aiki` binary serves it, as a single file that needs nothing else installed. In a new terminal, inside the `aiki-quickstart` folder, download the binary and start the dashboard:
 
-<Tabs groupId="docker" persist items={["Docker Desktop", "Docker Engine on Linux"]}>
-<Tab value="Docker Desktop">
+<Tabs groupId="platform" persist items={["macOS (Apple Silicon)", "Linux (x64)", "Linux (ARM)", "Other"]}>
+<Tab value="macOS (Apple Silicon)">
 
 ```bash
-docker run --rm -p 127.0.0.1:9851:9851 \
-  -e AIKI_SERVER_UPSTREAM_URL=http://host.docker.internal:9850 \
-  ghcr.io/aikirun/dashboard:latest
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64 -o aiki
+chmod +x aiki
+./aiki dashboard start
+```
+
+</Tab>
+<Tab value="Linux (x64)">
+
+```bash
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64 -o aiki
+chmod +x aiki
+./aiki dashboard start
+```
+
+</Tab>
+<Tab value="Linux (ARM)">
+
+```bash
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64 -o aiki
+chmod +x aiki
+./aiki dashboard start
+```
+
+</Tab>
+<Tab value="Other">
+
+There is no `aiki` binary for Windows or for Intel Macs. Run the dashboard with [Docker](https://docs.docker.com/get-docker/) instead:
+
+```bash
+docker run --rm -p 127.0.0.1:9851:9851 -e AIKI_SERVER_UPSTREAM_URL=http://host.docker.internal:9850 ghcr.io/aikirun/dashboard:latest
 ```
 
 `AIKI_SERVER_UPSTREAM_URL` tells the dashboard where your app is. It can't be `localhost`: the dashboard runs inside a container, where `localhost` means the container itself. `host.docker.internal` is the name Docker gives your machine. `-p 127.0.0.1:9851:9851` opens the dashboard on port 9851, to your machine only.
-
-</Tab>
-<Tab value="Docker Engine on Linux">
-
-```bash
-docker run --rm --network host \
-  -e AIKI_DASHBOARD_HOST=127.0.0.1 \
-  -e AIKI_SERVER_UPSTREAM_URL=http://127.0.0.1:9850 \
-  ghcr.io/aikirun/dashboard:latest
-```
-
-`AIKI_SERVER_UPSTREAM_URL` tells the dashboard where your app is. On Linux a container has its own network, and your app only accepts connections from your machine. `--network host` runs the dashboard on your machine's network instead, and `AIKI_DASHBOARD_HOST=127.0.0.1` opens it to your machine only.
 
 </Tab>
 </Tabs>

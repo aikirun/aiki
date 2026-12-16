@@ -4,6 +4,7 @@ import { database, server } from "@aikirun/server";
 import { worker } from "@aikirun/worker";
 import { serve } from "srvx";
 
+import { withDashboardCorsHeaders } from "./cors";
 import { trialV1 } from "./workflows/subscription-trial";
 
 // #region server
@@ -17,7 +18,7 @@ const aikiServer = server({
   timerPriorityQueue: inMemoryTimerPriorityQueue(),
 });
 const runtimeHandle = aikiServer.runtime.start(); // [!docs hide-binding]
-serve({ port: 9850, hostname: "127.0.0.1", fetch: aikiServer.handler });
+serve({ port: 9850, hostname: "127.0.0.1", fetch: withDashboardCorsHeaders(aikiServer.handler) });
 // #endregion server
 
 // #region worker

@@ -62,3 +62,12 @@ jobs:
           docker run --rm -e DATABASE_PROVIDER=pg aikirun/cli:smoke migrate list --package server
           docker run --rm -e DATABASE_PROVIDER=pg aikirun/cli:smoke migrate list --package iam
           docker run --rm -e DATABASE_PROVIDER=sqlite -e DATABASE_PATH=/tmp/smoke.db aikirun/cli:smoke migrate apply --package server,iam
+
+      # Reaching the page through the published port also proves the image listens beyond its loopback address.
+      - name: Smoke test cli dashboard
+        if: matrix.image == 'cli'
+        run: |
+          docker run -d --name aiki-dashboard -p 9851:9851 -e AIKI_SERVER_BASE_URL=https://aiki.example.com aikirun/cli:smoke dashboard start
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:9851/ \
+            | grep --fixed-strings 'window.__AIKI_SERVER_URL__ = "https://aiki.example.com"'
+          docker rm --force aiki-dashboard

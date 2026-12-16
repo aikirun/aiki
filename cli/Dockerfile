@@ -32,11 +32,13 @@ COPY sdk/adapter/redis/ ./sdk/adapter/redis/
 COPY sdk/iam/ ./sdk/iam/
 COPY sdk/server/ ./sdk/server/
 COPY app/server/ ./app/server/
+COPY app/dashboard/ ./app/dashboard/
 COPY cli/ ./cli/
 COPY tsconfig.json ./
 
 ARG TARGETARCH
 RUN cd cli \
+	&& bun run --cwd ../app/dashboard build \
 	&& bun scripts/generate-embedded-data.ts \
 	&& target="bun-linux-x64-musl" \
 	&& if [ "$TARGETARCH" = "arm64" ]; then target="bun-linux-arm64-musl"; fi \
@@ -48,6 +50,7 @@ RUN apk add --no-cache libstdc++
 
 # Inside a container, the loopback address is unreachable from outside it.
 ENV AIKI_SERVER_HOST=0.0.0.0
+ENV AIKI_DASHBOARD_HOST=0.0.0.0
 
 COPY --from=builder /aiki/cli/dist/aiki /usr/local/bin/aiki
 

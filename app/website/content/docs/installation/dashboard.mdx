@@ -1,14 +1,33 @@
 ---
 title: Dashboard
-description: Run the web dashboard against your Aiki server, embedded or standalone, from its Docker image or as a static site.
+description: Run the web dashboard against your Aiki server, from the aiki binary, from its Docker image or as a static site.
 ---
 
 The dashboard is a web app that shows every run. It works with an embedded or a standalone server, and reaches it over HTTP: an [embedded server](./embedded-server.mdx#connect-other-processes) has to be served over HTTP first. If you run the [standalone server](./standalone-server.mdx#with-docker-compose) with Docker Compose, the dashboard is already running on http://localhost:9851.
 
-There are two ways to run it:
+There are three ways to run it:
 
+- **From the `aiki` binary**: `aiki dashboard start` serves the dashboard. The browser calls the server from another origin, so the server has to allow that origin.
 - **From the Docker image**: the container serves the dashboard and passes the browser's calls on to the server, so the server needs no extra settings.
 - **As a static site**: you build the dashboard for your server's URL and serve the files from any static host. The browser then calls the server from another origin, so the server has to allow that origin.
+
+## From the aiki binary
+
+Start the dashboard with the [`aiki` binary](./standalone-server.mdx#with-the-aiki-binary), then open http://localhost:9851:
+
+```bash
+aiki dashboard start
+```
+
+By default, the dashboard calls the server at `http://localhost:9850`. For a server at another address, set `AIKI_SERVER_BASE_URL` to the address your browser reaches it at:
+
+```bash
+AIKI_SERVER_BASE_URL=https://aiki.example.com aiki dashboard start
+```
+
+The server also has to allow the dashboard's origin, because your browser calls it from the dashboard's page. The standalone server allows `http://localhost:9851` by default. For any other origin, set the server's [`CORS_ORIGINS`](./standalone-server.mdx#settings) environment variable, for example `CORS_ORIGINS=https://dash.example.com`. An embedded server sends no CORS headers itself, so the HTTP framework that serves it has to allow the origin.
+
+The dashboard accepts connections from this machine only. To open it from other machines, set `AIKI_DASHBOARD_HOST=0.0.0.0`. The command reads its [settings](#aiki-binary) from the environment, or from a file with `--env-file <path>`.
 
 ## From the Docker image
 
@@ -62,20 +81,48 @@ VITE_AIKI_SERVER_URL=https://aiki.example.com bun run build:dashboard
 Deploy `app/dashboard/dist/` to any static file host. Because the browser calls the server from another origin, two things must line up:
 
 - The build sets `VITE_AIKI_SERVER_URL` to the server's URL.
-- The server allows the dashboard's origin. The standalone server reads it from `CORS_ORIGINS`. An embedded server sends no CORS headers itself, so the HTTP framework that serves it has to allow the origin.
+- The server allows the dashboard's origin. The standalone server reads it from its [`CORS_ORIGINS`](./standalone-server.mdx#settings) environment variable. An embedded server sends no CORS headers itself, so the HTTP framework that serves it has to allow the origin.
 
 Miss either and the dashboard fails loudly in the browser; its error screen names both.
 
+## Sign-in with IAM
+
+With [IAM](../guides/iam.mdx) on, the server keeps you signed in with a cookie. For the browser to keep it:
+
+- Use `https`, unless everything runs on `localhost`.
+- With the `aiki` binary or a static site, put the dashboard and the server on the same site, such as `dash.example.com` and `aiki.example.com`. Across sites, such as `example-dash.com` and `example-aiki.com`, Safari and any browser that blocks third-party cookies drop the cookie.
+
+If the browser drops it, the sign-in page says so.
+
 ## Settings
+
+### aiki binary
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `AIKI_SERVER_UPSTREAM_URL` | For the Docker image | — | Server address the Docker image passes the browser's calls on to; read when the container starts |
-| `AIKI_DASHBOARD_HOST` | No | `0.0.0.0` | Address the Docker image listens on. Set `127.0.0.1` when the container runs with `--network host`, so it accepts connections from this machine only. Keep the default when you publish the port with `-p` |
+| `AIKI_SERVER_BASE_URL` | No | `http://localhost:9850` | Server address the browser calls |
+| `AIKI_DASHBOARD_HOST` | No | `127.0.0.1` | Address the dashboard listens on. `127.0.0.1` accepts connections from this machine only; `0.0.0.0` accepts them from any machine that can reach it |
+| `AIKI_DASHBOARD_PORT` | No | `9851` | Port the dashboard listens on |
+
+### Docker image
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `AIKI_SERVER_UPSTREAM_URL` | Yes | — | Server address the container passes the browser's calls on to; read when the container starts |
+| `AIKI_DASHBOARD_HOST` | No | `0.0.0.0` | Address the container listens on. Set `127.0.0.1` when the container runs with `--network host`, so it accepts connections from this machine only. Keep the default when you publish the port with `-p` |
 | `AIKI_DASHBOARD_PORT` | No | `9851` | Port the standalone server's `docker-compose.yml` publishes the dashboard on |
-| `VITE_AIKI_SERVER_URL` | For a static site | — | Server URL, read when you build the dashboard |
 
 The standalone server's `docker-compose.yml` sets `AIKI_SERVER_UPSTREAM_URL` for you.
+
+### Static site
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `VITE_AIKI_SERVER_URL` | Yes | — | Server URL, read when you build the dashboard |
+
+## Troubleshooting
+
+**The dashboard can't reach the server when opened at `127.0.0.1`.** To the browser, `http://127.0.0.1:9851` and `http://localhost:9851` are different origins, and the standalone server allows only `http://localhost:9851` by default. Open http://localhost:9851 instead.
 
 ## Next Steps
 
