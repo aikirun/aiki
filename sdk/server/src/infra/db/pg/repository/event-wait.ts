@@ -13,13 +13,16 @@ export const createEventWaitRepository = (db: PgDb) => ({
 		await db.insert(eventWait).values(values);
 	},
 
-	async upsert(input: RequiredNonNullableProp<EventWaitRowInsert, "referenceId">): Promise<void> {
-		await db
+	/** Returns true when a row was written, false when the reference id was already recorded. */
+	async upsert(input: RequiredNonNullableProp<EventWaitRowInsert, "referenceId">): Promise<boolean> {
+		const inserted = await db
 			.insert(eventWait)
 			.values(input)
 			.onConflictDoNothing({
 				target: [eventWait.workflowRunId, eventWait.name, eventWait.referenceId],
-			});
+			})
+			.returning({ id: eventWait.id });
+		return inserted.length > 0;
 	},
 
 	async listByWorkflowRunId(workflowRunId: string): Promise<EventWaitRow[]> {
