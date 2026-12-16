@@ -69,7 +69,7 @@ const aikiServer = server({
 const runtimeHandle = aikiServer.runtime.start();
 ```
 
-Optional pieces plug in the same way — `cache`, `iam` (multi-tenancy and auth), and the Redis-backed adapters. This example is for several server instances sharing one Postgres database:
+Optional pieces plug in the same way — `iam` (multi-tenancy and auth) and the Redis-backed adapters. This example is for several server instances sharing one Postgres database:
 
 ```typescript
 import { redisPublisher, redisTimerPriorityQueue } from "@aikirun/redis";

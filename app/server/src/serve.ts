@@ -22,7 +22,6 @@ export async function startAppServer({ config }: { config: AppServerConfig }): P
 		logger,
 		timerPriorityQueue: redis ? redisTimerPriorityQueue(redis.client, "aiki:timers") : inMemoryTimerPriorityQueue(),
 		handler: {
-			cache,
 			iam:
 				config.auth && config.baseURL
 					? iam({

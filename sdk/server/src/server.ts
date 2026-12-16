@@ -17,6 +17,9 @@ import type {
 
 export interface ServerHandlerParams {
 	iam?: Iam;
+	/**
+	 * @deprecated The server does not use it. To cache API key lookups, pass the cache to `iam()` from `@aikirun/iam`.
+	 */
 	cache?: CreateCache;
 	config?: ServerHandlerConfigOverrides | CreatePassiveConfigProvider<ServerHandlerConfig>;
 }
@@ -59,6 +62,15 @@ export function server(params: ServerParams): Server {
 			}
 			return (async () => {
 				createHandlerPromise ??= (async () => {
+					if (params.handler?.cache !== undefined) {
+						logger.warn(
+							"A deprecated server param is set; it has no effect, and it will be removed in the next release",
+							{
+								"aiki.deprecatedServerParam": "handler.cache",
+							}
+						);
+					}
+
 					try {
 						const db = await params.db();
 
@@ -70,7 +82,6 @@ export function server(params: ServerParams): Server {
 							db,
 							logger,
 							iam: params.handler?.iam,
-							cache: params.handler?.cache,
 							timerPriorityQueue: params.timerPriorityQueue,
 							config: params.handler?.config,
 						});

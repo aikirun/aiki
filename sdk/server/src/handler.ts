@@ -8,7 +8,6 @@ import { SENTINEL_ULID } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import { merge } from "@aikirun/lib/object";
 import type { ApiAuthorizer, Iam, IamContext } from "@aikirun/types/iam";
-import type { CreateCache } from "@aikirun/types/infra/cache";
 import type { Database } from "@aikirun/types/infra/db";
 import type { CreateTimerPriorityQueue } from "@aikirun/types/infra/timer";
 import type { NamespaceId } from "@aikirun/types/namespace";
@@ -36,7 +35,6 @@ export interface CreateHandlerParams {
 	db: Database;
 	logger: Logger;
 	iam?: Iam;
-	cache?: CreateCache;
 	timerPriorityQueue?: CreateTimerPriorityQueue;
 	config?: ServerHandlerConfigOverrides | CreatePassiveConfigProvider<ServerHandlerConfig>;
 }
