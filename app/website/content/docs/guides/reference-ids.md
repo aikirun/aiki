@@ -38,7 +38,7 @@ Anywhere else in your system, the reference ID finds the run, so you don't need 
 const handle = await orderWorkflowV1.getHandleByReferenceId(client, "order-123");
 
 // Or send it an event directly
-await orderWorkflowV1.events.paymentReceived.sendByReferenceId(client, "order-123", { amount: 99.99 });
+await orderWorkflowV1.events.payment.sendByReferenceId(client, "order-123", { amount: 99.99 });
 ```
 
 ### Conflict Handling

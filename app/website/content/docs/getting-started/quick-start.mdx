@@ -66,7 +66,7 @@ The [workflow](../core-concepts/workflows.md) runs the tasks in order:
 
 <include>../../../../../create/template/src/workflows/subscription-trial.ts#workflow</include>
 
-`activateTrial` runs, then the workflow waits at `paymentReceived.wait()` until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead. `paymentReceived` is an [event](../core-concepts/events.md): other code sends it to the workflow.
+`activateTrial` runs, then the workflow waits at `payment.receive()` until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead. `payment` is an [event](../core-concepts/events.md): other code sends it to the workflow.
 
 ## 3. The app
 
@@ -202,7 +202,7 @@ The workflow doesn't execute again: it's waiting in your database, not in your a
 
 ## 9. Send the payment
 
-`src/scripts/send-payment.ts` sends the `paymentReceived` event to the run:
+`src/scripts/send-payment.ts` sends the `payment` event to the run:
 
 <include>../../../../../create/template/src/scripts/send-payment.ts#send</include>
 

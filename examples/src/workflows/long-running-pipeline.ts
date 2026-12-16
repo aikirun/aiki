@@ -31,7 +31,7 @@ export const longRunningPipelineV1 = workflow({ name: "long-running-pipeline" })
 		await run.sleep("cool-off", { seconds: 30 });
 
 		run.logger.info("Waiting for approval...");
-		const approval = await run.events.approve.wait({ timeout: { minutes: 5 } });
+		const approval = await run.events.approve.receive({ timeout: { minutes: 5 } });
 
 		if (approval.timeout) {
 			throw new Error("Approval timed out");

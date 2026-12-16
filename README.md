@@ -39,13 +39,13 @@ const downgradeToFree = task({
 
 export const trialV1 = workflow({ name: "subscription-trial" }).v("1.0.0", {
   events: {
-    paymentReceived: event(),
+    payment: event(),
   },
   async handler(run, input: { userId: string }) {
     await activateTrial.start(run, input.userId);
 
     // Wait until payment is received or the 14-day trial expires
-    const result = await run.events.paymentReceived.wait({ timeout: { days: 14 } });
+    const result = await run.events.payment.receive({ timeout: { days: 14 } });
     if (result.timeout) {
       await downgradeToFree.start(run, input.userId);
     }
@@ -103,7 +103,7 @@ const workerHandle = worker({ workflows: [trialV1] }).start(aikiClient);
 const handle = await trialV1.start(aikiClient, { userId: "user-123" });
 
 // Simulate the payment arriving
-await handle.events.paymentReceived.send();
+await handle.events.payment.send();
 const result = await handle.wait();
 console.log("Run status:", result.state.status);
 

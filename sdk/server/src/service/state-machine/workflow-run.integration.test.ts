@@ -692,7 +692,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 								{
 									type: "optimistic",
 									id: runId,
-									state: { status: "awaiting_event", eventName: "paymentReceived" },
+									state: { status: "awaiting_event", eventName: "payment" },
 									expectedRevision: revisionWhenClaimed,
 									expectedSignalSequence: 0,
 								},
@@ -706,7 +706,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 							workflowRunStateMachine: createStateMachine(secondaryRepos),
 						}).sendEventToWorkflowRun(context, {
 							runId: runId as WorkflowRunId,
-							eventName: "paymentReceived",
+							eventName: "payment",
 							data: asOpaquePayload({ amount: 25 }),
 							clientCodecApplied: false,
 							reference: undefined,
@@ -730,7 +730,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 						})
 					);
 					expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-						expect.objectContaining({ workflowRunId: runId, name: "paymentReceived", status: "received" }),
+						expect.objectContaining({ workflowRunId: runId, name: "payment", status: "received" }),
 					]);
 				})
 			)
@@ -750,7 +750,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "awaiting_event", eventName: "paymentReceived", timeoutInMs: 60_000 },
+					state: { status: "awaiting_event", eventName: "payment", timeoutInMs: 60_000 },
 					expectedRevision: revisionWhenClaimed,
 					expectedSignalSequence: 0,
 				})
@@ -758,7 +758,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 
 			expect(result).toEqual({
 				revision: revisionWhenClaimed + 1,
-				state: { status: "awaiting_event", eventName: "paymentReceived", timeoutAt: suspendedAt + 60_000 },
+				state: { status: "awaiting_event", eventName: "payment", timeoutAt: suspendedAt + 60_000 },
 				attempts: attemptsWhenClaimed,
 			});
 
@@ -771,7 +771,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 						revision: result.revision,
 						attempts: result.attempts,
 					}),
-					state: { status: "awaiting_event", eventName: "paymentReceived", timeoutAt: suspendedAt + 60_000 },
+					state: { status: "awaiting_event", eventName: "payment", timeoutAt: suspendedAt + 60_000 },
 				})
 			);
 		}));
@@ -787,7 +787,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 			const stateMachine = createStateMachine(repos);
 			await createEventService({ repos, workflowRunStateMachine: stateMachine }).sendEventToWorkflowRun(context, {
 				runId: runId as WorkflowRunId,
-				eventName: "paymentReceived",
+				eventName: "payment",
 				data: asOpaquePayload({ amount: 25 }),
 				clientCodecApplied: false,
 				reference: undefined,
@@ -798,7 +798,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "awaiting_event", eventName: "paymentReceived" },
+					state: { status: "awaiting_event", eventName: "payment" },
 					expectedRevision: revisionWhenClaimed,
 					// The sequence the worker read before the event landed.
 					expectedSignalSequence: 0,
@@ -835,7 +835,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 			// One sequence counts every signal: an event moves it even for a child-workflow suspension.
 			await createEventService({ repos, workflowRunStateMachine: stateMachine }).sendEventToWorkflowRun(context, {
 				runId: parent.runId as WorkflowRunId,
-				eventName: "paymentReceived",
+				eventName: "payment",
 				data: asOpaquePayload({ amount: 25 }),
 				clientCodecApplied: false,
 				reference: undefined,
@@ -889,7 +889,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 			);
 			await createEventService({ repos, workflowRunStateMachine: stateMachine }).sendEventToWorkflowRun(context, {
 				runId: runId as WorkflowRunId,
-				eventName: "paymentReceived",
+				eventName: "payment",
 				data: asOpaquePayload({ amount: 25 }),
 				clientCodecApplied: false,
 				reference: undefined,
@@ -900,7 +900,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "awaiting_event", eventName: "paymentReceived" },
+					state: { status: "awaiting_event", eventName: "payment" },
 					expectedRevision: revisionWhenClaimed,
 					expectedSignalSequence: 0,
 				})
@@ -1285,7 +1285,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "awaiting_event", eventName: "paymentReceived", timeoutInMs: 5_000 },
+					state: { status: "awaiting_event", eventName: "payment", timeoutInMs: 5_000 },
 					expectedRevision: revisionWhenClaimed,
 					expectedSignalSequence: 0,
 				})
@@ -1317,7 +1317,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 			await stateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "awaiting_event", eventName: "paymentReceived" },
+				state: { status: "awaiting_event", eventName: "payment" },
 				expectedRevision: revisionWhenClaimed,
 				expectedSignalSequence: 0,
 			});
@@ -1500,7 +1500,7 @@ describe("WorkflowRunStateMachine outbox row", () => {
 					createStateMachine(repos).transitionState(context, {
 						type: "optimistic",
 						id: runId,
-						state: { status: "awaiting_event", eventName: "paymentReceived" },
+						state: { status: "awaiting_event", eventName: "payment" },
 						expectedRevision: revisionWhenClaimed,
 						expectedSignalSequence: 0,
 					}),
@@ -1722,7 +1722,7 @@ describe("WorkflowRunStateMachine due times", () => {
 					createStateMachine(repos).transitionState(context, {
 						type: "optimistic",
 						id: runId,
-						state: { status: "awaiting_event", eventName: "paymentReceived", timeoutInMs: ONE_HOUR_MS },
+						state: { status: "awaiting_event", eventName: "payment", timeoutInMs: ONE_HOUR_MS },
 						expectedRevision: revisionWhenClaimed,
 						expectedSignalSequence: 0,
 					}),
@@ -1844,7 +1844,7 @@ describe("WorkflowRunStateMachine due times", () => {
 			const stateMachine = createStateMachine(repos);
 			await createEventService({ repos, workflowRunStateMachine: stateMachine }).sendEventToWorkflowRun(context, {
 				runId: runId as WorkflowRunId,
-				eventName: "paymentReceived",
+				eventName: "payment",
 				data: asOpaquePayload({ amount: 25 }),
 				clientCodecApplied: false,
 				reference: undefined,
@@ -1855,7 +1855,7 @@ describe("WorkflowRunStateMachine due times", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "awaiting_event", eventName: "paymentReceived", timeoutInMs: ONE_HOUR_MS },
+					state: { status: "awaiting_event", eventName: "payment", timeoutInMs: ONE_HOUR_MS },
 					expectedRevision: revisionWhenClaimed,
 					// The sequence the worker read before the event landed.
 					expectedSignalSequence: 0,

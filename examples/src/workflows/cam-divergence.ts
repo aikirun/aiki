@@ -61,7 +61,7 @@ export const camReorderV1 = workflow({ name: "cam-reorder" }).v("1.0.0", {
 			await taskA.start(run);
 			await taskB.start(run);
 		}
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		return { ok: true };
 	},
 });
@@ -74,7 +74,7 @@ export const camRemovalV1 = workflow({ name: "cam-removal" }).v("1.0.0", {
 			await taskA.start(run);
 		}
 		await taskB.start(run);
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		return { ok: true };
 	},
 });
@@ -84,7 +84,7 @@ export const camAppendV1 = workflow({ name: "cam-append" }).v("1.0.0", {
 	events: { proceed: event() },
 	async handler(run) {
 		await taskA.start(run);
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		if (flags.append) {
 			await taskB.start(run);
 		}
@@ -101,7 +101,7 @@ export const camInsertV1 = workflow({ name: "cam-insert" }).v("1.0.0", {
 			await taskC.start(run);
 		}
 		await taskB.start(run);
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		return { ok: true };
 	},
 });
@@ -111,7 +111,7 @@ export const camInputChangeV1 = workflow({ name: "cam-input-change" }).v("1.0.0"
 	events: { proceed: event() },
 	async handler(run) {
 		await taskWithInput.start(run, { id: flags.inputChange ? "changed" : "original" });
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		return { ok: true };
 	},
 });
@@ -127,7 +127,7 @@ export const camControlFlowV1 = workflow({ name: "cam-control-flow" }).v("1.0.0"
 			await taskA.start(run);
 			await taskB.start(run);
 		}
-		await run.events.proceed.wait();
+		await run.events.proceed.receive();
 		return { ok: true };
 	},
 });

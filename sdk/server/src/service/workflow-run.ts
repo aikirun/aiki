@@ -672,6 +672,7 @@ function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, Ev
 					status: row.status,
 					data: row.data ?? undefined,
 					clientCodecApplied: row.clientCodecApplied,
+					sentAt: row.createdAt,
 					receivedAt: row.createdAt,
 					reference: row.referenceId ? { id: row.referenceId } : undefined,
 				});

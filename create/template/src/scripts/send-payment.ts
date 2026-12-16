@@ -9,6 +9,6 @@ if (!runId) {
 
 const aikiClient = client({ url: "http://localhost:9850" });
 // #region send
-await trialV1.events.paymentReceived.send(aikiClient, runId);
+await trialV1.events.payment.send(aikiClient, runId);
 // #endregion send
 console.log(`Sent the payment to run ${runId}`);

@@ -42,7 +42,7 @@ async function handler(input) {
 
     // Wait for a human underwriter to approve the application.
     // This can take hours or days — the workflow sleeps durably.
-    const review = await events.underwriterReview.wait();
+    const review = await events.underwriterReview.receive();
 
     await submitApplication({
         borrowerScore,
@@ -59,7 +59,7 @@ async function handler(input) {
     const guarantorScore = await getCreditScore({ ssn: input.guarantorSsn }); // 🔀
     const borrowerScore = await getCreditScore({ ssn: input.borrowerSsn });  // 🔀
 
-    const review = await events.underwriterReview.wait();
+    const review = await events.underwriterReview.receive();
 
     await submitApplication({
         borrowerScore,

@@ -11,6 +11,8 @@ export type { Schedule, ScheduleActivateOptions, ScheduleSpec, ScheduleStatus } 
 export { SchemaValidationError } from "@aikirun/types/validator";
 export type {
 	EventName,
+	EventReceiveOptions,
+	EventReceiveResult,
 	EventReference,
 	EventSendOptions,
 	EventWait,
@@ -43,8 +45,8 @@ export type { CreateWorkflowDefinitionCodec } from "./run/codec";
 export type { EventDefinition } from "./run/event/definition";
 export { event } from "./run/event/definition";
 export type { EventMulticaster, EventMulticasters } from "./run/event/multicaster";
+export type { EventReceiver, EventReceivers, EventWaiter, EventWaiters } from "./run/event/receiver";
 export type { EventSender, EventSenders } from "./run/event/sender";
-export type { EventWaiter, EventWaiters } from "./run/event/waiter";
 export type { WorkflowExecutionConfig } from "./run/execution/config";
 export type { ExecuteWorkflowParams } from "./run/execution/workflow-run";
 export { executeWorkflowRun } from "./run/execution/workflow-run";

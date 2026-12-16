@@ -7,7 +7,7 @@ import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { ReplayManifest, SleepResult, WorkflowRunId, WorkflowRunOptions } from "@aikirun/types/workflow/run";
 
 import type { EventsDefinition } from "./event/definition";
-import type { EventWaiters } from "./event/waiter";
+import type { EventReceivers } from "./event/receiver";
 import type { WorkflowExecutionConfig } from "./execution/config";
 import type { CreateTaskExecutionTracker } from "./execution/task-execution-tracker";
 import type { WorkflowRunHandle } from "./handle/workflow-run";
@@ -19,7 +19,7 @@ export interface WorkflowRun<Context, TEvents extends EventsDefinition = EventsD
 	options: WorkflowRunOptions;
 	logger: Logger;
 	sleep: (name: string, duration: DurationObject) => Promise<SleepResult>;
-	events: EventWaiters<TEvents>;
+	events: EventReceivers<TEvents>;
 	context: Context;
 	[INTERNAL]: {
 		handle: WorkflowRunHandle<unknown, Context, TEvents>;

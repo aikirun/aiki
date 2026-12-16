@@ -29,7 +29,7 @@ import { createReplayManifest } from "./replay-manifest";
 import { taskExecutionTracker } from "./task-execution-tracker";
 import type { AnyWorkflowVersion } from "../../workflow-version";
 import { instantiateWorkflowDefinitionCodec } from "../codec";
-import { createEventWaiters } from "../event/waiter";
+import { createEventReceivers } from "../event/receiver";
 import { workflowRunHandle } from "../handle/workflow-run";
 import { createSleeper } from "../sleeper";
 
@@ -139,7 +139,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 				options: workflowRun.options ?? {},
 				logger,
 				sleep: createSleeper(handle, logger),
-				events: createEventWaiters(handle, eventsDefinition, logger),
+				events: createEventReceivers(handle, eventsDefinition, logger),
 				[INTERNAL]: {
 					handle,
 					replayManifest: createReplayManifest(workflowRun),

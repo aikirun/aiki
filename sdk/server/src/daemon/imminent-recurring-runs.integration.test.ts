@@ -416,7 +416,7 @@ describe("processImminentRecurringRuns", () => {
 			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "awaiting_event", eventName: "paymentReceived" },
+				state: { status: "awaiting_event", eventName: "payment" },
 				expectedRevision: revisionWhenClaimed,
 				expectedSignalSequence: 0,
 			});
