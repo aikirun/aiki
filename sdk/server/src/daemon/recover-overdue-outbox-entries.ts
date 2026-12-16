@@ -38,7 +38,7 @@ export async function recoverOverdueOutboxEntries(
 ): Promise<void> {
 	const { claimIdleTimeoutMs, maxAgeMs, pageSize, chunk } = config;
 	const cutoffMs = Date.now() - maxAgeMs;
-	const stallBeforeId = cutoffMs >= 0 ? ulidUpperBound(cutoffMs) : undefined;
+	const maxIdToStall = cutoffMs >= 0 ? ulidUpperBound(cutoffMs) : undefined;
 
 	for await (const staleEntries of streamChunks(
 		(cursor) => repos.workflowRunOutbox.listStaleClaimed(context, { claimIdleTimeoutMs, limit: pageSize, cursor }),
@@ -54,10 +54,12 @@ export async function recoverOverdueOutboxEntries(
 				const entryIdsToRelease: string[] = [];
 				const runIdsToRelease: string[] = [];
 				const entryIdsToStall: string[] = [];
+				const runIdsToStall: string[] = [];
 
 				for (const { id, workflowRunId } of entriesChunk) {
-					if (stallBeforeId !== undefined && id <= stallBeforeId) {
+					if (maxIdToStall !== undefined && id <= maxIdToStall) {
 						entryIdsToStall.push(id);
+						runIdsToStall.push(workflowRunId);
 					} else {
 						entryIdsToRelease.push(id);
 						runIdsToRelease.push(workflowRunId);
@@ -75,12 +77,16 @@ export async function recoverOverdueOutboxEntries(
 					spanCtx.logger.debug("Recovered stale claimed outbox entries", { "aiki.count": staleClaimRunIds.length });
 				}
 
-				if (isNonEmptyArray(entryIdsToStall)) {
+				if (isNonEmptyArray(entryIdsToStall) && isNonEmptyArray(runIdsToStall)) {
 					const stalledRunIds = await repos.transaction(async (txRepos) =>
-						stallStaleClaimsInTx(spanCtx, { entryIds: entryIdsToStall, claimIdleTimeoutMs }, txRepos)
+						stallStaleClaimedRunsInTx(
+							spanCtx,
+							{ entryIds: entryIdsToStall, runIds: runIdsToStall, claimIdleTimeoutMs },
+							txRepos
+						)
 					);
 					if (isNonEmptyArray(stalledRunIds)) {
-						spanCtx.logger.debug("Stalled stale claimed runs", { "aiki.count": stalledRunIds.length });
+						spanCtx.logger.info("Stalled stale claimed runs", { "aiki.count": stalledRunIds.length });
 					}
 				}
 			},
@@ -167,11 +173,18 @@ async function releaseStaleClaimsInTx(
 	return staleClaimRunIds;
 }
 
-async function stallStaleClaimsInTx(
+async function stallStaleClaimedRunsInTx(
 	context: DaemonContext,
-	params: { entryIds: NonEmptyArray<string>; claimIdleTimeoutMs: number },
+	params: {
+		entryIds: NonEmptyArray<string>;
+		runIds: NonEmptyArray<string>;
+		claimIdleTimeoutMs: number;
+	},
 	txRepos: TxRepositories
 ): Promise<string[]> {
+	// Other transactions lock runs before outbox, so do the same here to prevent deadlocks
+	await txRepos.workflowRun.bulkLock(context, params.runIds);
+
 	const staleRunIds = await txRepos.workflowRunOutbox.deleteStaleClaimed(params.entryIds, params.claimIdleTimeoutMs);
 	if (!isNonEmptyArray(staleRunIds)) {
 		return [];
