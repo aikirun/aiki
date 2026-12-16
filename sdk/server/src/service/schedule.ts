@@ -39,9 +39,9 @@ interface OccurrenceRange {
 }
 
 /**
- * Every occurrence of `spec` between `from` and `to`, both inclusive, up to `limit` of them. Interval
- * occurrences fall every `everyMs` starting at `from`; cron occurrences are the times the expression matches.
- * Returns null when the range holds no occurrence.
+ * Every occurrence of `spec` between `from` and `to`, both inclusive, up to `limit` of them. `from` is
+ * the schedule's next run and the first occurrence; after it, interval occurrences fall every `everyMs`
+ * and cron occurrences are the times the expression matches. Returns null when the range holds no occurrence.
  */
 function getOccurrencesBetween(params: {
 	spec: ScheduleSpec;
@@ -55,12 +55,13 @@ function getOccurrencesBetween(params: {
 	let next: number;
 
 	if (spec.type === "cron") {
-		// next() is strict, so the cursor starts one millisecond before `from` to count an occurrence at `from` itself.
+		// The parser produced `from`, but when it moved `from` out of an hour a daylight saving change skips,
+		// a cursor started just before `from` does not find it again, so `from` is counted without asking.
 		const parsed = CronExpressionParser.parse(spec.expression, {
-			currentDate: new Date(from - 1),
+			currentDate: new Date(from),
 			tz: spec.timezone,
 		});
-		next = parsed.next().getTime();
+		next = from;
 		while (next <= to && occurrences.length < limit) {
 			occurrences.push(next);
 			next = parsed.next().getTime();
@@ -80,12 +81,16 @@ function getOccurrencesBetween(params: {
 }
 
 /**
- * The last occurrence of `spec` between `from` and `to`, both inclusive. Interval occurrences fall
- * every `everyMs` starting at `from`; cron occurrences are the times the expression matches.
- * Returns null when the range holds no occurrence.
+ * The last occurrence of `spec` between `from` and `to`, both inclusive. `from` is the schedule's next
+ * run and the first occurrence; after it, interval occurrences fall every `everyMs` and cron occurrences
+ * are the times the expression matches. Returns null when the range holds no occurrence.
  */
 function getLastOccurrenceBetween(params: { spec: ScheduleSpec; from: number; to: number }): OccurrenceRange | null {
 	const { spec, from, to } = params;
+
+	if (from > to) {
+		return null;
+	}
 
 	if (spec.type === "cron") {
 		// prev() is strict, so the cursor starts one millisecond past `to` to count an occurrence at `to` itself.
@@ -94,16 +99,19 @@ function getLastOccurrenceBetween(params: { spec: ScheduleSpec; from: number; to
 			tz: spec.timezone,
 		});
 		const last = parsed.prev().getTime();
-		if (last < from) {
-			return null;
+		if (last >= from) {
+			// The parser's cursor now sits on `last`, so next() is the occurrence after it.
+			return { occurrences: [last], next: parsed.next().getTime() };
 		}
-		// The parser's cursor now sits on `last`, so next() is the occurrence after it.
-		return { occurrences: [last], next: parsed.next().getTime() };
+		// The parser produced `from`, but when it moved `from` out of an hour a daylight saving change skips,
+		// prev() does not find it again, so `from` is counted without asking.
+		const parsedFromNextRun = CronExpressionParser.parse(spec.expression, {
+			currentDate: new Date(from),
+			tz: spec.timezone,
+		});
+		return { occurrences: [from], next: parsedFromNextRun.next().getTime() };
 	}
 
-	if (from > to) {
-		return null;
-	}
 	const intervalsPassed = Math.floor((to - from) / spec.everyMs);
 	const last = from + intervalsPassed * spec.everyMs;
 	return { occurrences: [last], next: last + spec.everyMs };
