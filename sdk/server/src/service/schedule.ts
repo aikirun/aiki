@@ -40,8 +40,10 @@ interface OccurrenceRange {
 
 /**
  * Every occurrence of `spec` between `from` and `to`, both inclusive, up to `limit` of them. `from` is
- * the schedule's next run and the first occurrence; after it, interval occurrences fall every `everyMs`
- * and cron occurrences are the times the expression matches. Returns null when the range holds no occurrence.
+ * the schedule's next run and the first occurrence. After it, interval occurrences fall every `everyMs`,
+ * while cron occurrences are the times the expression matches, except on the days the clocks change in the
+ * spec's timezone: when they go forward from 02:00 to 03:00, a 02:30 occurrence is at 03:30, and when they
+ * go back from 02:00 to 01:00, a 01:30 occurrence counts once. Returns null when the range holds no occurrence.
  */
 function getOccurrencesBetween(params: {
 	spec: ScheduleSpec;
@@ -55,13 +57,23 @@ function getOccurrencesBetween(params: {
 	let next: number;
 
 	if (spec.type === "cron") {
-		// The parser produced `from`, but when it moved `from` out of an hour a daylight saving change skips,
-		// a cursor started just before `from` does not find it again, so `from` is counted without asking.
+		// On the days the clocks change, the parser's prev() and next() return different times:
+		// - Clocks go forward from 02:00 to 03:00: a 02:30 occurrence is at 03:30. prev() never returns that
+		//   03:30. next() returns it only from a cursor before 02:00.
+		// - Clocks go back from 02:00 to 01:00: 01:30 happens twice. prev() from after the second 01:30 returns
+		//   both. next() from the first 01:30 skips the second, but a schedule activated between the two 01:30s
+		//   gets the second one as its next run, so `from` can be the second 01:30.
+		// The cursor starts 1 ms after `from`, so prev() returns `from` itself, the second 01:30 included. When
+		// `from` is a 03:30 like the one above, prev() returns the occurrence before 02:00 instead, and next()
+		// walks forward from there to `from`.
 		const parsed = CronExpressionParser.parse(spec.expression, {
-			currentDate: new Date(from),
+			currentDate: new Date(from + 1),
 			tz: spec.timezone,
 		});
-		next = from;
+		next = parsed.prev().getTime();
+		while (next < from) {
+			next = parsed.next().getTime();
+		}
 		while (next <= to && occurrences.length < limit) {
 			occurrences.push(next);
 			next = parsed.next().getTime();
@@ -82,8 +94,10 @@ function getOccurrencesBetween(params: {
 
 /**
  * The last occurrence of `spec` between `from` and `to`, both inclusive. `from` is the schedule's next
- * run and the first occurrence; after it, interval occurrences fall every `everyMs` and cron occurrences
- * are the times the expression matches. Returns null when the range holds no occurrence.
+ * run and the first occurrence. After it, interval occurrences fall every `everyMs`, and cron occurrences
+ * are the times the expression matches, except on the days the clocks change in the spec's timezone: when
+ * they go forward from 02:00 to 03:00, a 02:30 occurrence is at 03:30, and when they go back from 02:00
+ * to 01:00, a 01:30 occurrence counts once. Returns null when the range holds no occurrence.
  */
 function getLastOccurrenceBetween(params: { spec: ScheduleSpec; from: number; to: number }): OccurrenceRange | null {
 	const { spec, from, to } = params;
@@ -98,18 +112,19 @@ function getLastOccurrenceBetween(params: { spec: ScheduleSpec; from: number; to
 			currentDate: new Date(to + 1),
 			tz: spec.timezone,
 		});
-		const last = parsed.prev().getTime();
-		if (last >= from) {
-			// The parser's cursor now sits on `last`, so next() is the occurrence after it.
-			return { occurrences: [last], next: parsed.next().getTime() };
+		let last = parsed.prev().getTime();
+		let next = parsed.next().getTime();
+		// When the clocks go forward from 02:00 to 03:00, a 02:30 occurrence is at 03:30, and prev() from 1 ms
+		// after `to` skips that 03:30 and returns an occurrence before 02:00. next() from there returns the 03:30,
+		// so next() walks forward from what prev() returned until it passes `to`.
+		while (next <= to) {
+			last = next;
+			next = parsed.next().getTime();
 		}
-		// The parser produced `from`, but when it moved `from` out of an hour a daylight saving change skips,
-		// prev() does not find it again, so `from` is counted without asking.
-		const parsedFromNextRun = CronExpressionParser.parse(spec.expression, {
-			currentDate: new Date(from),
-			tz: spec.timezone,
-		});
-		return { occurrences: [from], next: parsedFromNextRun.next().getTime() };
+		if (last < from) {
+			return null;
+		}
+		return { occurrences: [last], next };
 	}
 
 	const intervalsPassed = Math.floor((to - from) / spec.everyMs);

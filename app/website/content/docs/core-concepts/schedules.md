@@ -65,6 +65,8 @@ const weeklyReport = schedule({
 });
 ```
 
+Cron times are read in the given `timezone`, so its daylight saving changes apply. When the clocks go forward from 02:00 to 03:00, a run due at 02:30 happens at 03:30. When they go back from 02:00 to 01:00, a run due at 01:30 happens once, not twice.
+
 ### Interval
 
 Use intervals for simple recurring patterns:

@@ -161,6 +161,46 @@ describe("getDueOccurrences", () => {
 		}
 	});
 
+	test("skip policy: a check that runs late past the day the clocks go forward runs only that day's 02:30, moved to 03:30", () => {
+		// New York skips 02:00 to 03:00 on 2026-03-08, so the 02:30 occurrence moves to 03:30 EDT.
+		// The check runs at 04:00 EDT, with the 2026-03-07 occurrence still the next run.
+		const dailyCronAt0230 = { type: "cron", expression: "30 2 * * *", timezone: "America/New_York" } as const;
+
+		expect(
+			getDueOccurrences({
+				schedule: { spec: dailyCronAt0230, nextRunAt: timestampMs("2026-03-07T07:30:00Z") },
+				now: timestampMs("2026-03-08T08:00:00Z"),
+				maxOccurrences: NoCap,
+			})
+		).toEqual({
+			occurrences: [timestampMs("2026-03-08T07:30:00Z")],
+			nextRunAt: timestampMs("2026-03-09T06:30:00Z"),
+		});
+	});
+
+	test("when the clocks go forward, the run after 02:00 (moved to 03:00) is 02:15 (moved to 03:15), not the next day's 02:00", () => {
+		// New York skips 02:00 to 03:00 on 2026-03-08, so 02:00 and 02:15 move to 03:00 and 03:15 EDT.
+		const quarterHourlyCronFrom0200To0245 = {
+			type: "cron",
+			expression: "*/15 2 * * *",
+			timezone: "America/New_York",
+		} as const;
+		const firstMovedOccurrence = timestampMs("2026-03-08T07:00:00Z");
+
+		for (const spec of [
+			quarterHourlyCronFrom0200To0245,
+			{ ...quarterHourlyCronFrom0200To0245, overlapPolicy: "allow" } as const,
+		]) {
+			expect(
+				getDueOccurrences({
+					schedule: { spec, nextRunAt: firstMovedOccurrence },
+					now: firstMovedOccurrence,
+					maxOccurrences: NoCap,
+				})
+			).toEqual({ occurrences: [firstMovedOccurrence], nextRunAt: timestampMs("2026-03-08T07:15:00Z") });
+		}
+	});
+
 	test("a cron occurrence in the hour the clocks repeat runs once that day", () => {
 		// New York repeats 01:00 to 02:00 on 2026-11-01, so 01:30 happens at 05:30Z (EDT) and again at 06:30Z (EST).
 		const dailyCronAt0130 = { type: "cron", expression: "30 1 * * *", timezone: "America/New_York" } as const;
@@ -174,6 +214,23 @@ describe("getDueOccurrences", () => {
 					maxOccurrences: NoCap,
 				})
 			).toEqual({ occurrences: [firstOccurrence], nextRunAt: timestampMs("2026-11-02T06:30:00Z") });
+		}
+	});
+
+	test("when the clocks go back, a schedule activated between the two 01:30s runs at the second one", () => {
+		// New York repeats 01:00 to 02:00 on 2026-11-01, so 01:30 happens at 05:30Z (EDT) and again at 06:30Z (EST).
+		// A schedule activated at 01:00 EST, after the first 01:30, gets the second one as its next run.
+		const dailyCronAt0130 = { type: "cron", expression: "30 1 * * *", timezone: "America/New_York" } as const;
+		const secondOccurrence = timestampMs("2026-11-01T06:30:00Z");
+
+		for (const spec of [dailyCronAt0130, { ...dailyCronAt0130, overlapPolicy: "allow" } as const]) {
+			expect(
+				getDueOccurrences({
+					schedule: { spec, nextRunAt: secondOccurrence },
+					now: secondOccurrence,
+					maxOccurrences: NoCap,
+				})
+			).toEqual({ occurrences: [secondOccurrence], nextRunAt: timestampMs("2026-11-02T06:30:00Z") });
 		}
 	});
 
