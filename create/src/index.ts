@@ -80,6 +80,10 @@ function envFile(database: DatabaseProvider): string {
 	}
 }
 
+// pnpm 11 and later fail the install while a dependency's build script is unapproved, and tsx depends on esbuild,
+// which has one. This is the file `pnpm approve-builds esbuild` writes.
+const PNPM_WORKSPACE_FILE = "allowBuilds:\n  esbuild: true\n";
+
 // npm package names are lowercase and URL-safe, so a folder named "My App" becomes "my-app".
 function packageNameFromFolderName(folderName: string): string {
 	const packageName = folderName
@@ -201,6 +205,9 @@ async function createProject(folderName: string, database: DatabaseProvider): Pr
 	const projectName = path.basename(targetFolder);
 	await writeFile(path.join(targetFolder, "package.json"), projectPackageJson(projectName, database, packageManager));
 	await writeFile(path.join(targetFolder, "README.md"), projectReadme(projectName, database, packageManager));
+	if (packageManager === "pnpm") {
+		await writeFile(path.join(targetFolder, "pnpm-workspace.yaml"), PNPM_WORKSPACE_FILE);
+	}
 
 	console.log(`Installing packages with ${packageManager}...\n`);
 	const install = spawnSync(packageManager, ["install"], {
