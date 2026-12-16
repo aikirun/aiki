@@ -34,9 +34,6 @@ import { defaultWorkerConfig, type WorkerConfig, type WorkerConfigOverrides } fr
  * execution, which returns a handle for controlling the running worker.
  *
  * @param params - Worker configuration parameters
- * @param params.workflows - Array of workflow versions this worker can execute
- * @param params.subscriber - Optional subscriber factory for work discovery (default: claims work from the server over HTTP)
- * @param params.config - Optional runtime tunables: a plain overrides object, or a config provider (e.g. `dynamicWorkerConfigProvider`) for live reloads
  * @returns Worker definition, call start(client) to begin execution
  *
  * @example
@@ -58,21 +55,27 @@ export function worker(params: WorkerParams): Worker {
 }
 
 export interface WorkerParams {
+	/** The workflow versions this worker executes. */
 	workflows: AnyWorkflowVersion[];
+	/**
+	 * How the worker finds runs to execute. Without one, it claims them from the server over HTTP.
+	 * `@aikirun/memory` and `@aikirun/redis` ship one each, to pair with the server's publisher.
+	 */
 	subscriber?: CreateSubscriber;
+	/**
+	 * Changes to the worker's config. Pass only the settings you change, or a config provider,
+	 * such as `dynamicWorkerConfigProvider`, to change them while the worker runs.
+	 */
 	config?: WorkerConfigOverrides | CreateConfigProvider<WorkerConfig>;
 }
 
 export interface WorkerStartOptions {
 	/**
-	 * Optional array of pools this worker should process.
-	 * When provided, the worker will only subscribe to registered workflows within those pools.
-	 * When omitted, the worker subscribes to registered workflows not assigned to a pool.
+	 * The worker pools to execute runs from. Without it, the worker executes runs that have no pool.
 	 */
 	pools?: string[];
 	/**
-	 * Optional reference for external correlation.
-	 * Use this to associate the worker with external identifiers.
+	 * Your own id for this worker.
 	 */
 	reference?: {
 		id: string;
@@ -85,11 +88,16 @@ export interface Worker {
 		path: Path,
 		value: TypeOfValueAtPath<WorkerStartOptions, Path>
 	): Worker;
+	/** Starts the worker, which begins executing runs of its workflows. Returns a handle for interacting with it. */
 	start: <Context>(client: Client<Context>) => WorkerHandle;
 }
 
 export interface WorkerHandle {
+	/** An id generated for this worker when it starts. */
 	id: WorkerId;
+	/**
+	 * Stops taking new runs and waits up to `gracefulShutdownTimeoutMs` for the runs being executed to finish.
+	 */
 	stop: () => Promise<void>;
 }
 

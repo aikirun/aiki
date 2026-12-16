@@ -4,7 +4,9 @@ import { CLAIM_REFRESH_INTERVAL_MS } from "@aikirun/types/workflow";
 import type { WorkflowExecutionConfig } from "@aikirun/workflow";
 
 export interface WorkerConfig {
+	/** How many runs the worker executes at once. */
 	maxConcurrentWorkflowRuns: number;
+	/** How long `stop()` waits for executing runs to finish. */
 	gracefulShutdownTimeoutMs: number;
 	workflowRun: WorkflowExecutionConfig;
 }
