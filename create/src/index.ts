@@ -157,7 +157,7 @@ function projectReadme(projectName: string, database: DatabaseProvider, packageM
 	const run = `${packageManager} run`;
 	const sections = [
 		`# ${projectName}`,
-		"A small subscription app built with [Aiki](https://aiki.run). When a user signs up, a workflow gives them a 14-day free trial, then waits for their payment.",
+		"A small subscription app built with [Aiki](https://aiki.run). When someone signs up, a workflow activates their 14-day free trial, then waits for their payment.",
 		`The [Quick Start](${QUICK_START_URL}) explains the code and walks through these steps.`,
 		"## Run it",
 	];
@@ -174,7 +174,7 @@ function projectReadme(projectName: string, database: DatabaseProvider, packageM
 			[`${run} start-trial`, "start a trial; prints the run's id"],
 			[`${run} send-payment <run id>`, "send the payment to that run"],
 		])}\n\`\`\``,
-		"Stop the app while the trial waits and start it again before you send the payment: the run continues from where it stopped.",
+		"Stop the app while the workflow waits and start it again before you send the payment: the workflow resumes where it left off.",
 		"## Files",
 		[
 			"- `src/workflows/subscription-trial.ts`: the workflow and its tasks",
