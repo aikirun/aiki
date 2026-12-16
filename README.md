@@ -125,21 +125,41 @@ Above, the client invokes `aikiServer.handler` directly — no network hop. If t
 
 To see a run survive a crash, and to watch it in the dashboard, follow the [Quick Start](https://aiki.run/docs/getting-started/quick-start).
 
-### Bundled standalone server + dashboard
+### Standalone server + dashboard
 
-Prefer to run the server in its own process with a web dashboard? Download the standalone compose file from the latest release — it pulls prebuilt images, so there is nothing to clone or build:
+Prefer to run the server in its own process with a web dashboard? The `aiki` binary runs both. It is one downloaded file with its own runtime, so there is no Node, Bun or Docker to install. Download it for your machine.
+
+macOS (Apple Silicon):
 
 ```bash
-mkdir aiki && cd aiki
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/docker-compose.yml -o docker-compose.yml
-
-# Create a .env containing DATABASE_PROVIDER=sqlite (or pg plus DATABASE_URL), then:
-docker compose up -d
-
-# Server: http://localhost:9850 — Dashboard: http://localhost:9851
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64 -o aiki
 ```
 
-That is the container path. You can also run the server from the `aiki` binary — one downloaded executable with its own runtime, no Node, Bun, or Docker — or run the server and dashboard from source with Bun. See [Standalone server](https://aiki.run/docs/installation/standalone-server) for all three, plus its settings.
+Linux (x64):
+
+```bash
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64 -o aiki
+```
+
+Linux (ARM):
+
+```bash
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64 -o aiki
+```
+
+Then:
+
+```bash
+chmod +x aiki
+export DATABASE_PROVIDER=sqlite DATABASE_PATH=./aiki.db
+./aiki migrate apply
+./aiki server start      # Server: http://localhost:9850
+
+# In another terminal:
+./aiki dashboard start   # Dashboard: http://localhost:9851
+```
+
+There is no binary for Windows or Intel Macs yet; use Docker Compose there. You can also run the server and dashboard from source with Bun. See [Standalone server](https://aiki.run/docs/installation/standalone-server) for all three, plus its settings.
 
 <br>
 <p align="center">

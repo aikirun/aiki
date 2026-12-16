@@ -5,7 +5,7 @@
 	"description": "Aiki CLI - apply migrations, start server and dashboard",
 	"type": "module",
 	"scripts": {
-		"build": "bun scripts/generate-embedded-data.ts && bun build --compile src/index.ts --outfile dist/aiki"
+		"build": "bun run --cwd ../app/dashboard build && bun scripts/generate-embedded-data.ts && bun build --compile src/index.ts --outfile dist/aiki"
 	},
 	"dependencies": {
 		"@aikirun/app-server": "workspace:*",
@@ -17,6 +17,7 @@
 		"postgres": "^3.4.8"
 	},
 	"devDependencies": {
+		"@aikirun/app-dashboard": "workspace:*",
 		"@aikirun/lib": "workspace:*"
 	},
 	"license": "Apache-2.0"

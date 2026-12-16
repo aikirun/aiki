@@ -100,6 +100,7 @@
         "postgres": "^3.4.8",
       },
       "devDependencies": {
+        "@aikirun/app-dashboard": "workspace:*",
         "@aikirun/lib": "workspace:*",
       },
     },

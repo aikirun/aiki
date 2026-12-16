@@ -8,6 +8,11 @@ import { AuthLayout } from "../../components/auth/AuthLayout";
 import { FormInput } from "../../components/auth/FormInput";
 import { btnPrimary, primaryHover } from "../../components/common/ui";
 
+const SESSION_NOT_KEPT_MESSAGE =
+	"The server accepted the sign-in, but the browser did not keep the session cookie. " +
+	"This happens when the dashboard and the server are on different sites, " +
+	"or when the server is reached over plain http at an address other than localhost.";
+
 export function SignIn() {
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -33,6 +38,16 @@ export function SignIn() {
 
 			if (result.error) {
 				setError(result.error.message || "Failed to sign in");
+				return;
+			}
+
+			const sessionResult = await authClient.getSession();
+			if (sessionResult.error) {
+				setError(sessionResult.error.message || "Failed to load the session");
+				return;
+			}
+			if (!sessionResult.data) {
+				setError(SESSION_NOT_KEPT_MESSAGE);
 				return;
 			}
 

@@ -8,6 +8,9 @@ import { consoleLogger } from "@aikirun/lib/logger";
 import { cac } from "cac";
 import { config as loadEnv } from "dotenv";
 
+import { loadDashboardConfig } from "./dashboard/config";
+import { startDashboard } from "./dashboard/serve";
+import type { EmbeddedDashboardData } from "./embedded/dashboard";
 import { createEmbeddedDataLoader } from "./embedded/loader";
 import {
 	type EmbeddedMigrationData,
@@ -133,10 +136,40 @@ cli
 		await startAppServer({ config });
 	});
 
+cli
+	.command("dashboard [subcommand]", "Serve the Aiki dashboard (start)")
+	.option("--env-file <path>", "Path to env file")
+	.example((name) => `  $ ${name} dashboard start   run the dashboard`)
+	.action(async (subcommand: string | undefined, options: { envFile?: string }) => {
+		if (subcommand === undefined) {
+			cli.outputHelp();
+			return;
+		}
+		if (subcommand !== "start") {
+			throw new Error(`Unknown dashboard subcommand "${subcommand}". Expected: start.`);
+		}
+		if (options.envFile) {
+			loadEnv({ path: options.envFile });
+		}
+		const config = loadDashboardConfig(process.env);
+
+		const { default: embeddedDashboardDataPath } = await import("./embedded-dashboard.data", {
+			with: { type: "file" },
+		});
+
+		const embeddedDashboardDataLoader = createEmbeddedDataLoader<EmbeddedDashboardData>(embeddedDashboardDataPath);
+		const embeddedDashboardData = (await embeddedDashboardDataLoader.load()).data;
+
+		startDashboard({ config, assetsByPath: embeddedDashboardData, logger: consoleLogger({ pretty: true }) });
+	});
+
 const SUBCOMMAND_HELP: Record<string, Record<string, string>> = {
 	migrate: MIGRATE_SUBCOMMAND_HELP,
 	server: {
 		start: "Run the server",
+	},
+	dashboard: {
+		start: "Run the dashboard",
 	},
 };
 

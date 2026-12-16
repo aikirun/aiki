@@ -1,12 +1,14 @@
 // Packs every migration-bearing package's migrations into cli/src/embedded-migration.data,
-// which the aiki binary embeds at compile time and reads at startup.
-// Runs as part of the cli build, before the binary is compiled.
+// and the dashboard's build output into cli/src/embedded-dashboard.data.
+// The aiki binary embeds both at compile time and reads them at startup.
+// Runs as part of the cli build, after the dashboard build and before the binary is compiled.
 import fs from "node:fs";
 import path from "node:path";
 import { MIGRATIONS_TABLE as IAM_MIGRATIONS_TABLE } from "@aikirun/iam/migrate";
 import { readMigrationsDirectory } from "@aikirun/lib/db/migrate";
 import { DATABASE_PROVIDERS } from "@aikirun/lib/db/provider";
 import { MIGRATIONS_TABLE as SERVER_MIGRATIONS_TABLE } from "@aikirun/server/migrate";
+import { type EmbeddedDashboardData, packDashboardAsset } from "cli/src/embedded/dashboard";
 import {
 	type EmbeddedMigrationData,
 	type EmbeddedPackageMigrationData,
@@ -40,6 +42,26 @@ for (const pkg of MIGRATION_PACKAGES) {
 	console.log(`  ${pkg}: db providers [${Object.keys(migrationsByProvider).join(", ")}]`);
 }
 
-const outputPath = path.join(import.meta.dirname, "..", "src", "embedded-migration.data");
-fs.writeFileSync(outputPath, JSON.stringify(embeddedMigrationData));
-console.log(`  wrote ${outputPath}`);
+const migrationOutputPath = path.join(import.meta.dirname, "..", "src", "embedded-migration.data");
+fs.writeFileSync(migrationOutputPath, JSON.stringify(embeddedMigrationData));
+console.log(`  wrote ${migrationOutputPath}`);
+
+const dashboardDistDir = path.join(repoDir, "app", "dashboard", "dist");
+const embeddedDashboardData: EmbeddedDashboardData = {
+	version: "1",
+	data: {},
+};
+
+for (const relativePath of new Bun.Glob("**/*").scanSync({ cwd: dashboardDistDir })) {
+	const filePath = path.join(dashboardDistDir, relativePath);
+	const urlPath = `/${relativePath.split(path.sep).join("/")}`;
+	embeddedDashboardData.data[urlPath] = packDashboardAsset(fs.readFileSync(filePath), Bun.file(filePath).type);
+}
+if (!embeddedDashboardData.data["/index.html"]) {
+	throw new Error(`No dashboard build at ${dashboardDistDir}. Build app/dashboard first.`);
+}
+console.log(`  dashboard: ${Object.keys(embeddedDashboardData.data).length} files`);
+
+const dashboardOutputPath = path.join(import.meta.dirname, "..", "src", "embedded-dashboard.data");
+fs.writeFileSync(dashboardOutputPath, JSON.stringify(embeddedDashboardData));
+console.log(`  wrote ${dashboardOutputPath}`);
