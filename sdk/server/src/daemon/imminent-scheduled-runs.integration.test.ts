@@ -107,7 +107,7 @@ describe("processImminentScheduledRuns", () => {
 		event: async ({ context, repos, publisher }) => {
 			const { runId } = await seedAwaitingEventRun(
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
-				{ eventName: "paymentReceived" }
+				{ eventName: "payment" }
 			);
 			const workflowRunStateMachine = createWorkflowRunStateMachine({
 				repos,
@@ -115,7 +115,7 @@ describe("processImminentScheduledRuns", () => {
 			await withFakeClock(EPOCH_MS, () =>
 				createEventService({ repos, workflowRunStateMachine }).sendEventToWorkflowRun(namespaceRequestContext, {
 					runId: runId as WorkflowRunId,
-					eventName: "paymentReceived",
+					eventName: "payment",
 					data: asOpaquePayload({ amount: 25 }),
 					clientCodecApplied: false,
 					reference: undefined,

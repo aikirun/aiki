@@ -5,9 +5,9 @@ description: Every run has a durable mailbox, so an event sent before the workfl
 
 Events let external systems communicate with running workflows.
 
-Each workflow run has a durable mailbox. Sending an event drops it in the mailbox and returns; the workflow picks it up when it asks for one. The two are independent, and that is what makes events safe to use from the outside world: an event sent before the workflow reaches its `wait()` call sits in the mailbox until the workflow is ready for it.
+Each workflow run has a durable mailbox. Sending an event drops it in the mailbox and returns; the workflow picks it up when it asks for one. The two are independent, and that is what makes events safe to use from the outside world: an event sent before the workflow reaches its `receive()` call sits in the mailbox until the workflow is ready for it.
 
-So a wait has two outcomes. If the event is already in the mailbox, the workflow takes it and carries on. If not, the run moves to [`awaiting_event`](./workflows.md#states) and releases its worker until the event arrives or the timeout elapses.
+So `receive()` has two outcomes. If the event is already in the mailbox, the workflow takes it and carries on. If not, the run moves to [`awaiting_event`](./workflows.md#states) and releases its worker until the event arrives or the timeout elapses.
 
 ## Defining Events
 
@@ -18,11 +18,11 @@ import { event } from "@aikirun/workflow";
 
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 	events: {
-		paymentReceived: event<{ transactionId: string; amount: number }>(),
+		payment: event<{ transactionId: string; amount: number }>(),
 		cancelled: event(),  // Event with no data
 	},
 	async handler(run, input) {
-		const response = await run.events.paymentReceived.wait();
+		const response = await run.events.payment.receive();
 		// Process payment...
 	},
 });
@@ -39,7 +39,7 @@ import { z } from "zod";
 
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 	events: {
-		paymentReceived: event<{ transactionId: string; amount: number }>({
+		payment: event<{ transactionId: string; amount: number }>({
 			schema: z.object({
 				transactionId: z.string(),
 				amount: z.number().positive(),
@@ -48,19 +48,19 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 	},
 	async handler(run, input) {
 		// Data is validated by the sender, before it is sent
-		const { data } = await run.events.paymentReceived.wait();
+		const { data } = await run.events.payment.receive();
 	},
 });
 ```
 
 The sender validates event data against the schema before sending it, so malformed data is rejected at its source rather than reaching the workflow. The check happens in the Aiki SDK, so an event sent without the SDK is not checked.
 
-## Waiting for Events
+## Receiving Events
 
-Call `run.events.eventName.wait()` to wait for an event:
+Call `run.events.eventName.receive()` to receive an event:
 
 ```typescript
-const { data } = await run.events.paymentReceived.wait();
+const { data } = await run.events.payment.receive();
 console.log("Payment received:", data.transactionId);
 ```
 
@@ -69,7 +69,7 @@ console.log("Payment received:", data.transactionId);
 Specify a timeout to avoid waiting indefinitely:
 
 ```typescript
-const response = await run.events.paymentReceived.wait({
+const response = await run.events.payment.receive({
 	timeout: { hours: 24 },
 });
 
@@ -90,7 +90,7 @@ To send an event from code that didn't start the run, such as a webhook handler,
 
 ```typescript
 // In the payment webhook, with the run id you saved when the order was placed
-await orderWorkflowV1.events.paymentReceived.send(client, runId, {
+await orderWorkflowV1.events.payment.send(client, runId, {
 	transactionId: "txn_abc123",
 	amount: 99.99,
 });
@@ -103,22 +103,22 @@ If you start the run with a [reference ID](../guides/reference-ids.md), such as 
 await orderWorkflowV1.with("reference.id", "order-123").start(client, { orderId: "123" });
 
 // Later, in the payment webhook
-await orderWorkflowV1.events.paymentReceived.sendByReferenceId(client, "order-123", {
+await orderWorkflowV1.events.payment.sendByReferenceId(client, "order-123", {
 	transactionId: "txn_abc123",
 	amount: 99.99,
 });
 ```
 
-Both accept a list of ids, to send the same event to several runs, and report which runs received it:
+Both accept a list of ids, to send the same event to several runs, and report which runs it was sent to:
 
 ```typescript
-const { sentIds, failedIds } = await orderWorkflowV1.events.paymentReceived.send(client, [firstRunId, secondRunId], {
+const { sentIds, failedIds } = await orderWorkflowV1.events.payment.send(client, [firstRunId, secondRunId], {
 	transactionId: "txn_abc123",
 	amount: 99.99,
 });
 ```
 
-A run that can't take the event, such as one that doesn't exist, is listed in `failedIds`, and the others still receive it. With `sendByReferenceId`, a reference ID that matches no run fails the whole call, and no run receives the event.
+A run that can't take the event, such as one that doesn't exist, is listed in `failedIds`, and it is still sent to the others. With `sendByReferenceId`, a reference ID that matches no run fails the whole call, and the event is sent to no run.
 
 When the code that started the run sends the event itself, the handle is shorter:
 
@@ -126,7 +126,7 @@ When the code that started the run sends the event itself, the handle is shorter
 const handle = await orderWorkflowV1.start(client, { orderId: "123" });
 
 // Later, when payment is received
-await handle.events.paymentReceived.send({
+await handle.events.payment.send({
 	transactionId: "txn_abc123",
 	amount: 99.99,
 });
@@ -134,21 +134,21 @@ await handle.events.paymentReceived.send({
 
 The send does not need the workflow to be waiting, or even to have started executing. It needs the run to be alive: once a run has completed, failed, or been cancelled, its mailbox is closed and sending to it fails.
 
-## Waiting for Multiple Events (AND)
+## Receiving Multiple Events (AND)
 
 Use `Promise.all` to wait for multiple events. The workflow proceeds only when all events are received:
 
 ```typescript
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 	events: {
-		paymentReceived: event<{ transactionId: string }>(),
+		payment: event<{ transactionId: string }>(),
 		shippingConfirmed: event<{ trackingNumber: string }>(),
 	},
 	async handler(run, input) {
 		// Wait for both payment AND shipping confirmation
 		const [payment, shipping] = await Promise.all([
-			run.events.paymentReceived.wait(),
-			run.events.shippingConfirmed.wait(),
+			run.events.payment.receive(),
+			run.events.shippingConfirmed.receive(),
 		]);
 
 		// Both events received - proceed with order completion
@@ -174,7 +174,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 		orderUpdate: event<OrderUpdate>(),
 	},
 	async handler(run, input) {
-		const { data } = await run.events.orderUpdate.wait();
+		const { data } = await run.events.orderUpdate.receive();
 
 		if (data.type === "approved") {
 			await processApproval.start(run, { approvedBy: data.by });
@@ -205,12 +205,12 @@ Sending the same event twice with the same reference ID adds one entry to the ma
 
 ```typescript
 // First send - lands in the mailbox
-await handle.events.paymentReceived
+await handle.events.payment
 	.with("reference.id", "payment-123")
 	.send({ transactionId: "txn_abc" });
 
 // Second send with same reference ID - silently ignored
-await handle.events.paymentReceived
+await handle.events.payment
 	.with("reference.id", "payment-123")
 	.send({ transactionId: "txn_abc" });
 ```
@@ -220,19 +220,19 @@ This is useful when event sources may retry (webhooks, message queues). See the 
 This reference ID belongs to the event: it tells Aiki that two sends are the same event. It is separate from the run's reference ID, which `sendByReferenceId` uses to find the run. A webhook can use both:
 
 ```typescript
-await orderWorkflowV1.events.paymentReceived
+await orderWorkflowV1.events.payment
 	.with("reference.id", "payment-txn_abc123") // the event: ignore a retried webhook
 	.sendByReferenceId(client, "order-123", { transactionId: "txn_abc123", amount: 99.99 }); // the run: this order
 ```
 
 ## Mailbox Order
 
-The mailbox keeps each event name in the order the events arrived, and each `wait()` takes the next one:
+The mailbox keeps each event name in the order the events arrived, and each `receive()` takes the next one:
 
 ```typescript
 async handler(run, input) {
-	const first = await run.events.update.wait();   // the first update sent
-	const second = await run.events.update.wait();  // the second
+	const first = await run.events.update.receive();   // the first update sent
+	const second = await run.events.update.receive();  // the second
 	// ...
 }
 ```
@@ -247,12 +247,12 @@ The mailbox order is fixed, but which of two racing senders reaches the server f
 
 ```typescript
 // DON'T rely on which arrives first
-const first = await run.events.statusUpdate.wait();   // Which update is this?
-const second = await run.events.statusUpdate.wait();  // Unpredictable!
+const first = await run.events.statusUpdate.receive();   // Which update is this?
+const second = await run.events.statusUpdate.receive();  // Unpredictable!
 
 // DO use a distinct event for each thing you are waiting for
-const started = await run.events.started.wait();
-const completed = await run.events.completed.wait();
+const started = await run.events.started.receive();
+const completed = await run.events.completed.receive();
 ```
 
 Distinct event names never contend, so each wait reads what it was written to read.

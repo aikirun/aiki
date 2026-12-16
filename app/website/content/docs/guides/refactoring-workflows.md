@@ -44,7 +44,7 @@ async handler(run, input) {
 	// Both tasks complete before the workflow suspends
 	await taskA.start(run, input);
 	await taskB.start(run, input);
-	await run.events.proceed.wait(); // Workflow suspends here
+	await run.events.proceed.receive(); // Workflow suspends here
 	// ...
 }
 
@@ -52,7 +52,7 @@ async handler(run, input) {
 async handler(run, input) {
 	await taskB.start(run, input);  // In manifest → returns cached result
 	await taskA.start(run, input);  // In manifest → returns cached result
-	await run.events.proceed.wait();
+	await run.events.proceed.receive();
 	// ...
 }
 ```
@@ -66,14 +66,14 @@ You can append new tasks after all previously-recorded tasks have been consumed:
 ```typescript
 async handler(run, input) {
 	await taskA.start(run, input);
-	await run.events.proceed.wait(); // Workflow suspends here
+	await run.events.proceed.receive(); // Workflow suspends here
 	// ...
 }
 
 // Refactored — appended taskB after the suspension point
 async handler(run, input) {
 	await taskA.start(run, input);     // In manifest → returns cached result
-	await run.events.proceed.wait();
+	await run.events.proceed.receive();
 	await taskB.start(run, input);     // All manifest entries consumed → executes fresh
 }
 ```
@@ -90,14 +90,14 @@ You can remove a task from your workflow when the remaining tasks are all in the
 async handler(run, input) {
 	await taskA.start(run, input);
 	await taskB.start(run, input);
-	await run.events.proceed.wait(); // Workflow suspends here
+	await run.events.proceed.receive(); // Workflow suspends here
 	// ...
 }
 
 // Refactored — removed taskA
 async handler(run, input) {
 	await taskB.start(run, input);    // In manifest → returns cached result
-	await run.events.proceed.wait();
+	await run.events.proceed.receive();
 	// taskA's entry is unconsumed, but no new tasks encountered → safe
 }
 ```
@@ -107,13 +107,13 @@ async handler(run, input) {
 ```typescript
 async handler(run, input) {
 	await taskA.start(run, input);
-	await run.events.proceed.wait(); // Workflow suspends here — only taskA is in the manifest
+	await run.events.proceed.receive(); // Workflow suspends here — only taskA is in the manifest
 	await taskB.start(run, input);
 }
 
 // Refactored — removed taskA
 async handler(run, input) {
-	await run.events.proceed.wait();
+	await run.events.proceed.receive();
 	await taskB.start(run, input);
 	// taskB is a new address, taskA is unconsumed → NON-DETERMINISM ERROR
 }
@@ -126,15 +126,15 @@ Each event type has its own internal queue, so you can reorder event waits:
 ```typescript
 // Original workflow
 async handler(run, input) {
-	const approval = await run.events.approved.wait();
-	const payment = await run.events.paymentReceived.wait();
+	const approval = await run.events.approved.receive();
+	const payment = await run.events.payment.receive();
 	// Process order...
 }
 
 // Refactored - reordered waits
 async handler(run, input) {
-	const payment = await run.events.paymentReceived.wait(); // Reads from payment queue
-	const approval = await run.events.approved.wait();       // Reads from approval queue
+	const payment = await run.events.payment.receive();   // Reads from payment queue
+	const approval = await run.events.approved.receive(); // Reads from approval queue
 	// Process order...
 }
 ```
@@ -151,7 +151,7 @@ async handler(run, input) {
 
 // Refactored with new event wait
 async handler(run, input) {
-	const approval = await run.events.managerApproval.wait(); // Waits for new event
+	const approval = await run.events.managerApproval.receive(); // Waits for new event
 	await processOrder.start(run, input);
 }
 ```
@@ -434,14 +434,14 @@ Two different external processes might trigger the same event type simultaneousl
 ```typescript
 // DON'T rely on order - external systems may send events in any order
 async handler(run, input) {
-	const first = await run.events.statusUpdate.wait();   // Which update comes first?
-	const second = await run.events.statusUpdate.wait();  // Unpredictable!
+	const first = await run.events.statusUpdate.receive();   // Which update comes first?
+	const second = await run.events.statusUpdate.receive();  // Unpredictable!
 }
 
 // DO use different event types when order matters
 async handler(run, input) {
-	const started = await run.events.started.wait();
-	const completed = await run.events.completed.wait();
+	const started = await run.events.started.receive();
+	const completed = await run.events.completed.receive();
 }
 ```
 

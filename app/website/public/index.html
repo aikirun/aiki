@@ -256,13 +256,13 @@
         </div>
         <div class="demo-code">
           <div class="ln"><code><span class="t-k">const</span> trialV1 = <span class="t-f">workflow</span>({ name: <span class="t-s">"subscription-trial"</span> }).<span class="t-f">v</span>(<span class="t-s">"1.0.0"</span>, {</code></div>
-          <div class="ln"><code>  events: { paymentReceived: <span class="t-f">event</span>() },</code></div>
+          <div class="ln"><code>  events: { payment: <span class="t-f">event</span>() },</code></div>
           <div class="ln"></div>
           <div class="ln"><code>  <span class="t-k">async</span> handler(run, input: { userId: <span class="t-k">string</span> }) {</code></div>
           <div class="ln" data-step="activate"><code>    <span class="t-k">await</span> activateTrial.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"></div>
-          <div class="ln" data-step="wait"><code>    <span class="t-k">const</span> result = <span class="t-k">await</span> run.events.paymentReceived</code></div>
-          <div class="ln" data-step="wait"><code>      .<span class="t-f">wait</span>({ timeout: { days: <span class="t-s">14</span> } });</code><span class="chip" aria-hidden="true"></span></div>
+          <div class="ln" data-step="wait"><code>    <span class="t-k">const</span> result = <span class="t-k">await</span> run.events.payment</code></div>
+          <div class="ln" data-step="wait"><code>      .<span class="t-f">receive</span>({ timeout: { days: <span class="t-s">14</span> } });</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"></div>
           <div class="ln"><code>    <span class="t-k">if</span> (result.timeout) {</code></div>
           <div class="ln" data-step="downgrade"><code>      <span class="t-k">await</span> downgradeToFree.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>

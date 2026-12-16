@@ -469,13 +469,13 @@ import { event, workflow } from "@aikirun/workflow";
 
 const processOrderV1 = workflow({ name: "process-order" }).v('1.0.0', {
   events: {
-    paymentReceived: event<{ amount: number }>(),
+    payment: event<{ amount: number }>(),
   },
   async handler(run, orderId: string) {
     await createOrder.start(run, orderId);
     await reserveInventory.start(run, orderId);
 
-    const payment = await run.events.paymentReceived.wait({ timeout: { minutes: 30 } });
+    const payment = await run.events.payment.receive({ timeout: { minutes: 30 } });
     if (payment.timeout) {
       await releaseInventory.start(run, orderId);
     } else {
@@ -509,7 +509,7 @@ OS:     ──────────────[A: fetch users]────�
 # Distributed Event Loop
 
 ```typescript
-const payment = await run.events.paymentReceived.wait({
+const payment = await run.events.payment.receive({
   timeout: { days: 30 }  // 👈 Wait for 30 DAYS
 });
 await fulfillOrder.start(run, { orderId });
@@ -683,7 +683,7 @@ async function placeOrder(orderId, items) {
 }
 
 async function handlePayment(orderId, paymentDetails) {
-  const event = processOrderV1.events.paymentReceived;
+  const event = processOrderV1.events.payment;
   await event.sendByReferenceId(aikiClient, orderId, {
     amount: paymentDetails.amount,
   });

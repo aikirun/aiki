@@ -746,10 +746,7 @@ function EventRow({
 					}}
 				>
 					{waits.map((wait) => (
-						<EventWaitRow
-							key={wait.status === "received" ? `r-${wait.receivedAt}` : `t-${wait.timedOutAt}`}
-							wait={wait}
-						/>
+						<EventWaitRow key={wait.status === "received" ? `r-${wait.sentAt}` : `t-${wait.timedOutAt}`} wait={wait} />
 					))}
 				</div>
 			)}
@@ -775,12 +772,12 @@ function EventWaitRow({ wait }: { wait: EventWait }) {
 			<span style={{ color, fontSize: 10, marginTop: 2 }}>{isReceived ? "✓" : "⏱"}</span>
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-					<span style={{ fontSize: 10.5, fontWeight: 600, color }}>{isReceived ? "Received" : "Timed out"}</span>
+					<span style={{ fontSize: 10.5, fontWeight: 600, color }}>{isReceived ? "Sent" : "Timed out"}</span>
 					<span
-						title={new Date(isReceived ? wait.receivedAt : wait.timedOutAt).toLocaleString()}
+						title={new Date(isReceived ? wait.sentAt : wait.timedOutAt).toLocaleString()}
 						style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)" }}
 					>
-						{isReceived ? fmtTime(wait.receivedAt) : fmtTime(wait.timedOutAt)}
+						{isReceived ? fmtTime(wait.sentAt) : fmtTime(wait.timedOutAt)}
 					</span>
 					{isReceived && wait.reference?.id && (
 						<span style={{ display: "flex", alignItems: "center", gap: 2 }}>
