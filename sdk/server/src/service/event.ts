@@ -102,9 +102,8 @@ async function sendEventToWorkflowRunInTx(
 		clientCodecApplied,
 	};
 	if (propsRequiredNonNull(eventWaitEntry, "referenceId")) {
-		const recorded = await txRepos.eventWait.upsert(eventWaitEntry);
+		const recorded = await txRepos.eventWait.insertIfMissing(eventWaitEntry);
 		if (!recorded) {
-			// Duplicate reference id: no new event, so nothing to wake the run for.
 			return;
 		}
 	} else {

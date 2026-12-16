@@ -13,8 +13,7 @@ export const createEventWaitRepository = (db: PgDb) => ({
 		await db.insert(eventWait).values(values);
 	},
 
-	/** Returns true when a row was written, false when the reference id was already recorded. */
-	async upsert(input: RequiredNonNullableProp<EventWaitRowInsert, "referenceId">): Promise<boolean> {
+	async insertIfMissing(input: RequiredNonNullableProp<EventWaitRowInsert, "referenceId">): Promise<boolean> {
 		const inserted = await db
 			.insert(eventWait)
 			.values(input)
