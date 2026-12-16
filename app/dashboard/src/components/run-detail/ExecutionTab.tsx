@@ -645,7 +645,7 @@ function EventRow({
 
 	return (
 		<div>
-			{/* Header card — the event name expands the received payloads */}
+			{/* Header card — the event name expands its waits */}
 			<div
 				style={{
 					position: "relative",
@@ -724,7 +724,7 @@ function EventRow({
 				{isWaiting && timeoutAt !== undefined && <EventTimeoutCountdown timeoutAt={timeoutAt} />}
 				{hasWaits && (
 					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap" }}>
-						{waits.length} received
+						{waits.length} wait{waits.length === 1 ? "" : "s"}
 					</span>
 				)}
 				{hasWaits && <ChevronIcon open={isOpen} />}
