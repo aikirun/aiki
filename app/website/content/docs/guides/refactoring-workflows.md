@@ -182,32 +182,26 @@ async handler(run, input) {
 
 ### Changing Sleep Durations
 
-When you change a sleep duration, Aiki calculates the delta:
+A new duration applies only to sleeps a run has not started yet. A sleep the run has already recorded keeps the wake time it was given, whether it is still sleeping or already done:
 
 ```typescript
-// Original: workflow was sleeping for 1 hour
+// Original: workflow is sleeping for 1 hour
 async handler(run, input) {
 	await processOrder.start(run, input);
 	await run.sleep("wait-for-fulfillment", { hours: 1 });
 	await sendShippingUpdate.start(run, input);
 }
 
-// Code refactored while sleeping. When workflow wakes up after 1 hour,
-// it sees the new duration and sleeps 30 more minutes.
+// Code refactored while sleeping. The workflow still wakes after 1 hour,
+// and the recorded sleep lets it continue.
 async handler(run, input) {
 	await processOrder.start(run, input);  // Returns cached
-	await run.sleep("wait-for-fulfillment", { hours: 1, minutes: 30 }); // Sleeps 30 more min
-	await sendShippingUpdate.start(run, input);
-}
-
-// If refactored to a shorter duration (30 minutes), the sleep is already
-// satisfied, so the workflow continues immediately.
-async handler(run, input) {
-	await processOrder.start(run, input);  // Returns cached
-	await run.sleep("wait-for-fulfillment", { minutes: 30 }); // Already satisfied, continues
+	await run.sleep("wait-for-fulfillment", { hours: 1, minutes: 30 }); // Recorded, continues
 	await sendShippingUpdate.start(run, input);
 }
 ```
+
+Runs that reach this sleep after the deploy sleep for 1 hour 30 minutes. A shorter duration works the same way: a run already sleeping wakes at its original time.
 
 ## Unsafe Operations (Non-Determinism Errors)
 
@@ -382,15 +376,14 @@ With different names, each sleep has its own queue and can be safely reordered, 
 ```typescript
 // Original workflow
 async handler(run, input) {
-	await run.sleep("delay", { minutes: 5 });
-	await run.sleep("delay", { hours: 1 }); // Workflow is sleeping here
+	await run.sleep("delay", { minutes: 5 }); // Workflow is sleeping here
+	await run.sleep("delay", { hours: 1 });
 	await processOrder.start(run, input);
 }
 ```
 
-1. First sleep (5 min) completes
-2. Workflow is sleeping on second sleep (1 hr)
-3. Developer swaps the order:
+1. Workflow is sleeping on the first sleep (5 min)
+2. Developer swaps the order:
 
 ```typescript
 // Refactored while workflow was sleeping
@@ -401,25 +394,24 @@ async handler(run, input) {
 }
 ```
 
-4. After 1 hour, workflow wakes and replays
-5. First `"delay"` call asks for 1 hour, reads first recorded sleep (5 min elapsed)
-6. Aiki calculates delta: 1hr - 5min = 55 more minutes needed
-7. Workflow goes back to sleep for 55 minutes!
+3. After 5 minutes, workflow wakes and replays
+4. First `"delay"` call asks for 1 hour, reads the first recorded sleep (5 min, done) and continues
+5. Second `"delay"` call finds no recorded sleep and sleeps 5 minutes
+6. `processOrder` runs after 10 minutes instead of 65!
 
 #### Why This Matters: Removing
 
 ```typescript
 // Original workflow
 async handler(run, input) {
-	await run.sleep("delay", { minutes: 5 });
-	await run.sleep("delay", { hours: 1 }); // Workflow is sleeping here
+	await run.sleep("delay", { minutes: 5 }); // Workflow is sleeping here
+	await run.sleep("delay", { hours: 1 });
 	await processOrder.start(run, input);
 }
 ```
 
-1. First sleep (5 min) completes
-2. Workflow is sleeping on second sleep (1 hr)
-3. Developer removes the first sleep:
+1. Workflow is sleeping on the first sleep (5 min)
+2. Developer removes the first sleep:
 
 ```typescript
 // Refactored - removed first sleep
@@ -429,10 +421,9 @@ async handler(run, input) {
 }
 ```
 
-4. After 1 hour, workflow wakes and replays
-5. Remaining sleep reads first from queue - gets 5 min result
-6. Aiki calculates delta: 1hr - 5min = 55 more minutes needed
-7. Workflow goes back to sleep!
+3. After 5 minutes, workflow wakes and replays
+4. Remaining sleep reads first from queue - gets the 5 min sleep, done, and continues
+5. `processOrder` runs after 5 minutes - the 1 hour wait never happens!
 
 ### Same-Named Events
 

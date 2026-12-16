@@ -65,35 +65,11 @@ export function createSleeper(handle: WorkflowRunHandle<unknown, unknown>, logge
 				return { cancelled: true };
 			}
 
-			if (durationMs === existingSleep.durationMs) {
-				logger.debug("Sleep completed", {
-					"aiki.sleepName": sleepName,
-					"aiki.durationMs": durationMs,
-					"aiki.completedAt": existingSleep.completedAt,
-				});
-				return { cancelled: false };
-			}
-
-			if (durationMs < existingSleep.durationMs) {
-				return { cancelled: false };
-			}
-
-			logger.warn("Higher sleep duration encountered during replay. Sleeping for remaining duration", {
+			logger.debug("Sleep completed", {
 				"aiki.sleepName": sleepName,
-				"aiki.historicDurationMs": existingSleep.durationMs,
-				"aiki.latestDurationMs": durationMs,
+				"aiki.completedAt": existingSleep.completedAt,
 			});
-			const durationLeftMs = durationMs - existingSleep.durationMs;
-			await handle[INTERNAL].transitionStateOptimistic({
-				status: "sleeping",
-				sleepName,
-				durationMs: durationLeftMs,
-			});
-			logger.debug("Sleeping", {
-				"aiki.sleepName": sleepName,
-				"aiki.durationMs": durationLeftMs,
-			});
-			throw new WorkflowRunSuspendedError(handle.run.id as WorkflowRunId);
+			return { cancelled: false };
 		});
 }
 
