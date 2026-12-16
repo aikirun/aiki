@@ -8,7 +8,7 @@ await runWithWorker([cam.camReorderV1], async (client) => {
 	const handle = await cam.camReorderV1.start(client);
 	await delay(5_000);
 	cam.flags.reorder = true;
-	await handle.events.proceed.send();
+	await handle.events.goAhead.send();
 	const result = await handle.wait();
 	const passed = result.state.status === "completed";
 	client.logger.info(`[CAM] Safe Reorder: ${passed ? "PASS" : "FAIL"}`, {

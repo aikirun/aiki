@@ -437,22 +437,22 @@ await handle.cancel("The sender took it back"); // or drop it</code></pre>
 <section class="slide" data-title="Follow up">
   <h1>Follow up if there's no reply</h1>
   <pre class="small" data-mark="2,8,9,10,11"><code class="ts">export const textWithFollowUpV1 = workflow({ name: "text-with-follow-up" }).v("1.0.0", {
-  events: { replied: event() },
+  events: { reply: event() },
   async handler(run, input: TextWithFollowUp) {
     const waitMs = await msUntilWorkingHours.start(run, input.timeZone);
     await run.sleep("until-working-hours", { milliseconds: waitMs });
     await sendText.start(run, { to: input.to, message: input.message });
 
-    const reply = await run.events.replied.receive({ timeout: { hours: 24 } });
+    const reply = await run.events.reply.receive({ timeout: { hours: 24 } });
     if (reply.timeout) {
       await sendText.start(run, { to: input.to, message: input.followUp });
     }
   },
 });</code></pre>
   <pre class="small"><code class="ts">// Inbound SMS webhook
-await textWithFollowUpV1.events.replied.sendByReferenceId(aiki, textId);</code></pre>
+await textWithFollowUpV1.events.reply.sendByReferenceId(aiki, textId);</code></pre>
   <aside class="notes">
-    <p>The highlighted lines are all the follow-up added: the event, the wait, and the send. "Remember the race on the async/await slide? <code>run.events.replied.receive({ timeout: { hours: 24 } })</code> is that race as one call, and it survives a crash."</p>
+    <p>The highlighted lines are all the follow-up added: the event, the wait, and the send. "Remember the race on the async/await slide? <code>run.events.reply.receive({ timeout: { hours: 24 } })</code> is that race as one call, and it survives a crash."</p>
     <p>When a reply comes in, the webhook tells that conversation by its reference ID: one line. Aiki keeps the event with the run until the workflow waits for it, so a reply that arrives early isn't lost.</p>
     <p>If asked about a reply that arrives right at the 24-hour mark: every version has to draw the line somewhere, and a reply after it gets the follow-up. In Aiki a wait ends one way, the reply or the timeout, never both, and a later <code>replied</code> event stays with the run for whatever step waits for it next.</p>
   </aside>

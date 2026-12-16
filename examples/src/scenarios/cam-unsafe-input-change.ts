@@ -8,7 +8,7 @@ await runWithWorker([cam.camInputChangeV1], async (client) => {
 	const handle = await cam.camInputChangeV1.start(client);
 	await delay(5_000);
 	cam.flags.inputChange = true;
-	await handle.events.proceed.send();
+	await handle.events.goAhead.send();
 	const result = await handle.wait();
 	const passed = result.state.status === "failed";
 	client.logger.info(`[CAM] Unsafe Input Change: ${passed ? "PASS" : "FAIL"}`, {

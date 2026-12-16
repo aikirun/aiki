@@ -66,18 +66,18 @@ When sending events to a workflow, you can provide a reference ID to prevent dup
 
 ```typescript
 // Send an event with a reference ID
-await handle.events.approved
+await handle.events.approval
   .with("reference.id", "approval-123")
   .send({ by: "manager@example.com" });
 
 // If the same event is sent again with the same reference ID,
 // it will be silently ignored (no error, no duplicate)
-await handle.events.approved
+await handle.events.approval
   .with("reference.id", "approval-123")
   .send({ by: "manager@example.com" }); // Ignored - duplicate
 
 // Without options, use send directly
-await handle.events.approved.send({ by: "manager@example.com" });
+await handle.events.approval.send({ by: "manager@example.com" });
 ```
 
 Unlike workflows, events use **silent deduplication** - duplicate events are simply ignored rather than throwing an error.

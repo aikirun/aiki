@@ -142,13 +142,13 @@ Use `Promise.all` to wait for multiple events. The workflow proceeds only when a
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 	events: {
 		payment: event<{ transactionId: string }>(),
-		shippingConfirmed: event<{ trackingNumber: string }>(),
+		shippingConfirmation: event<{ trackingNumber: string }>(),
 	},
 	async handler(run, input) {
 		// Wait for both payment AND shipping confirmation
 		const [payment, shipping] = await Promise.all([
 			run.events.payment.receive(),
-			run.events.shippingConfirmed.receive(),
+			run.events.shippingConfirmation.receive(),
 		]);
 
 		// Both events received - proceed with order completion
@@ -251,8 +251,8 @@ const first = await run.events.statusUpdate.receive();   // Which update is this
 const second = await run.events.statusUpdate.receive();  // Unpredictable!
 
 // DO use a distinct event for each thing you are waiting for
-const started = await run.events.started.receive();
-const completed = await run.events.completed.receive();
+const started = await run.events.startUpdate.receive();
+const completed = await run.events.completionUpdate.receive();
 ```
 
 Distinct event names never contend, so each wait reads what it was written to read.

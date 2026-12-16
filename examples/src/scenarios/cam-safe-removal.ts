@@ -8,7 +8,7 @@ await runWithWorker([cam.camRemovalV1], async (client) => {
 	const handle = await cam.camRemovalV1.start(client);
 	await delay(5_000);
 	cam.flags.removal = true;
-	await handle.events.proceed.send();
+	await handle.events.goAhead.send();
 	const result = await handle.wait();
 	const passed = result.state.status === "completed";
 	client.logger.info(`[CAM] Safe Removal: ${passed ? "PASS" : "FAIL"}`, {
