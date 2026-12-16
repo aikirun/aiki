@@ -151,7 +151,8 @@
 			"includes": ["create/template/**"],
 			"formatter": {
 				"indentStyle": "space",
-				"indentWidth": 2
+				"indentWidth": 2,
+				"lineWidth": 80
 			}
 		}
 	]

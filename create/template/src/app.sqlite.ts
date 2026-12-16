@@ -18,7 +18,11 @@ const aikiServer = server({
   timerPriorityQueue: inMemoryTimerPriorityQueue(),
 });
 const runtimeHandle = aikiServer.runtime.start(); // [!docs hide-binding]
-serve({ port: 9850, hostname: "127.0.0.1", fetch: withDashboardCorsHeaders(aikiServer.handler) });
+serve({
+  port: 9850,
+  hostname: "127.0.0.1",
+  fetch: withDashboardCorsHeaders(aikiServer.handler),
+});
 // #endregion server
 
 // #region worker

@@ -3,9 +3,9 @@ title: Quick Start
 description: Create a small subscription app, crash it while a workflow waits for a payment, and see the workflow finish.
 ---
 
-In this guide you create a small demo app in a new folder. It's a subscription app: when a user signs up, a workflow gives them a 14-day free trial, then waits for their payment. While the workflow waits, it holds no worker, no thread and no database connection. You'll crash your app in the middle of the wait, start it again, then send the payment, and the run continues from where it stopped.
+You'll build a small subscription app. When someone signs up, a workflow activates their 14-day free trial, then waits for their payment. You'll crash the app while the workflow waits, start it again, then send the payment, and the workflow resumes where it left off.
 
-The Aiki server runs inside the app, so there is no separate Aiki server to run. To add Aiki to an app you already have, see [Installation](../installation/index.mdx).
+Aiki runs inside the app, so there's nothing else to start. To add Aiki to an app you already have, see [Installation](../installation/index.mdx).
 
 ## Prerequisites
 
@@ -56,7 +56,7 @@ cd aiki-quickstart
 
 ## 2. The workflow
 
-`src/workflows/subscription-trial.ts` is the part you write for your business. It starts with a task:
+`src/workflows/subscription-trial.ts` is your own code: the workflow and its tasks. It starts with a task:
 
 <include>../../../../../create/template/src/workflows/subscription-trial.ts#task</include>
 
@@ -66,7 +66,7 @@ The [workflow](../core-concepts/workflows.md) runs the tasks in order:
 
 <include>../../../../../create/template/src/workflows/subscription-trial.ts#workflow</include>
 
-`activateTrial` runs, then `paymentReceived.wait()` pauses the run until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead. `paymentReceived` is an [event](../core-concepts/events.md): other code sends it to the run.
+`activateTrial` runs, then the workflow waits at `paymentReceived.wait()` until the payment arrives, and the user gets a receipt. If 14 days pass first, the user is downgraded instead. `paymentReceived` is an [event](../core-concepts/events.md): other code sends it to the workflow.
 
 ## 3. The app
 
@@ -85,20 +85,20 @@ The [workflow](../core-concepts/workflows.md) runs the tasks in order:
 </Tab>
 </Tabs>
 
-- The [server](../architecture/server.md) keeps track of every run and hands it to a worker. It reads its database from `.env`.
-- `runtime.start()` runs the server's background loops, and the timer priority queue lets them wake a run the moment it's ready.
+- The [server](../architecture/server.md) keeps track of every workflow and hands it to a worker. The app reads the database's location from `.env` and passes it to the server.
+- `runtime.start()` starts the server's background work, such as ending the wait after 14 days. With `inMemoryTimerPriorityQueue()`, a workflow moves on the moment it can, for example as soon as the payment arrives, instead of a few seconds later.
 - `serve(...)`, from the `srvx` package, puts the server on http://localhost:9850, so the scripts and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
-- `withDashboardCorsHeaders(...)`, from `src/cors.ts`, adds CORS headers to the server's answers. The dashboard is a page on another address, http://localhost:9851, and your browser blocks its calls to the server without those headers.
+- `withDashboardCorsHeaders(...)`, from `src/cors.ts`, is for the dashboard in step 6.
 
 Then the worker:
 
 <include>../../../../../create/template/src/app.sqlite.ts#worker</include>
 
-The [worker](../core-concepts/workers.md) executes your workflows. Its client calls the server inside the same process, with no network hop. When it has no work, the worker checks for new runs once a second. If your worker and server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) delivers each run the moment it's ready instead.
+The [worker](../core-concepts/workers.md) executes your workflows. Its client calls the server inside the same process, not over HTTP. When it has no work, the worker checks for new workflows once a second.
 
 ## 4. Apply the migrations
 
-Aiki keeps its runs in your database, so the database needs Aiki's tables before the app starts. Create them with:
+Aiki keeps its state in your database, so the database needs Aiki's tables before the app starts. Create them with:
 
 ```npm
 npm run migrate
@@ -116,13 +116,18 @@ npm run app
 
 ## 6. Open the dashboard (optional)
 
-The dashboard is a web page that shows your runs. It reads them from the server your app serves on port 9850. The `aiki` binary serves it, as a single file that needs nothing else installed. In a new terminal, inside the `aiki-quickstart` folder, download the binary and start the dashboard:
+The dashboard is a web page that shows your workflows. It reads them from the server your app serves on port 9850.
+
+The `aiki` binary serves the dashboard, as a single file that needs nothing else installed. It serves the page on another address, port 9851, and your browser blocks the page's calls to the server unless the server allows them. `withDashboardCorsHeaders(...)` in `src/app.ts` allows them, by adding CORS headers to the server's responses.
+
+In a new terminal, inside the `aiki-quickstart` folder, download the binary and start the dashboard:
 
 <Tabs groupId="platform" persist items={["macOS (Apple Silicon)", "Linux (x64)", "Linux (ARM)", "Other"]}>
 <Tab value="macOS (Apple Silicon)">
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64 -o aiki
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64
 chmod +x aiki
 ./aiki dashboard start
 ```
@@ -131,7 +136,8 @@ chmod +x aiki
 <Tab value="Linux (x64)">
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64 -o aiki
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64
 chmod +x aiki
 ./aiki dashboard start
 ```
@@ -140,7 +146,8 @@ chmod +x aiki
 <Tab value="Linux (ARM)">
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64 -o aiki
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64
 chmod +x aiki
 ./aiki dashboard start
 ```
@@ -159,7 +166,7 @@ docker run --rm -p 127.0.0.1:9851:9851 -e AIKI_SERVER_UPSTREAM_URL=http://host.d
 </Tab>
 </Tabs>
 
-Open http://localhost:9851. The list of runs is empty for now. Reload the page after each of the next steps to follow the run.
+Open http://localhost:9851. The list is empty for now. Reload the page after each of the next steps to follow the workflow.
 
 ## 7. Start a trial
 
@@ -173,7 +180,7 @@ Run it in another terminal, inside the `aiki-quickstart` folder:
 npm run start-trial
 ```
 
-It prints the run's id:
+Each start of a workflow is a run, with its own id. The script prints the run's id:
 
 ```
 Started run <run id>
@@ -185,13 +192,13 @@ Keep that id for step 9. In the app's terminal, `activateTrial` prints:
 Activated 14-day trial for user-123
 ```
 
-The run is now waiting for the payment. In the dashboard, it shows as Awaiting Event.
+The workflow is now waiting for the payment. In the dashboard, its run shows as Awaiting Event.
 
 ## 8. Crash the app
 
 Stop the app with Ctrl+C, or kill it outright, then start it again as in step 5.
 
-`Activated 14-day trial` doesn't print again: the trial isn't activated a second time. The run is still waiting for the payment, and the dashboard still shows it as Awaiting Event. Aiki keeps the run in your database, so a crash or a restart doesn't lose it or start it over.
+The workflow doesn't execute again: it's waiting in your database, not in your app, so the restart has nothing to recover. The dashboard still shows the run as Awaiting Event.
 
 ## 9. Send the payment
 
@@ -205,17 +212,17 @@ Run it with the id from step 7:
 npm run send-payment <run id>
 ```
 
-The payment ends the wait, and the run completes. In the app's terminal, `sendReceipt` prints:
+The payment arrives, so your restarted app starts the workflow again from the top. `activateTrial` already finished, so it returns its saved result instead of executing again, and `Activated 14-day trial` doesn't print a second time. The payment came before the 14 days were up, so the wait returns at once with `result.timeout` set to `false`:
+
+<include>../../../../../create/template/src/workflows/subscription-trial.ts#wait</include>
+
+`sendReceipt` runs, not `downgradeToFree`, and prints in the app's terminal:
 
 ```
 Sent a receipt to user-123
 ```
 
-Your restarted app ran the rest of the workflow, from the line after the wait:
-
-<include>../../../../../create/template/src/workflows/subscription-trial.ts#wait</include>
-
-The payment came before the 14 days were up, so `result.timeout` is `false` and `sendReceipt` runs, not `downgradeToFree`. In the dashboard, the run now shows as Completed.
+In the dashboard, the run now shows as Completed.
 
 ## Next Steps
 
