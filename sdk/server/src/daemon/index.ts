@@ -165,12 +165,14 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		),
 		startPollingDaemon(recoverOverdueOutboxEntries, "recover-overdue-outbox-entries", { repos }, (config) => ({
 			...config.recoverOverdueOutboxEntries,
-			maxAgeMs: configProvider.config.undeliverableRunMaxAgeMs,
+			maxAgeMs: config.stallUndeliverableRuns.maxAgeMs,
 		})),
-		startPollingDaemon(stallUndeliverableRuns, "stall-undeliverable-runs", { repos }, (config) => ({
-			...config.stallUndeliverableRuns,
-			maxAgeMs: configProvider.config.undeliverableRunMaxAgeMs,
-		})),
+		startPollingDaemon(
+			stallUndeliverableRuns,
+			"stall-undeliverable-runs",
+			{ repos },
+			(config) => config.stallUndeliverableRuns
+		),
 	];
 
 	if (publisher) {

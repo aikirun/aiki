@@ -98,12 +98,12 @@ export const defaultServerRuntimeConfig: ServerRuntimeConfig = {
 				size: 100,
 				maxConcurrency: 10,
 			},
+			maxAgeMs: 24 * 60 * 60 * 1_000, // 24 hours
 		},
 		dueTimersConsumer: {
 			pageSize: 1_000,
 			overshootMs: 30,
 		},
 	},
-	undeliverableRunMaxAgeMs: 24 * 60 * 60 * 1_000, // 24 hours
 	gracefulShutdownTimeoutMs: 5_000,
 };

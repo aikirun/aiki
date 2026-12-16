@@ -24,7 +24,7 @@ A claim refresh is separate from a subscriber's optional `heartbeat`, which rene
 When an executor crashes mid-execution:
 
 1. The run's claim goes stale (no refreshes)
-2. After `claimIdleTimeoutMs`, the server's recovery daemon releases the run — it goes back to the queue, and it is deliverable again through every route: the next polling worker, or the work queue when a publisher is configured (if the run was queued more than `undeliverableRunMaxAgeMs` ago, the recovery daemon moves it to `stalled` instead of returning it to the queue; see [Stalled Runs](./stalled-runs.md))
+2. After `claimIdleTimeoutMs`, the server's recovery daemon releases the run — it goes back to the queue, and it is deliverable again through every route: the next polling worker, or the work queue when a publisher is configured (if the run was queued more than `maxAgeMs` ago, the recovery daemon moves it to `stalled` instead of returning it to the queue; see [Stalled Runs](./stalled-runs.md))
 3. A healthy executor picks up the released run
 4. The workflow re-executes from its last checkpoint
 

@@ -43,13 +43,14 @@ const serverRuntimeConfigSchema = type({
 		recoverOverdueOutboxEntries: pollingDaemonConfigSchema.and({
 			claimIdleTimeoutMs: "number.integer > 0",
 		}),
-		stallUndeliverableRuns: pollingDaemonConfigSchema,
+		stallUndeliverableRuns: pollingDaemonConfigSchema.and({
+			maxAgeMs: "number.integer > 0",
+		}),
 		dueTimersConsumer: {
 			pageSize: "number.integer > 0",
 			overshootMs: "number.integer >= 0",
 		},
 	},
-	undeliverableRunMaxAgeMs: "number.integer > 0",
 	gracefulShutdownTimeoutMs: type("number.integer >= 0").atMost(MAX_TIMER_DELAY_MS),
 });
 
