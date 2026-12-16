@@ -68,38 +68,6 @@ process.on("SIGTERM", async () => {
 
 The `stop()` method on the handle signals the worker to stop accepting new work, waits for active executions to finish (up to `gracefulShutdownTimeoutMs`), then returns. Any workflows that don't complete in time keep their state in the database; once their claims go stale, the server recovers them and other workers pick them up.
 
-## Configuration Reference
-
-Worker configuration is split between **params** (identity), **config** (tuning) and **start options**.
-
-**Params** are passed directly to `worker()`:
-
-| Param | Description |
-|-------|-------------|
-| `workflows` | Workflow versions this worker executes |
-| `subscriber` | Optional subscriber factory for work discovery (default: claims from the server over HTTP). Use `inMemoryQueue()` from `@aikirun/memory` or `redisSubscriber()` from `@aikirun/redis` for push delivery |
-| `config` | Optional tuning settings, listed below |
-
-**Config** settings are passed in the `config` param. See [Runtime Configuration](../guides/configuration.md) for changing them while the worker runs:
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| `maxConcurrentWorkflowRuns` | 1 | Max parallel executions |
-| `gracefulShutdownTimeoutMs` | 5,000 | Shutdown wait time (ms) |
-| `workflowRun.claimRefreshIntervalMs` | 30,000 | How often the worker refreshes its run claim (ms) |
-| `workflowRun.maxInlineWaitMs` | 10 | Task retry delays up to this long (ms) are not durable: the worker waits them out in memory, and the failed attempt is not recorded. Set 0 to make every retry delay durable |
-
-**Start options** are set with the `with()` builder before `start()`:
-
-```typescript
-const handle = aikiWorker.with("pools", ["tenant-acme"]).start(aikiClient);
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `pools` | — | Worker pools to process |
-| `reference.id` | — | Your own ID for this worker, added to its logs |
-
 ## Pluggable Subscribers
 
 By default, workers claim work from the server over HTTP, which requires no setup beyond the Aiki server connection. Two subscribers replace that polling with sub-second push delivery. Which one you want follows from where the worker runs.
@@ -144,6 +112,38 @@ const aikiWorker = worker({
 Both subscribers pair with a publisher on the server: work reaches a worker only if the server is configured to publish to the same broker. See [Server](../architecture/server.md).
 
 You can also implement your own subscriber by providing a function that matches the `CreateSubscriber` type from `@aikirun/types/infra/queue`. See [Subscribers](../architecture/subscribers.md) for how the implementations work and what custom subscribers must provide.
+
+## Configuration
+
+Worker configuration is split between **params** (identity), **config** (tuning) and **start options**.
+
+**Params** are passed directly to `worker()`:
+
+| Param | Description |
+|-------|-------------|
+| `workflows` | Workflow versions this worker executes |
+| `subscriber?` | Subscriber factory for work discovery (default: claims from the server over HTTP). Use `inMemoryQueue()` from `@aikirun/memory` or `redisSubscriber()` from `@aikirun/redis` for push delivery |
+| `config?` | Tuning settings, listed below |
+
+**Config** settings are passed in the `config` param. See [Runtime Configuration](../guides/configuration.md) for changing them while the worker runs:
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `maxConcurrentWorkflowRuns` | 1 | Max parallel executions |
+| `gracefulShutdownTimeoutMs` | 5,000 | Shutdown wait time (ms) |
+| `workflowRun.claimRefreshIntervalMs` | 30,000 | How often the worker refreshes its run claim (ms) |
+| `workflowRun.maxInlineWaitMs` | 10 | Task retry delays up to this long (ms) are not durable: the worker waits them out in memory, and the failed attempt is not recorded. Set 0 to make every retry delay durable |
+
+**Start options** are set with the `with()` builder before `start()`:
+
+```typescript
+const handle = aikiWorker.with("pools", ["tenant-acme"]).start(aikiClient);
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `pools` | — | Worker pools to process |
+| `reference.id` | — | Your own ID for this worker, added to its logs |
 
 ## Next Steps
 

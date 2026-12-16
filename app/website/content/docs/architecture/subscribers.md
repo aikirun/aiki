@@ -140,12 +140,12 @@ const aikiWorker = worker({
 
 The `Subscriber` interface:
 
-| Method | Required | Description |
-|--------|----------|-------------|
-| `getReadyRuns(limit)` | Yes | Fetch up to `limit` ready workflow runs; may block until work arrives |
-| `getNextDelay(params)` | Yes | Return milliseconds to wait before the next call (`no_work` or `retry`) |
-| `heartbeat` | No | `{ send, intervalMs }` — `send(workflowRunId)` renews an in-flight run in your transport (e.g. extending an SQS visibility timeout), called every `intervalMs` |
-| `acknowledge(workflowRunId)` | No | Mark a workflow run as processed in your transport |
+| Method | Description |
+|--------|-------------|
+| `getReadyRuns(limit)` | Fetch up to `limit` ready workflow runs; may block until work arrives |
+| `getNextDelay(params)` | Return milliseconds to wait before the next call (`no_work` or `retry`) |
+| `heartbeat?` | `{ send, intervalMs }` — `send(workflowRunId)` renews an in-flight run in your transport (e.g. extending an SQS visibility timeout), called every `intervalMs` |
+| `acknowledge?(workflowRunId)` | Mark a workflow run as processed in your transport |
 
 If your subscriber blocks inside `getReadyRuns` until work arrives — as the Redis subscriber does — return `0` from `getNextDelay` for `no_work`; the delay between calls only matters for polling subscribers. Give the `retry` variant a real backoff either way: it's applied when `getReadyRuns` fails, and a zero delay there means hammering a failing dependency.
 
