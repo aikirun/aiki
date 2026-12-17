@@ -163,12 +163,10 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 				overshootMs: config.dueTimersConsumer.overshootMs,
 			})
 		),
-		startPollingDaemon(
-			recoverOverdueOutboxEntries,
-			"recover-overdue-outbox-entries",
-			{ repos },
-			(config) => config.recoverOverdueOutboxEntries
-		),
+		startPollingDaemon(recoverOverdueOutboxEntries, "recover-overdue-outbox-entries", { repos }, (config) => ({
+			...config.recoverOverdueOutboxEntries,
+			maxAgeMs: config.stallUndeliverableRuns.maxAgeMs,
+		})),
 		startPollingDaemon(
 			stallUndeliverableRuns,
 			"stall-undeliverable-runs",

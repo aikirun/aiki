@@ -10,7 +10,9 @@ import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import { runConcurrently } from "../lib/concurrency";
 import { createKeysetStreamCursorAdvancer } from "../lib/keyset-stream";
+import { ulidUpperBound } from "../lib/ulid";
 import type { DaemonContext } from "../middleware/context";
+import { stallRunsInTx } from "../service/stall-runs";
 
 export interface RecoverOverdueOutboxEntriesDeps {
 	repos: Repositories;
@@ -32,9 +34,11 @@ const advancePublishedCursor = createKeysetStreamCursorAdvancer<{
 export async function recoverOverdueOutboxEntries(
 	context: DaemonContext,
 	{ repos }: RecoverOverdueOutboxEntriesDeps,
-	config: PageProcessingConfig & { claimIdleTimeoutMs: number }
+	config: PageProcessingConfig & { claimIdleTimeoutMs: number; maxAgeMs: number }
 ): Promise<void> {
-	const { claimIdleTimeoutMs, pageSize, chunk } = config;
+	const { claimIdleTimeoutMs, maxAgeMs, pageSize, chunk } = config;
+	const cutoffMs = Date.now() - maxAgeMs;
+	const maxIdToStall = cutoffMs >= 0 ? ulidUpperBound(cutoffMs) : undefined;
 
 	for await (const staleEntries of streamChunks(
 		(cursor) => repos.workflowRunOutbox.listStaleClaimed(context, { claimIdleTimeoutMs, limit: pageSize, cursor }),
@@ -47,21 +51,44 @@ export async function recoverOverdueOutboxEntries(
 			context,
 			chunkLazy(staleEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {
-				const entryIds: string[] = [];
-				const runIds: string[] = [];
+				const entryIdsToRelease: string[] = [];
+				const runIdsToRelease: string[] = [];
+				const entryIdsToStall: string[] = [];
+				const runIdsToStall: string[] = [];
+
 				for (const { id, workflowRunId } of entriesChunk) {
-					entryIds.push(id);
-					runIds.push(workflowRunId);
+					if (maxIdToStall !== undefined && id <= maxIdToStall) {
+						entryIdsToStall.push(id);
+						runIdsToStall.push(workflowRunId);
+					} else {
+						entryIdsToRelease.push(id);
+						runIdsToRelease.push(workflowRunId);
+					}
 				}
 
-				if (!isNonEmptyArray(entryIds) || !isNonEmptyArray(runIds)) {
-					return;
+				if (isNonEmptyArray(entryIdsToRelease) && isNonEmptyArray(runIdsToRelease)) {
+					const staleClaimRunIds = await repos.transaction(async (txRepos) =>
+						releaseStaleClaimsInTx(
+							spanCtx,
+							{ entryIds: entryIdsToRelease, runIds: runIdsToRelease, claimIdleTimeoutMs },
+							txRepos
+						)
+					);
+					spanCtx.logger.debug("Recovered stale claimed outbox entries", { "aiki.count": staleClaimRunIds.length });
 				}
 
-				const staleClaimRunIds = await repos.transaction(async (txRepos) =>
-					releaseStaleClaimsInTx(spanCtx, { entryIds, runIds, claimIdleTimeoutMs }, txRepos)
-				);
-				spanCtx.logger.debug("Recovered stale claimed outbox entries", { "aiki.count": staleClaimRunIds.length });
+				if (isNonEmptyArray(entryIdsToStall) && isNonEmptyArray(runIdsToStall)) {
+					const stalledRunIds = await repos.transaction(async (txRepos) =>
+						stallStaleClaimedRunsInTx(
+							spanCtx,
+							{ entryIds: entryIdsToStall, runIds: runIdsToStall, claimIdleTimeoutMs },
+							txRepos
+						)
+					);
+					if (isNonEmptyArray(stalledRunIds)) {
+						spanCtx.logger.info("Stalled stale claimed runs", { "aiki.count": stalledRunIds.length });
+					}
+				}
 			},
 			{ concurrency: chunk.maxConcurrency }
 		);
@@ -144,4 +171,24 @@ async function releaseStaleClaimsInTx(
 	}
 
 	return staleClaimRunIds;
+}
+
+async function stallStaleClaimedRunsInTx(
+	context: DaemonContext,
+	params: {
+		entryIds: NonEmptyArray<string>;
+		runIds: NonEmptyArray<string>;
+		claimIdleTimeoutMs: number;
+	},
+	txRepos: TxRepositories
+): Promise<string[]> {
+	// Other transactions lock runs before outbox, so do the same here to prevent deadlocks
+	await txRepos.workflowRun.bulkLock(context, params.runIds);
+
+	const staleRunIds = await txRepos.workflowRunOutbox.deleteStaleClaimed(params.entryIds, params.claimIdleTimeoutMs);
+	if (!isNonEmptyArray(staleRunIds)) {
+		return [];
+	}
+
+	return stallRunsInTx(context, staleRunIds, ["queued", "running"], txRepos);
 }

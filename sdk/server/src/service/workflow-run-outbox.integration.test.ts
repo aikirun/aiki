@@ -14,6 +14,7 @@ const withHarness = createServiceHarness();
 // -1 makes every claimed row stale by arithmetic (claimedAt < now + 1 always holds), so tests
 // never depend on real time elapsing between the claim and the daemon run.
 const EVERY_CLAIM_IS_STALE_MS = -1;
+const ONE_DAY_MS = 24 * 60 * 60 * 1_000;
 
 const EPOCH_MS = 1 as TimestampMs;
 
@@ -203,7 +204,12 @@ describe("claimReady visibility after recovery", () => {
 			await recoverOverdueOutboxEntries(
 				daemonContext,
 				{ repos },
-				{ claimIdleTimeoutMs: EVERY_CLAIM_IS_STALE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
+				{
+					claimIdleTimeoutMs: EVERY_CLAIM_IS_STALE_MS,
+					maxAgeMs: ONE_DAY_MS,
+					pageSize: 100,
+					chunk: { size: 100, maxConcurrency: 10 },
+				}
 			);
 
 			// Both runs are now visible to claimReady.
