@@ -10,7 +10,7 @@ import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factor
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../../../testing/harness";
 import { seedQueuedRun } from "../../../testing/seed/run";
-import type { WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
+import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
 import type { Repositories } from "../types";
 import type {
 	WorkflowRunOutboxRow,
@@ -1001,6 +1001,76 @@ describe("deleteByWorkflowRunIds", () => {
 				})
 			).toEqual(expect.objectContaining({ id: keptRow.id }));
 		}));
+});
+
+describe("deleteStaleClaimed", () => {
+	test("deletes stale claimed rows in the given ids and returns their run ids, leaving fresh and unlisted rows", () =>
+		withHarness(async ({ repos }) => {
+			const staleClaimedAt = 1_000_000;
+			const atCutoffClaimedAt = 1_001_000;
+			const now = 1_006_000;
+			const claimIdleTimeoutMs = 5_000;
+			const staleRow = pendingWorkflowRunOutboxRowFactory.build();
+			const atCutoffRow = pendingWorkflowRunOutboxRowFactory.build();
+			const unlistedStaleRow = pendingWorkflowRunOutboxRowFactory.build();
+			await repos.workflowRunOutbox.createBatch([staleRow, atCutoffRow, unlistedStaleRow]);
+			await withFakeClock(staleClaimedAt, () =>
+				repos.workflowRunOutbox.markClaimed(staleRow.namespaceId, staleRow.workflowRunId as WorkflowRunId)
+			);
+			// now - claimIdleTimeoutMs = 1_001_000: this claim sits exactly on the cutoff.
+			await withFakeClock(atCutoffClaimedAt, () =>
+				repos.workflowRunOutbox.markClaimed(atCutoffRow.namespaceId, atCutoffRow.workflowRunId as WorkflowRunId)
+			);
+			await withFakeClock(staleClaimedAt, () =>
+				repos.workflowRunOutbox.markClaimed(
+					unlistedStaleRow.namespaceId,
+					unlistedStaleRow.workflowRunId as WorkflowRunId
+				)
+			);
+
+			const deletedRunIds = await withFakeClock(now, () =>
+				repos.workflowRunOutbox.deleteStaleClaimed([staleRow.id, atCutoffRow.id], claimIdleTimeoutMs)
+			);
+
+			expect(deletedRunIds).toEqual([staleRow.workflowRunId]);
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: staleRow.namespaceId,
+					workflowRunId: staleRow.workflowRunId,
+				})
+			).toBeNull();
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: atCutoffRow.namespaceId,
+					workflowRunId: atCutoffRow.workflowRunId,
+				})
+			).toEqual(expect.objectContaining({ id: atCutoffRow.id, status: "claimed" }));
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: unlistedStaleRow.namespaceId,
+					workflowRunId: unlistedStaleRow.workflowRunId,
+				})
+			).toEqual(expect.objectContaining({ id: unlistedStaleRow.id, status: "claimed" }));
+		}));
+
+	for (const status of WORKFLOW_RUN_OUTBOX_STATUSES.filter(
+		(status): status is Exclude<WorkflowRunOutboxStatus, "claimed"> => status !== "claimed"
+	)) {
+		test(`leaves a ${status} row untouched`, () =>
+			withHarness(async ({ repos }) => {
+				const { row, columns } = await seedOutboxRowByStatus[status](repos);
+
+				const deletedRunIds = await repos.workflowRunOutbox.deleteStaleClaimed([row.id], -1);
+
+				expect(deletedRunIds).toEqual([]);
+				expect(
+					await repos.workflowRunOutbox.getByWorkflowRunId({
+						namespaceId: row.namespaceId,
+						workflowRunId: row.workflowRunId,
+					})
+				).toEqual(expect.objectContaining({ id: row.id, ...columns }));
+			}));
+	}
 });
 
 describe("deleteByWorkflowRunId", () => {

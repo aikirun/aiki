@@ -870,7 +870,11 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		return result;
 	},
 
-	async bulkTransitionToStalled(_context: DaemonContext, runIds: NonEmptyArray<string>) {
+	async bulkTransitionToStalled(
+		_context: DaemonContext,
+		fromStatuses: NonEmptyArray<"queued" | "running">,
+		runIds: NonEmptyArray<string>
+	) {
 		const result = await db
 			.update(workflowRun)
 			.set({
@@ -881,7 +885,7 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				timeoutAt: null,
 				nextAttemptAt: null,
 			})
-			.where(and(inArray(workflowRun.id, runIds), eq(workflowRun.status, "queued")))
+			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, fromStatuses)))
 			.returning({
 				id: workflowRun.id,
 				namespaceId: workflowRun.namespaceId,
