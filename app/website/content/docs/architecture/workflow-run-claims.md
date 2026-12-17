@@ -15,7 +15,7 @@ The refresh interval is configured on the worker or endpoint:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `workflowRun.claimRefreshIntervalMs` | 30,000 | How often the executor refreshes its claim (ms) |
+| `workflowRun.claimRefreshIntervalMs` | 15,000 | How often the executor refreshes its claim (ms) |
 
 A claim refresh is separate from a subscriber's optional `heartbeat`, which renews a run in the subscriber's own transport (e.g. an SQS visibility timeout). See [Subscribers](./subscribers.md).
 
@@ -28,7 +28,7 @@ When an executor crashes mid-execution:
 3. A healthy executor picks up the released run
 4. The workflow re-executes from its last checkpoint
 
-**`claimIdleTimeoutMs`** is a server-side config, 90 seconds by default. It's how long the server waits after the last claim refresh before treating a run as abandoned. Keep it above the claim refresh interval, so a run only goes idle when an executor actually stops refreshing. The default 90 seconds against 30-second refreshes leaves ample margin. The recovery daemon reads it from the server runtime config under `daemons.recoverOverdueOutboxEntries`. See [Runtime Configuration](../guides/configuration.md).
+**`claimIdleTimeoutMs`** is a server-side config, 45 seconds by default. It's how long the server waits after the last claim refresh before treating a run as abandoned. Keep it above the claim refresh interval, so a run only goes idle when an executor actually stops refreshing. The default 45 seconds against 15-second refreshes lets a claim miss two refreshes before it goes idle. The recovery daemon reads it from the server runtime config under `daemons.recoverOverdueOutboxEntries`. See [Runtime Configuration](../guides/configuration.md).
 
 ## Unanswered Requests
 

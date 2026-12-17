@@ -2,7 +2,7 @@
  * Default idle time after which the server considers a claimed workflow run
  * abandoned and makes it claimable again by other workers.
  */
-export const DEFAULT_CLAIM_IDLE_TIMEOUT_MS = 90_000;
+export const DEFAULT_CLAIM_IDLE_TIMEOUT_MS = 45_000;
 
 /**
  * Interval at which a worker refreshes its claim on a run it is executing.
