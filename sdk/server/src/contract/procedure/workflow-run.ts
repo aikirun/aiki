@@ -26,6 +26,7 @@ import type {
 	WorkflowRunMulticastEventRequestV1,
 	WorkflowRunMulticastEventResponseV1,
 	WorkflowRunSendEventRequestV1,
+	WorkflowRunSetSleepDurationRequestV1,
 	WorkflowRunTransitionStateRequestV1,
 	WorkflowRunTransitionStateResponseV1,
 } from "@aikirun/types/api/workflow-run";
@@ -348,6 +349,17 @@ const hasTerminatedV1: ContractProcedure<WorkflowRunHasTerminatedRequestV1, Work
 		})
 	);
 
+const setSleepDurationV1: ContractProcedure<WorkflowRunSetSleepDurationRequestV1, void> = oc
+	.input(
+		type({
+			id: "string > 0",
+			expectedRevision: "number.integer >= 0",
+			sleepId: "string > 0",
+			durationMs: "0 < number.integer <= 315360000000", // max of 10 years
+		})
+	)
+	.output(type("undefined"));
+
 export const workflowRunContract = {
 	listV1,
 	getByIdV1,
@@ -364,6 +376,7 @@ export const workflowRunContract = {
 	claimReadyV1,
 	claimRefreshV1,
 	hasTerminatedV1,
+	setSleepDurationV1,
 };
 
 export type WorkflowRunContract = typeof workflowRunContract;

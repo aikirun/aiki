@@ -3,10 +3,12 @@ import { asConfigProvider } from "@aikirun/lib/config";
 import { hashInput } from "@aikirun/lib/crypto";
 import { NotFoundError, ValidationError } from "@aikirun/lib/error";
 import { noopLogger } from "@aikirun/lib/logger";
-import { MAX_TIMESTAMP_MS } from "@aikirun/lib/timestamp";
+import { MAX_TIMESTAMP_MS, type TimestampMs } from "@aikirun/lib/timestamp";
 import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
+import type { FakePublisher } from "@aikirun/testing/infra/queue";
 import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { WorkflowRunTransitionStateResponseV1 } from "@aikirun/types/api/workflow-run";
+import type { Database } from "@aikirun/types/infra/db";
 import type { TimerPriorityQueue } from "@aikirun/types/infra/timer";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { TerminalWorkflowRunStatus, WorkflowRunId } from "@aikirun/types/workflow/run";
@@ -25,6 +27,7 @@ import { createWorkflowRunService } from "../service/workflow-run";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../testing/harness";
+import { clearSleepDuration } from "../testing/infra/db/sleep";
 import { seedClaimedRun } from "../testing/seed/run";
 import { seedCompletedTask, seedRunningTask } from "../testing/seed/task";
 
@@ -254,6 +257,133 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			expect(run.eventWaits).toEqual({
 				orderShipped: [expect.objectContaining({ status: "received", data: encodedData, clientCodecApplied: true })],
 			});
+		}));
+
+	test("returns the run's sleeps with their ids and requested durations", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			await repos.sleep.create({
+				id: "01-cooldown",
+				workflowRunId: runId,
+				name: "cooldown",
+				status: "completed",
+				durationMs: 60_000,
+				wakeupAt: 1_000_000 as TimestampMs,
+				completedAt: 1_000_000 as TimestampMs,
+			});
+			await repos.sleep.create({
+				id: "02-cooldown",
+				workflowRunId: runId,
+				name: "cooldown",
+				status: "cancelled",
+				durationMs: 60_000,
+				wakeupAt: 3_000_000 as TimestampMs,
+				cancelledAt: 2_000_000 as TimestampMs,
+			});
+			await clearSleepDuration(db, "02-cooldown");
+
+			const { service } = createService(repos);
+			const run = await service.getWorkflowRunById(context, runId, undefined);
+			expect(run.sleeps).toEqual({
+				cooldown: [
+					{ id: "01-cooldown", status: "completed", durationMs: 60_000, completedAt: 1_000_000 },
+					{ id: "02-cooldown", status: "cancelled", cancelledAt: 2_000_000 },
+				],
+			});
+		}));
+});
+
+describe("WorkflowRunService setSleepDuration", () => {
+	async function seedClaimedRunWithSleepWithoutDuration(deps: {
+		context: NamespaceRequestContext;
+		db: Database;
+		repos: Repositories;
+		publisher: FakePublisher;
+	}) {
+		const { context, db, repos, publisher } = deps;
+		const seeded = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+		await repos.sleep.create({
+			id: "01-cooldown",
+			workflowRunId: seeded.runId,
+			name: "cooldown",
+			status: "completed",
+			durationMs: 60_000,
+			wakeupAt: 1_000_000 as TimestampMs,
+			completedAt: 1_000_000 as TimestampMs,
+		});
+		await clearSleepDuration(db, "01-cooldown");
+		return seeded;
+	}
+
+	test("records the requested duration on a sleep that has none", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRunWithSleepWithoutDuration({
+				context,
+				db,
+				repos,
+				publisher,
+			});
+			const { service } = createService(repos);
+
+			await service.setSleepDuration(context, {
+				id: runId,
+				expectedRevision: revisionWhenClaimed,
+				sleepId: "01-cooldown",
+				durationMs: 90_000,
+			});
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: 90_000 }),
+			]);
+		}));
+
+	test("rejects a stale revision and leaves the sleep without a duration", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRunWithSleepWithoutDuration({
+				context,
+				db,
+				repos,
+				publisher,
+			});
+			const { service } = createService(repos);
+
+			await expect(
+				service.setSleepDuration(context, {
+					id: runId,
+					expectedRevision: revisionWhenClaimed - 1,
+					sleepId: "01-cooldown",
+					durationMs: 90_000,
+				})
+			).rejects.toThrow(WorkflowRunRevisionConflictError);
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: null }),
+			]);
+		}));
+
+	test("throws not found for a run in another namespace and leaves the sleep without a duration", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRunWithSleepWithoutDuration({
+				context,
+				db,
+				repos,
+				publisher,
+			});
+			const { service } = createService(repos);
+			const otherNamespaceContext = namespaceRequestContextFactory.build();
+
+			await expect(
+				service.setSleepDuration(otherNamespaceContext, {
+					id: runId,
+					expectedRevision: revisionWhenClaimed,
+					sleepId: "01-cooldown",
+					durationMs: 90_000,
+				})
+			).rejects.toThrow(NotFoundError);
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: null }),
+			]);
 		}));
 });
 

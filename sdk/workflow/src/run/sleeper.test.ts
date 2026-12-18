@@ -63,7 +63,7 @@ describe("createSleeper", () => {
 		test("suspends again without a transition when the recorded sleep is still sleeping", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ status: "sleeping", wakeupAt: 0 }] },
+					sleeps: { nap: [{ id: "sleep-1", status: "sleeping", durationMs: 60_000, wakeupAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
@@ -73,7 +73,7 @@ describe("createSleeper", () => {
 		test("returns cancelled when the recorded sleep was cancelled", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ status: "cancelled", cancelledAt: 0 }] },
+					sleeps: { nap: [{ id: "sleep-2", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
@@ -83,17 +83,53 @@ describe("createSleeper", () => {
 		test("returns not-cancelled when the recorded sleep completed", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ status: "completed", durationMs: 60_000, completedAt: 0 }] },
+					sleeps: { nap: [{ id: "sleep-3", status: "completed", durationMs: 60_000, completedAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
 				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: false });
 			}));
 
+		test("records the call's duration on a recorded sleep that has none", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({
+					revision: 3,
+					sleeps: { nap: [{ id: "sleep-without-duration", status: "completed", completedAt: 0 }] },
+				});
+				const sleep = createTestSleeper(client, record);
+
+				client.api.workflowRun.setSleepDurationV1.once({
+					id: record.id,
+					expectedRevision: 3,
+					sleepId: "sleep-without-duration",
+					durationMs: 90_000,
+				});
+
+				expect(await sleep("nap", { seconds: 90 })).toEqual({ cancelled: false });
+			}));
+
+		test("returns the recorded outcome and goes on when recording the call's duration fails", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({
+					revision: 3,
+					sleeps: { nap: [{ id: "sleep-without-duration", status: "cancelled", cancelledAt: 0 }] },
+				});
+				const handle = workflowRunHandle(client, record);
+				const sleep = createSleeper(handle, client.logger);
+
+				client.api.workflowRun.setSleepDurationV1.rejectsOnce(
+					{ id: record.id, expectedRevision: 3, sleepId: "sleep-without-duration", durationMs: 90_000 },
+					new Error("fetch failed")
+				);
+
+				expect(await sleep("nap", { seconds: 90 })).toEqual({ cancelled: true });
+				expect(() => handle[INTERNAL].assertExecutionAllowed()).not.toThrow();
+			}));
+
 		test("does not sleep again when the duration grew after the sleep completed", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ status: "completed", durationMs: 60_000, completedAt: 0 }] },
+					sleeps: { nap: [{ id: "sleep-4", status: "completed", durationMs: 60_000, completedAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
@@ -107,8 +143,8 @@ describe("createSleeper", () => {
 				const record = runningWorkflowRunRecordFactory.build({
 					sleeps: {
 						nap: [
-							{ status: "completed", durationMs: 60_000, completedAt: 0 },
-							{ status: "cancelled", cancelledAt: 1 },
+							{ id: "sleep-5", status: "completed", durationMs: 60_000, completedAt: 0 },
+							{ id: "sleep-6", status: "cancelled", durationMs: 60_000, cancelledAt: 1 },
 						],
 					},
 				});
@@ -122,8 +158,8 @@ describe("createSleeper", () => {
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
 					sleeps: {
-						nap: [{ status: "cancelled", cancelledAt: 0 }],
-						bath: [{ status: "completed", durationMs: 60_000, completedAt: 1 }],
+						nap: [{ id: "sleep-7", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }],
+						bath: [{ id: "sleep-8", status: "completed", durationMs: 60_000, completedAt: 1 }],
 					},
 				});
 				const sleep = createTestSleeper(client, record);

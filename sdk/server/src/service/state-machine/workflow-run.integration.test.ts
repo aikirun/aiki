@@ -395,7 +395,7 @@ describe("WorkflowRunStateMachine task-retry suspension", () => {
 });
 
 describe("WorkflowRunStateMachine sleep lifecycle", () => {
-	test("entering sleeping state creates an active sleep row", () =>
+	test("entering sleeping state creates an active sleep row with the requested duration", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
 				namespaceRequestContext: context,
@@ -421,7 +421,9 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			});
 
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
-			expect(sleeps).toEqual([expect.objectContaining({ workflowRunId: runId, name: "nap", status: "sleeping" })]);
+			expect(sleeps).toEqual([
+				expect.objectContaining({ workflowRunId: runId, name: "nap", status: "sleeping", durationMs: 60_000 }),
+			]);
 
 			const run = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });
 			expect(run).toEqual(

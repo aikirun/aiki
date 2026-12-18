@@ -158,7 +158,6 @@ export function RunDetail() {
 		return buildTimelineLookups(
 			transitions.transitions,
 			currentRun.eventWaits,
-			currentRun.sleeps,
 			childWorkflowRuns,
 			currentRun.childWorkflowRunWaits,
 			taskById

@@ -3,6 +3,7 @@ import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
 import { createServiceHarness } from "../../../testing/harness";
+import { clearSleepDuration } from "../../../testing/infra/db/sleep";
 import { seedClaimedRun, seedSleepingRun } from "../../../testing/seed/run";
 
 const withHarness = createServiceHarness();
@@ -25,6 +26,7 @@ describe("sleep repository create", () => {
 					workflowRunId: runId,
 					name: "warmup",
 					status: "sleeping",
+					durationMs: 60_000,
 					wakeupAt: (wakeupAt + 1) as TimestampMs,
 				})
 			).rejects.toThrow();
@@ -47,6 +49,7 @@ describe("sleep repository listByWorkflowRunId", () => {
 				workflowRunId: runId,
 				name: "warmup",
 				status: "cancelled",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				cancelledAt: 2_000_000 as TimestampMs,
 			});
@@ -55,6 +58,7 @@ describe("sleep repository listByWorkflowRunId", () => {
 				workflowRunId: runId,
 				name: "cooldown",
 				status: "completed",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				completedAt: 3_000_000 as TimestampMs,
 			});
@@ -62,6 +66,83 @@ describe("sleep repository listByWorkflowRunId", () => {
 			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
 				expect.objectContaining({ id: "01-completed-sleep", workflowRunId: runId, status: "completed" }),
 				expect.objectContaining({ id: "02-cancelled-sleep", workflowRunId: runId, status: "cancelled" }),
+			]);
+		}));
+});
+
+describe("sleep repository setMissingDuration", () => {
+	test("sets the duration of a sleep that has none", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			await repos.sleep.create({
+				id: "01-cooldown",
+				workflowRunId: runId,
+				name: "cooldown",
+				status: "completed",
+				durationMs: 60_000,
+				wakeupAt: 1_000_000 as TimestampMs,
+				completedAt: 2_000_000 as TimestampMs,
+			});
+			await clearSleepDuration(db, "01-cooldown");
+
+			await repos.sleep.setMissingDuration({
+				id: "01-cooldown",
+				workflowRunId: runId as WorkflowRunId,
+				durationMs: 90_000,
+			});
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: 90_000 }),
+			]);
+		}));
+
+	test("leaves a sleep that has a duration unchanged", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			await repos.sleep.create({
+				id: "01-cooldown",
+				workflowRunId: runId,
+				name: "cooldown",
+				status: "completed",
+				durationMs: 60_000,
+				wakeupAt: 1_000_000 as TimestampMs,
+				completedAt: 2_000_000 as TimestampMs,
+			});
+
+			await repos.sleep.setMissingDuration({
+				id: "01-cooldown",
+				workflowRunId: runId as WorkflowRunId,
+				durationMs: 90_000,
+			});
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: 60_000 }),
+			]);
+		}));
+
+	test("leaves the sleep alone when it belongs to another run", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			const otherRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			await repos.sleep.create({
+				id: "01-cooldown",
+				workflowRunId: runId,
+				name: "cooldown",
+				status: "completed",
+				durationMs: 60_000,
+				wakeupAt: 1_000_000 as TimestampMs,
+				completedAt: 2_000_000 as TimestampMs,
+			});
+			await clearSleepDuration(db, "01-cooldown");
+
+			await repos.sleep.setMissingDuration({
+				id: "01-cooldown",
+				workflowRunId: otherRun.runId as WorkflowRunId,
+				durationMs: 90_000,
+			});
+
+			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
+				expect.objectContaining({ id: "01-cooldown", durationMs: null }),
 			]);
 		}));
 });
@@ -75,6 +156,7 @@ describe("sleep repository update", () => {
 				workflowRunId: runId,
 				name: "cooldown",
 				status: "sleeping",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 			});
 			const completedAt = 2_000_000 as TimestampMs;
@@ -94,6 +176,7 @@ describe("sleep repository update", () => {
 				workflowRunId: runId,
 				name: "cooldown",
 				status: "sleeping",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 			});
 			const cancelledAt = 2_000_000 as TimestampMs;
@@ -118,6 +201,7 @@ describe("sleep repository bulkCompleteByWorkflowRunIds", () => {
 				workflowRunId: sleepingRun.runId,
 				name: "warmup",
 				status: "cancelled",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				cancelledAt: 2_000_000 as TimestampMs,
 			});
@@ -126,6 +210,7 @@ describe("sleep repository bulkCompleteByWorkflowRunIds", () => {
 				workflowRunId: sleepingRun.runId,
 				name: "stretch",
 				status: "completed",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				completedAt: 2_000_000 as TimestampMs,
 			});
@@ -173,6 +258,7 @@ describe("sleep repository bulkCancelByWorkflowRunIds", () => {
 				workflowRunId: sleepingRun.runId,
 				name: "warmup",
 				status: "cancelled",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				cancelledAt: 2_000_000 as TimestampMs,
 			});
@@ -181,6 +267,7 @@ describe("sleep repository bulkCancelByWorkflowRunIds", () => {
 				workflowRunId: sleepingRun.runId,
 				name: "stretch",
 				status: "completed",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				completedAt: 2_000_000 as TimestampMs,
 			});
@@ -228,6 +315,7 @@ describe("sleep repository getActiveByWorkflowRunIdAndName", () => {
 				workflowRunId: runId,
 				name: "cooldown",
 				status: "cancelled",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				cancelledAt: 2_000_000 as TimestampMs,
 			});
@@ -236,6 +324,7 @@ describe("sleep repository getActiveByWorkflowRunIdAndName", () => {
 				workflowRunId: runId,
 				name: "warmup",
 				status: "completed",
+				durationMs: 60_000,
 				wakeupAt: 1_000_000 as TimestampMs,
 				completedAt: 2_000_000 as TimestampMs,
 			});

@@ -13,6 +13,7 @@ import type {
 	WorkflowRunListResponseV1,
 	WorkflowRunListTransitionsRequestV1,
 	WorkflowRunReference,
+	WorkflowRunSetSleepDurationRequestV1,
 } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
@@ -312,6 +313,24 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 			throw new NotFoundError(`Workflow run not found: ${runId}`);
 		}
 		return { terminated: isTerminalWorkflowRunStatus(run.status) };
+	},
+
+	async setSleepDuration(context: NamespaceRequestContext, request: WorkflowRunSetSleepDurationRequestV1) {
+		const runId = request.id as WorkflowRunId;
+		await repos.transaction(async (txRepos) => {
+			const run = await txRepos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId }, { lock: "share" });
+			if (!run) {
+				throw new NotFoundError(`Workflow run not found: ${runId}`);
+			}
+			if (run.revision !== request.expectedRevision) {
+				throw new WorkflowRunRevisionConflictError(runId, request.expectedRevision);
+			}
+			await txRepos.sleep.setMissingDuration({
+				id: request.sleepId,
+				workflowRunId: runId,
+				durationMs: request.durationMs,
+			});
+		});
 	},
 });
 
@@ -624,20 +643,21 @@ function buildSleepsByName(sleepRows: SleepRow[]): Record<string, Sleep[]> {
 			sleepsByName[row.name] = sleeps;
 		}
 
+		const sleepBase: Pick<Sleep, "id" | "durationMs"> = { id: row.id };
+		if (row.durationMs !== null) {
+			sleepBase.durationMs = row.durationMs;
+		}
+
 		switch (row.status) {
 			case "sleeping":
-				sleeps.push({ status: row.status, wakeupAt: row.wakeupAt });
+				sleeps.push({ ...sleepBase, status: row.status, wakeupAt: row.wakeupAt });
 				break;
 			case "completed": {
 				const { completedAt } = row;
 				if (completedAt === null) {
 					throw Error(`Sleep ${row.id} completed but no completedAt timestamp`);
 				}
-				sleeps.push({
-					status: row.status,
-					durationMs: completedAt - row.createdAt,
-					completedAt: completedAt,
-				});
+				sleeps.push({ ...sleepBase, status: row.status, completedAt });
 				break;
 			}
 			case "cancelled": {
@@ -645,7 +665,7 @@ function buildSleepsByName(sleepRows: SleepRow[]): Record<string, Sleep[]> {
 				if (cancelledAt === null) {
 					throw Error(`Sleep ${row.id} cancelled but no cancelledAt timestamp`);
 				}
-				sleeps.push({ status: row.status, cancelledAt: cancelledAt });
+				sleeps.push({ ...sleepBase, status: row.status, cancelledAt });
 				break;
 			}
 			default:

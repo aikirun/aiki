@@ -1,0 +1,1 @@
+ALTER TABLE "sleep" ADD COLUMN "duration_ms" bigint;

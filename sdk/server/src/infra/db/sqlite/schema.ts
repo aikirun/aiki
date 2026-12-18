@@ -328,6 +328,7 @@ export const sleep = sqliteTable(
 		name: text("name").notNull(),
 		status: text("status", { enum: SLEEP_STATUSES }).notNull(),
 
+		durationMs: integer("duration_ms"),
 		wakeupAt: timestampMs("wakeup_at").notNull(),
 		completedAt: timestampMs("completed_at"),
 		cancelledAt: timestampMs("cancelled_at"),

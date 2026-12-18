@@ -46,6 +46,24 @@ export function createSleeper(handle: WorkflowRunHandle<unknown, unknown>, logge
 				throw new WorkflowRunSuspendedError(handle.run.id as WorkflowRunId);
 			}
 
+			if (existingSleep.durationMs === undefined) {
+				// A failed write leaves the sleep without a duration, and the run's next replay records it.
+				try {
+					await handle[INTERNAL].client.api.workflowRun.setSleepDurationV1({
+						id: handle.run.id,
+						expectedRevision: handle.run.revision,
+						sleepId: existingSleep.id,
+						durationMs,
+					});
+				} catch (err) {
+					logger.warn("Failed to record the sleep's duration", {
+						err,
+						"aiki.sleepName": sleepName,
+						"aiki.sleepId": existingSleep.id,
+					});
+				}
+			}
+
 			if (existingSleep.status === "sleeping") {
 				logger.debug("Already sleeping", {
 					"aiki.sleepName": sleepName,
