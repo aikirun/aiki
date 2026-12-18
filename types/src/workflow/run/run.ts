@@ -194,7 +194,6 @@ export interface WorkflowRunStatePaused extends WorkflowRunStateBase {
 
 export interface WorkflowRunStateSleeping extends WorkflowRunStateBase {
 	status: "sleeping";
-	sleepName: string;
 	durationMs: number;
 	wakeupAt: number;
 }

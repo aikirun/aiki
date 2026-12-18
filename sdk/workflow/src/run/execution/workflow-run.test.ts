@@ -81,7 +81,7 @@ describe("executeWorkflowRun", () => {
 			WorkflowRunFailedError: () => new WorkflowRunFailedError("run-1" as WorkflowRunId, 1),
 			WorkflowRunRevisionConflictError: () => new WorkflowRunRevisionConflictError("run-1" as WorkflowRunId),
 			NonDeterminismError: () =>
-				new NonDeterminismError("run-1" as WorkflowRunId, 1, { taskIds: [], childWorkflowRunIds: [] }),
+				new NonDeterminismError("run-1" as WorkflowRunId, 1, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
 		};
 
 		for (const [name, createControlFlowError] of Object.entries(createControlFlowErrorByName)) {

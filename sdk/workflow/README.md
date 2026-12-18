@@ -25,7 +25,7 @@ export const onboardingWorkflow = workflow({ name: "user-onboarding" });
 export const onboardingWorkflowV1 = onboardingWorkflow.v("1.0.0", {
 	async handler(run, input: { email: string }) {
 		await sendEmail.start(run, { email: input.email, message: "Welcome!" });
-		await run.sleep("welcome-delay", { days: 1 });
+		await run.sleep({ days: 1 });
 		return { success: true };
 	},
 });

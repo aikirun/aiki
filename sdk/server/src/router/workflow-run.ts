@@ -106,9 +106,5 @@ export function createWorkflowRunRouter(deps: WorkflowRunRouterDeps) {
 		hasTerminatedV1: os.hasTerminatedV1.handler(async ({ input: request, context }) => {
 			return workflowRunService.hasTerminated(context, request.id);
 		}),
-
-		setSleepDurationV1: os.setSleepDurationV1.handler(async ({ input: request, context }) => {
-			await workflowRunService.setSleepDuration(context, request);
-		}),
 	});
 }

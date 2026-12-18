@@ -26,7 +26,7 @@ describe("isControlFlowError", () => {
 		WorkflowRunRevisionConflictError: new WorkflowRunRevisionConflictError(runId),
 		WorkflowRunFailedError: new WorkflowRunFailedError(runId, 1),
 		WorkflowRunNotExecutableError: new WorkflowRunNotExecutableError(runId, "paused"),
-		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [] }),
+		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
 		ClientCodecMissingError: new ClientCodecMissingError(runId),
 		WorkflowDefinitionCodecMissingError: new WorkflowDefinitionCodecMissingError(runId, "input"),
 		TaskDefinitionOutputCodecMissingError: new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),

@@ -1,5 +1,6 @@
 import type {
 	ChildWorkflowRunInfo,
+	SleepCompleted,
 	WorkflowRunRecord,
 	WorkflowRunState,
 	WorkflowRunStatePaused,
@@ -15,7 +16,7 @@ export const workflowRunStateByStatus: {
 	queued: { status: "queued", reason: "new" },
 	running: { status: "running" },
 	paused: { status: "paused" },
-	sleeping: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: 0 },
+	sleeping: { status: "sleeping", durationMs: 60_000, wakeupAt: 0 },
 	awaiting_event: { status: "awaiting_event", eventName: "order-shipped" },
 	awaiting_retry: {
 		status: "awaiting_retry",
@@ -39,6 +40,13 @@ export const childWorkflowRunInfoFactory = Factory.define<ChildWorkflowRunInfo>(
 	name: "child-run",
 	versionId: "1.0.0",
 	inputHash: "hash",
+}));
+
+export const completedSleepFactory = Factory.define<SleepCompleted>(({ sequence }) => ({
+	id: `sleep-${sequence}`,
+	status: "completed",
+	durationMs: 60_000,
+	completedAt: 0,
 }));
 
 const baseWorkflowRunRecord = (sequence: number): Omit<WorkflowRunRecord, "state"> => ({

@@ -208,14 +208,13 @@ async function transitionStateInTx(
 	toState = updatedRun.state;
 
 	if (fromState.status === "sleeping" && (toState.status === "scheduled" || toState.status === "cancelled")) {
-		await cancelSleep(runId, fromState.sleepName, now, txRepos);
+		await txRepos.sleep.bulkCancelByWorkflowRunIds([runId], now);
 	}
 
 	if (toState.status === "sleeping") {
 		await txRepos.sleep.create({
 			id: ulid(),
 			workflowRunId: runId,
-			name: toState.sleepName,
 			status: "sleeping",
 			durationMs: toState.durationMs,
 			wakeupAt: toState.wakeupAt as TimestampMs,
@@ -277,18 +276,6 @@ async function transitionStateInTx(
 	}
 
 	return { revision: updatedRun.revision, state: toState, attempts: run.attempts };
-}
-
-async function cancelSleep(runId: WorkflowRunId, sleepName: string, now: TimestampMs, txRepos: TxRepositories) {
-	const activeSleep = await txRepos.sleep.getActiveByWorkflowRunIdAndName(runId, sleepName);
-	if (!activeSleep) {
-		return;
-	}
-
-	await txRepos.sleep.update(activeSleep.id, {
-		status: "cancelled",
-		cancelledAt: now,
-	});
 }
 
 async function updateWorkflowRun(
@@ -456,7 +443,6 @@ export function convertDurationToTimestamp(
 		assertIsValidTimestamp(wakeupAt);
 		return {
 			status: request.status,
-			sleepName: request.sleepName,
 			durationMs: request.durationMs,
 			wakeupAt,
 		};

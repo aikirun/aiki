@@ -27,10 +27,7 @@ describe("processImminentSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			const { runId, revisionWhenAsleep } = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 
 			await processImminentSleepElapsedRuns(
@@ -59,10 +56,7 @@ describe("processImminentSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			const { runId } = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 
 			const scannedAt = Date.now();
@@ -83,7 +77,6 @@ describe("processImminentSleepElapsedRuns", () => {
 			expect(await repos.sleep.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
-					name: "cool-down",
 					status: "completed",
 					completedAt: scannedAt,
 					cancelledAt: null,
@@ -95,10 +88,7 @@ describe("processImminentSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			const { runId, revisionWhenAsleep, attemptsWhenClaimed } = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 
 			await processImminentSleepElapsedRuns(
@@ -141,7 +131,7 @@ describe("processImminentSleepElapsedRuns", () => {
 			const { runId, wakeupAt } = await withFakeClock(EPOCH_MS, () =>
 				seedSleepingRun(
 					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 },
+					{ durationMs: 1 },
 					{ options: { priority: 2 } }
 				)
 			);
@@ -178,10 +168,7 @@ describe("processImminentSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			const { runId } = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 
 			await processImminentSleepElapsedRuns(
@@ -209,10 +196,7 @@ describe("processImminentSleepElapsedRuns", () => {
 			const { context, repos, publisher } = deps;
 			const scannedAt = 1_000_000;
 			const { runId, revisionWhenAsleep } = await withFakeClock(scannedAt, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 
 			await withFakeClock(scannedAt, () =>
@@ -252,15 +236,12 @@ describe("processImminentSleepElapsedRuns", () => {
 			const { context, repos, publisher } = deps;
 			const scannedAt = 1_000_000;
 			const dueRun = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 			const imminentRun = await withFakeClock(scannedAt, () =>
 				seedSleepingRun(
 					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: ONE_HOUR_MS }
+					{ durationMs: ONE_HOUR_MS }
 				)
 			);
 
@@ -313,10 +294,7 @@ describe("processImminentSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			await withFakeClock(1_000_000, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 30_000 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 30_000 })
 			);
 
 			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
@@ -350,9 +328,9 @@ describe("processImminentSleepElapsedRuns", () => {
 			const { context, repos, publisher } = deps;
 			const seedDeps = { daemonContext: context, namespaceRequestContext, repos, publisher };
 			const sleepingRuns = await withFakeClock(EPOCH_MS, async () => [
-				await seedSleepingRun(seedDeps, { sleepName: "cool-down", durationMs: 1 }),
-				await seedSleepingRun(seedDeps, { sleepName: "cool-down", durationMs: 1 }),
-				await seedSleepingRun(seedDeps, { sleepName: "cool-down", durationMs: 1 }),
+				await seedSleepingRun(seedDeps, { durationMs: 1 }),
+				await seedSleepingRun(seedDeps, { durationMs: 1 }),
+				await seedSleepingRun(seedDeps, { durationMs: 1 }),
 			]);
 
 			await processImminentSleepElapsedRuns(
@@ -380,12 +358,8 @@ describe("queueSleepElapsedRuns", () => {
 		withHarness(async (deps) => {
 			const { context, repos, publisher } = deps;
 			const seedDeps = { daemonContext: context, namespaceRequestContext, repos, publisher };
-			const runA = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(seedDeps, { sleepName: "cool-down", durationMs: 1 })
-			);
-			const runB = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(seedDeps, { sleepName: "cool-down", durationMs: 1 })
-			);
+			const runA = await withFakeClock(EPOCH_MS, () => seedSleepingRun(seedDeps, { durationMs: 1 }));
+			const runB = await withFakeClock(EPOCH_MS, () => seedSleepingRun(seedDeps, { durationMs: 1 }));
 
 			const listedRuns = await repos.workflowRun.listSleepElapsedRuns(context, END_OF_TIME, 100);
 			expect(listedRuns.map((run) => run.id).sort()).toEqual([runA.runId, runB.runId].sort());
