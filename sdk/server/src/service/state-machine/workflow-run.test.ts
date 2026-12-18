@@ -132,9 +132,8 @@ describe("convertDurationToTimestamp", () => {
 	});
 
 	test("sleeping: durationMs is kept and becomes an absolute wakeupAt", () => {
-		expect(convertDurationToTimestamp({ status: "sleeping", sleepName: "nap", durationMs: 500 }, now)).toEqual({
+		expect(convertDurationToTimestamp({ status: "sleeping", durationMs: 500 }, now)).toEqual({
 			status: "sleeping",
-			sleepName: "nap",
 			durationMs: 500,
 			wakeupAt: 1_500,
 		});
@@ -249,7 +248,7 @@ describe("convertDurationToTimestamp", () => {
 
 	Object.entries({
 		scheduled: (durationMs) => ({ status: "scheduled", reason: "event", scheduledInMs: durationMs }),
-		sleeping: (durationMs) => ({ status: "sleeping", sleepName: "nap", durationMs }),
+		sleeping: (durationMs) => ({ status: "sleeping", durationMs }),
 		awaiting_retry: (durationMs) => ({
 			status: "awaiting_retry",
 			cause: "task",

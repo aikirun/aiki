@@ -13,7 +13,6 @@ import type {
 	WorkflowRunListResponseV1,
 	WorkflowRunListTransitionsRequestV1,
 	WorkflowRunReference,
-	WorkflowRunSetSleepDurationRequestV1,
 } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
@@ -314,24 +313,6 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 		}
 		return { terminated: isTerminalWorkflowRunStatus(run.status) };
 	},
-
-	async setSleepDuration(context: NamespaceRequestContext, request: WorkflowRunSetSleepDurationRequestV1) {
-		const runId = request.id as WorkflowRunId;
-		await repos.transaction(async (txRepos) => {
-			const run = await txRepos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId }, { lock: "share" });
-			if (!run) {
-				throw new NotFoundError(`Workflow run not found: ${runId}`);
-			}
-			if (run.revision !== request.expectedRevision) {
-				throw new WorkflowRunRevisionConflictError(runId, request.expectedRevision);
-			}
-			await txRepos.sleep.setMissingDuration({
-				id: request.sleepId,
-				workflowRunId: runId,
-				durationMs: request.durationMs,
-			});
-		});
-	},
 });
 
 export type WorkflowRunService = ReturnType<typeof createWorkflowRunService>;
@@ -593,7 +574,7 @@ async function getWorkflowRun(
 		attempts: run.attempts,
 		state,
 		tasks: buildTasksByAddress(taskRows),
-		sleeps: buildSleepsByName(sleepRows),
+		sleeps: buildSleepsByDuration(sleepRows),
 		eventWaits: buildEventWaitsByName(eventWaitRows),
 		childWorkflowRuns: buildChildWorkflowRunsByAddress(childRunRows),
 		childWorkflowRunWaits: buildChildWorkflowRunWaitsByRunId(childWorkflowRunWaitRows),
@@ -633,39 +614,35 @@ function buildTasksByAddress(
 	return tasksByAddress;
 }
 
-function buildSleepsByName(sleepRows: SleepRow[]): Record<string, Sleep[]> {
-	const sleepsByName: Record<string, Sleep[]> = {};
+function buildSleepsByDuration(sleepRows: SleepRow[]): Record<string, Sleep[]> {
+	const sleepsByDuration: Record<string, Sleep[]> = {};
 
 	for (const row of sleepRows) {
-		let sleeps = sleepsByName[row.name];
+		const { id, durationMs } = row;
+		let sleeps = sleepsByDuration[durationMs];
 		if (!sleeps) {
 			sleeps = [];
-			sleepsByName[row.name] = sleeps;
-		}
-
-		const sleepBase: Pick<Sleep, "id" | "durationMs"> = { id: row.id };
-		if (row.durationMs !== null) {
-			sleepBase.durationMs = row.durationMs;
+			sleepsByDuration[durationMs] = sleeps;
 		}
 
 		switch (row.status) {
 			case "sleeping":
-				sleeps.push({ ...sleepBase, status: row.status, wakeupAt: row.wakeupAt });
+				sleeps.push({ id, durationMs, status: row.status, wakeupAt: row.wakeupAt });
 				break;
 			case "completed": {
 				const { completedAt } = row;
 				if (completedAt === null) {
-					throw Error(`Sleep ${row.id} completed but no completedAt timestamp`);
+					throw Error(`Sleep ${id} completed but no completedAt timestamp`);
 				}
-				sleeps.push({ ...sleepBase, status: row.status, completedAt });
+				sleeps.push({ id, durationMs, status: row.status, completedAt });
 				break;
 			}
 			case "cancelled": {
 				const { cancelledAt } = row;
 				if (cancelledAt === null) {
-					throw Error(`Sleep ${row.id} cancelled but no cancelledAt timestamp`);
+					throw Error(`Sleep ${id} cancelled but no cancelledAt timestamp`);
 				}
-				sleeps.push({ ...sleepBase, status: row.status, cancelledAt });
+				sleeps.push({ id, durationMs, status: row.status, cancelledAt });
 				break;
 			}
 			default:
@@ -673,7 +650,7 @@ function buildSleepsByName(sleepRows: SleepRow[]): Record<string, Sleep[]> {
 		}
 	}
 
-	return sleepsByName;
+	return sleepsByDuration;
 }
 
 function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, EventWait[]> {

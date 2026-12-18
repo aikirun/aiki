@@ -381,7 +381,7 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 			);
 			const sleeping = await seedSleepingRun(
 				{ repos, namespaceRequestContext: context, publisher },
-				{ sleepName: "restockDelay", durationMs: 60_000 }
+				{ durationMs: 60_000 }
 			);
 
 			const result = await createService(repos).multicastEventToWorkflowRuns(context, {
@@ -411,12 +411,11 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 						status: "sleeping",
 						revision: sleeping.revisionWhenAsleep,
 					}),
-					state: { status: "sleeping", sleepName: "restockDelay", durationMs: 60_000, wakeupAt: sleeping.wakeupAt },
+					state: { status: "sleeping", durationMs: 60_000, wakeupAt: sleeping.wakeupAt },
 				})
 			);
 			expect(await repos.sleep.listByWorkflowRunId(sleeping.runId)).toEqual([
 				expect.objectContaining({
-					name: "restockDelay",
 					status: "sleeping",
 					wakeupAt: sleeping.wakeupAt,
 					completedAt: null,

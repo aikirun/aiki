@@ -10,6 +10,7 @@ import type { TaskInfo } from "@aikirun/types/workflow/task";
 import { memo, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { formatDuration } from "./timeline-lookups";
 import { useTask } from "../../api/hooks";
 import {
 	edge,
@@ -122,8 +123,8 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 			{sleepEntries.length > 0 && (
 				<>
 					<SectionHeader label="Sleeps" />
-					{sleepEntries.map(([name, sleeps]) => (
-						<SleepRow key={name} name={name} sleeps={sleeps} />
+					{sleepEntries.map(([durationKey, sleeps]) => (
+						<SleepRow key={durationKey} durationMs={Number(durationKey)} sleeps={sleeps} />
 					))}
 				</>
 			)}
@@ -566,7 +567,8 @@ function ChildWorkflowResolvedPre({ wait }: { wait: TerminalChildWait }) {
 
 // ── Sleeps ────────────────────────────────────────────────────────────────────
 
-function SleepRow({ name, sleeps }: { name: string; sleeps: Sleep[] }) {
+function SleepRow({ durationMs, sleeps }: { durationMs: number; sleeps: Sleep[] }) {
+	const label = formatDuration(durationMs);
 	const activeSleep = sleeps.find((s) => s.status === "sleeping");
 	const wakeupAt = activeSleep?.status === "sleeping" ? activeSleep.wakeupAt : undefined;
 
@@ -597,7 +599,7 @@ function SleepRow({ name, sleeps }: { name: string; sleeps: Sleep[] }) {
 				<path d="M4 2h8M4 14h8M5 2v2.5a3 3 0 0 0 3 3 3 3 0 0 0 3-3V2M5 14v-2.5a3 3 0 0 1 3-3 3 3 0 0 1 3 3V14" />
 			</svg>
 			<span
-				title={name}
+				title={label}
 				style={{
 					fontFamily: "var(--mono)",
 					fontSize: 12,
@@ -610,7 +612,7 @@ function SleepRow({ name, sleeps }: { name: string; sleeps: Sleep[] }) {
 					whiteSpace: "nowrap",
 				}}
 			>
-				{name}
+				{label}
 			</span>
 			<span style={{ flex: 1 }} />
 			{wakeupAt !== undefined && <SleepCountdown wakeupAt={wakeupAt} />}

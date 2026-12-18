@@ -1,7 +1,7 @@
 import type { TaskStateTransition, WorkflowRunStateTransition } from "@aikirun/types/workflow/state-transition";
 import { Link } from "react-router-dom";
 
-import type { ScheduledContext, TimelineLookups } from "./timeline-lookups";
+import { formatDuration, type ScheduledContext, type TimelineLookups } from "./timeline-lookups";
 import { edge, TASK_STATUS_COLORS, WORKFLOW_RUN_STATUS_COLORS } from "../../constants/status-colors";
 import { WORKFLOW_STATUS_CONFIG } from "../../constants/workflow-status";
 import { card, eyebrow } from "../common/ui";
@@ -238,7 +238,9 @@ function TimelineItem({
 
 		if (transition.state.status === "sleeping") {
 			inlineContext = (
-				<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>{transition.state.sleepName}</span>
+				<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>
+					{formatDuration(transition.state.durationMs)}
+				</span>
 			);
 		} else if (transition.state.status === "awaiting_event") {
 			inlineContext = (

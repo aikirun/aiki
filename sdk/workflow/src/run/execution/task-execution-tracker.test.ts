@@ -84,20 +84,20 @@ describe("taskExecutionTracker", () => {
 				{
 					type: "optimistic",
 					id: record.id,
-					state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+					state: { status: "sleeping", durationMs: 60_000 },
 					expectedRevision: 3,
 				},
 				{
 					revision: 4,
-					state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: 60_001 },
+					state: { status: "sleeping", durationMs: 60_000, wakeupAt: 60_001 },
 					attempts: 1,
 				}
 			);
-			await handle[INTERNAL].transitionStateOptimistic({ status: "sleeping", sleepName: "nap", durationMs: 60_000 });
+			await handle[INTERNAL].transitionStateOptimistic({ status: "sleeping", durationMs: 60_000 });
 
 			await flush();
 
-			expect(handle.run.state).toEqual({ status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: 60_001 });
+			expect(handle.run.state).toEqual({ status: "sleeping", durationMs: 60_000, wakeupAt: 60_001 });
 		}));
 
 	test("flush resolves even when the transition fails", () =>

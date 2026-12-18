@@ -62,7 +62,6 @@ export const workflowRunStatePausedSchema = type({
 
 export const workflowRunStateSleepingSchema = type({
 	status: "'sleeping'",
-	sleepName: "string > 0",
 	durationMs: "number.integer > 0",
 	wakeupAt: "number > 0",
 });

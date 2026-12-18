@@ -133,6 +133,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 			hasher = boundHasher;
 		}
 
+		const replayManifest = createReplayManifest(workflowRun);
 		await workflowVersion[INTERNAL].handler(
 			{
 				id: workflowRunId,
@@ -140,11 +141,11 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 				versionId: workflowRun.versionId as WorkflowVersionId,
 				options: workflowRun.options ?? {},
 				logger,
-				sleep: createSleeper(handle, logger),
+				sleep: createSleeper(handle, replayManifest, logger),
 				events: createEventReceivers(handle, eventsDefinition, logger),
 				[INTERNAL]: {
 					handle,
-					replayManifest: createReplayManifest(workflowRun),
+					replayManifest,
 					createTaskExecutionTracker,
 					configProvider,
 					hasher,

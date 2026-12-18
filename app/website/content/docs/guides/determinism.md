@@ -27,7 +27,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 		const orderId = crypto.randomUUID();
 
 		// ... later in the workflow ...
-		await run.sleep("wait-period", { hours: 1 });
+		await run.sleep({ hours: 1 });
 
 		// On replay after sleep, orderId will be different!
 		await processOrder.start(run, { orderId });
@@ -87,6 +87,14 @@ const fetchExchangeRate = task({
 		return exchangeRateApi.getRate(input.currency);
 	},
 });
+```
+
+This includes sleep durations. On replay, Aiki matches each sleep to the one the run recorded by its duration. A duration computed from the clock in workflow code comes out different on every replay, so the run fails at its first replay. Read the clock in a task instead:
+
+```typescript
+// ✅ The duration comes from the task's cached result, so it is the same on replay
+const { timestamp } = await getCurrentTime.start(run, {});
+await run.sleep({ milliseconds: input.remindAt - timestamp });
 ```
 
 ## Task Idempotency
