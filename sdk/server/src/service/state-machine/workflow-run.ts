@@ -211,13 +211,13 @@ async function transitionStateInTx(
 		await cancelSleep(runId, fromState.sleepName, now, txRepos);
 	}
 
-	if (toState.status === "sleeping" && request.state.status === "sleeping") {
+	if (toState.status === "sleeping") {
 		await txRepos.sleep.create({
 			id: ulid(),
 			workflowRunId: runId,
 			name: toState.sleepName,
 			status: "sleeping",
-			durationMs: request.state.durationMs,
+			durationMs: toState.durationMs,
 			wakeupAt: toState.wakeupAt as TimestampMs,
 		});
 	}
@@ -457,6 +457,7 @@ export function convertDurationToTimestamp(
 		return {
 			status: request.status,
 			sleepName: request.sleepName,
+			durationMs: request.durationMs,
 			wakeupAt,
 		};
 	}

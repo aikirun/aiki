@@ -395,7 +395,7 @@ describe("WorkflowRunStateMachine task-retry suspension", () => {
 });
 
 describe("WorkflowRunStateMachine sleep lifecycle", () => {
-	test("entering sleeping state creates an active sleep row with the requested duration", () =>
+	test("entering sleeping state keeps the requested duration in the state and on an active sleep row", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
 				namespaceRequestContext: context,
@@ -416,7 +416,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 
 			expect(result).toEqual({
 				revision: revisionWhenClaimed + 1,
-				state: { status: "sleeping", sleepName: "nap", wakeupAt: sleepStartedAt + 60_000 },
+				state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
 				attempts: attemptsWhenClaimed,
 			});
 
@@ -434,7 +434,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 						revision: result.revision,
 						attempts: result.attempts,
 					}),
-					state: { status: "sleeping", sleepName: "nap", wakeupAt: sleepStartedAt + 60_000 },
+					state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
 				})
 			);
 		}));

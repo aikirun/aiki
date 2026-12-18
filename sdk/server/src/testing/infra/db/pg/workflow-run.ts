@@ -1,9 +1,9 @@
 import type { Database } from "@aikirun/types/infra/db";
 import { INTERNAL } from "@aikirun/types/symbols";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { createPgHandle, type PgClient } from "../../../../infra/db/pg/provider";
-import { workflowRun } from "../../../../infra/db/pg/schema";
+import { stateTransition, workflowRun } from "../../../../infra/db/pg/schema";
 
 export async function readPgWorkflowRunDueTimes(db: Database, runId: string) {
 	const client = db[INTERNAL].client as PgClient;
@@ -18,4 +18,20 @@ export async function readPgWorkflowRunDueTimes(db: Database, runId: string) {
 		.where(eq(workflowRun.id, runId))
 		.limit(1);
 	return rows[0] ?? null;
+}
+
+export async function clearPgSleepingStateDuration(db: Database, runId: string): Promise<void> {
+	const handle = createPgHandle(db[INTERNAL].client as PgClient);
+	const [run] = await handle
+		.select({ latestStateTransitionId: workflowRun.latestStateTransitionId })
+		.from(workflowRun)
+		.where(eq(workflowRun.id, runId))
+		.limit(1);
+	if (!run) {
+		throw new Error(`Workflow run not found: ${runId}`);
+	}
+	await handle
+		.update(stateTransition)
+		.set({ state: sql`${stateTransition.state} - 'durationMs'` })
+		.where(eq(stateTransition.id, run.latestStateTransitionId));
 }

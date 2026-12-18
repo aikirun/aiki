@@ -411,7 +411,7 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 						status: "sleeping",
 						revision: sleeping.revisionWhenAsleep,
 					}),
-					state: { status: "sleeping", sleepName: "restockDelay", wakeupAt: sleeping.wakeupAt },
+					state: { status: "sleeping", sleepName: "restockDelay", durationMs: 60_000, wakeupAt: sleeping.wakeupAt },
 				})
 			);
 			expect(await repos.sleep.listByWorkflowRunId(sleeping.runId)).toEqual([

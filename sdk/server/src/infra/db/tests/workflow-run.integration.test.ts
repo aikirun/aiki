@@ -23,7 +23,11 @@ import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/i
 import { daemonContextFactory, namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../../../testing/harness";
 import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
-import { NO_DUE_TIMES, readWorkflowRunDueTimes } from "../../../testing/infra/db/workflow-run";
+import {
+	clearSleepingStateDuration,
+	NO_DUE_TIMES,
+	readWorkflowRunDueTimes,
+} from "../../../testing/infra/db/workflow-run";
 import {
 	type SeedRunDeps,
 	seedAwaitingChildRun,
@@ -143,6 +147,20 @@ describe("getByIdWithState", () => {
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
 
+	test("fills in the duration of a sleeping state saved without one", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, wakeupAt } = await seedSleepingRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ sleepName: "cooldown", durationMs: 90_000 }
+			);
+			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
+			await clearSleepingStateDuration(db, runId);
+
+			const row = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });
+
+			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
+		}));
+
 	test.skipIf(!allowsConcurrentWriteTransactions())(
 		"with a lock, returns the run's new state after waiting for another transaction to change it",
 		() =>
@@ -213,6 +231,20 @@ describe("getByIdWithWorkflowAndState", () => {
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
 
+	test("fills in the duration of a sleeping state saved without one", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, wakeupAt } = await seedSleepingRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ sleepName: "cooldown", durationMs: 90_000 }
+			);
+			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
+			await clearSleepingStateDuration(db, runId);
+
+			const row = await repos.workflowRun.getByIdWithWorkflowAndState({ namespaceId: context.namespaceId, id: runId });
+
+			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
+		}));
+
 	test("finds the run only under its own workflow name and version", () =>
 		withHarness(async ({ context, repos }) => {
 			const { runId, workflowName, workflowVersionId } = await seedScheduledRun({
@@ -253,6 +285,28 @@ describe("getByReferenceWithWorkflowAndState", () => {
 
 			expect(row?.state).toHaveProperty("output");
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
+		}));
+
+	test("fills in the duration of a sleeping state saved without one", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const referenceId = "order-7-ref";
+			const { runId, wakeupAt, workflowName, workflowVersionId, workflowSource } = await seedSleepingRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ sleepName: "cooldown", durationMs: 90_000 },
+				{ options: { reference: { id: referenceId } } }
+			);
+			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
+			await clearSleepingStateDuration(db, runId);
+
+			const row = await repos.workflowRun.getByReferenceWithWorkflowAndState({
+				namespaceId: context.namespaceId,
+				name: workflowName,
+				versionId: workflowVersionId,
+				source: workflowSource,
+				referenceId,
+			});
+
+			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
 		}));
 
 	test("matches the reference under the requested workflow version only", () =>
@@ -778,6 +832,26 @@ describe("incrementSignalSequence", () => {
 			expect(await repos.workflowRun.incrementSignalSequence(filter)).toEqual({
 				run: { status: "running", revision: revisionWhenClaimed, signalSequence: 2 },
 				state: { status: "running" },
+			});
+		}));
+
+	test("fills in the duration of a sleeping state saved without one", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, wakeupAt, revisionWhenAsleep } = await seedSleepingRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ sleepName: "cooldown", durationMs: 90_000 }
+			);
+			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
+			await clearSleepingStateDuration(db, runId);
+
+			expect(
+				await repos.workflowRun.incrementSignalSequence({
+					namespaceId: context.namespaceId,
+					id: runId as WorkflowRunId,
+				})
+			).toEqual({
+				run: { status: "sleeping", revision: revisionWhenAsleep, signalSequence: 1 },
+				state: { status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt },
 			});
 		}));
 

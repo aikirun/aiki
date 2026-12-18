@@ -33,7 +33,7 @@ describe("createSleeper", () => {
 						state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
 						expectedRevision: 0,
 					},
-					{ revision: 1, state: { status: "sleeping", sleepName: "nap", wakeupAt: 0 }, attempts: 1 }
+					{ revision: 1, state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: 0 }, attempts: 1 }
 				);
 
 				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
@@ -238,7 +238,11 @@ describe("createSleeper", () => {
 						state: { status: "sleeping", sleepName: "nap", durationMs: 315_360_000_000 },
 						expectedRevision: 0,
 					},
-					{ revision: 1, state: { status: "sleeping", sleepName: "nap", wakeupAt: 0 }, attempts: 1 }
+					{
+						revision: 1,
+						state: { status: "sleeping", sleepName: "nap", durationMs: 315_360_000_000, wakeupAt: 0 },
+						attempts: 1,
+					}
 				);
 
 				await expect(sleep("nap", { days: 3650 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);

@@ -1,6 +1,7 @@
 import type { ScheduleState } from "@aikirun/types/schedule";
 import type { WorkflowRunState } from "@aikirun/types/workflow/run";
 import type { TaskState } from "@aikirun/types/workflow/task";
+import { decodeTime } from "ulidx";
 
 import type {
 	ScheduleStateTransitionRow,
@@ -16,8 +17,9 @@ import type {
  * ensuring the returned objects conform to their domain types.
  */
 
-export function toWorkflowRunState(raw: unknown): WorkflowRunState {
-	const state = raw as Record<string, unknown>;
+export function toWorkflowRunState(params: { stateTransitionId: string; state: unknown }): WorkflowRunState {
+	const { stateTransitionId } = params;
+	const state = params.state as Record<string, unknown>;
 	if (state.status === "completed") {
 		if (!("output" in state)) {
 			state.output = undefined;
@@ -27,7 +29,28 @@ export function toWorkflowRunState(raw: unknown): WorkflowRunState {
 			state.definitionOutputCodecApplied = false;
 		}
 	}
+	if (state.status === "sleeping") {
+		// States saved before 2026-08-01 name the wake time awakeAt.
+		if ("awakeAt" in state) {
+			state.wakeupAt = state.awakeAt;
+		}
+		if (!("durationMs" in state)) {
+			state.durationMs = estimateSleepDurationMs(stateTransitionId, state.wakeupAt);
+		}
+	}
 	return state as unknown as WorkflowRunState;
+}
+
+/**
+ * For a sleeping state saved without its duration. The server mints the transition's id right after reading
+ * the clock it adds the duration to, so the wake time minus the id's time is the duration. It comes out short
+ * by however far the clock moved between the two reads, and no sleep is shorter than 1 ms.
+ */
+function estimateSleepDurationMs(stateTransitionId: string, wakeupAt: unknown): number {
+	if (typeof wakeupAt !== "number") {
+		throw new Error(`Sleeping state of transition ${stateTransitionId} has no wake time`);
+	}
+	return Math.max(1, wakeupAt - decodeTime(stateTransitionId));
 }
 
 export function toTaskState(raw: unknown): TaskState {
@@ -68,7 +91,7 @@ export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransi
 				taskId: null,
 				taskSequence: null,
 				scheduleId: null,
-				state: toWorkflowRunState(row.state),
+				state: toWorkflowRunState({ stateTransitionId: id, state: row.state }),
 			};
 		}
 		case "task": {
