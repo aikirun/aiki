@@ -4,6 +4,7 @@ import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
+import type { DaemonContext } from "../../../../middleware/context";
 import type { PgDb } from "../provider";
 import { sleep } from "../schema";
 
@@ -35,7 +36,11 @@ export const createSleepRepository = (db: PgDb) => ({
 		return db.select().from(sleep).where(eq(sleep.workflowRunId, workflowRunId)).orderBy(sleep.id).limit(10_000);
 	},
 
-	async bulkCompleteByWorkflowRunIds(workflowRunIds: NonEmptyArray<string>, completedAt: TimestampMs): Promise<void> {
+	async bulkCompleteByWorkflowRunIds(
+		_context: DaemonContext,
+		workflowRunIds: NonEmptyArray<string>,
+		completedAt: TimestampMs
+	): Promise<void> {
 		await db
 			.update(sleep)
 			.set({ status: "completed", completedAt })

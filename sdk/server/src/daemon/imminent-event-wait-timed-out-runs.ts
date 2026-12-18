@@ -246,6 +246,6 @@ async function transitionToQueuedInTx(
 
 	await txRepos.eventWait.insert(sequenceStampedEventWaitEntries);
 	await txRepos.stateTransition.appendBatch(stateTransitionEntriesToInsert);
-	await txRepos.workflowRunOutbox.createBatch(outboxEntriesToInsert);
+	await txRepos.workflowRunOutbox.createBatch(context, outboxEntriesToInsert);
 	return outboxEntriesToInsert;
 }

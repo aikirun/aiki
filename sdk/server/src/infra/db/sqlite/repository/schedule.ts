@@ -39,7 +39,7 @@ export const createScheduleRepository = (db: SqliteDb): ScheduleRepository => ({
 		return result[0] ?? null;
 	},
 
-	async bulkUpdateOccurrence(entries) {
+	async bulkUpdateOccurrence(_context, entries) {
 		const valueRows = asNonEmptyArray(
 			entries.map(
 				({ filter, update }) =>

@@ -2,6 +2,7 @@ import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
+import { daemonContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness } from "../../../testing/harness";
 import { clearSleepDuration } from "../../../testing/infra/db/sleep";
 import { seedClaimedRun, seedSleepingRun } from "../../../testing/seed/run";
@@ -220,7 +221,7 @@ describe("sleep repository bulkCompleteByWorkflowRunIds", () => {
 			);
 			const completedAt = 3_000_000 as TimestampMs;
 
-			await repos.sleep.bulkCompleteByWorkflowRunIds([sleepingRun.runId], completedAt);
+			await repos.sleep.bulkCompleteByWorkflowRunIds(daemonContextFactory.build(), [sleepingRun.runId], completedAt);
 
 			const sleepingRunSleeps = await repos.sleep.listByWorkflowRunId(sleepingRun.runId as WorkflowRunId);
 			expect([...sleepingRunSleeps].sort(orderByName)).toEqual([

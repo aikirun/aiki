@@ -5,6 +5,7 @@ import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
+import type { DaemonContext } from "../../../middleware/context";
 import { withFakeClock } from "../../../testing/clock";
 import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factory/infra/workflow-run-outbox";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
@@ -30,15 +31,16 @@ type OutboxRowColumns = Pick<
 	"status" | "claimedAt" | "firstPublishedAt" | "lastPublishedAt" | "nextPublishAttemptRank"
 >;
 type SeedOutboxRow = (
+	context: DaemonContext,
 	repos: Repositories
 ) => Promise<{ row: WorkflowRunOutboxRowInsertPending; columns: OutboxRowColumns }>;
 
 // One outbox row per status, with the columns that status carries. Every row's next publish
 // attempt rank is backed off beyond the due cutoff, so a write that reset it to `rank` shows.
 const seedOutboxRowByStatus = {
-	pending: async (repos) => {
+	pending: async (context, repos) => {
 		const row = pendingWorkflowRunOutboxRowFactory.build({ nextPublishAttemptRank: backedOffRank });
-		await repos.workflowRunOutbox.createBatch([row]);
+		await repos.workflowRunOutbox.createBatch(context, [row]);
 		return {
 			row,
 			columns: {
@@ -50,9 +52,9 @@ const seedOutboxRowByStatus = {
 			},
 		};
 	},
-	claimed: async (repos) => {
+	claimed: async (context, repos) => {
 		const row = pendingWorkflowRunOutboxRowFactory.build({ nextPublishAttemptRank: backedOffRank });
-		await repos.workflowRunOutbox.createBatch([row]);
+		await repos.workflowRunOutbox.createBatch(context, [row]);
 		await withFakeClock(enteredStatusAt, () =>
 			repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
 		);
@@ -67,11 +69,11 @@ const seedOutboxRowByStatus = {
 			},
 		};
 	},
-	published: async (repos) => {
+	published: async (context, repos) => {
 		const row = pendingWorkflowRunOutboxRowFactory.build();
-		await repos.workflowRunOutbox.createBatch([row]);
+		await repos.workflowRunOutbox.createBatch(context, [row]);
 		await withFakeClock(enteredStatusAt, () =>
-			repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: backedOffRank }])
+			repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: backedOffRank }])
 		);
 		return {
 			row,
@@ -95,7 +97,7 @@ describe("leaseDuePending", () => {
 				const dueFirst = pendingWorkflowRunOutboxRowFactory.build({ rank: 30, nextPublishAttemptRank: 10 });
 				const dueSecond = pendingWorkflowRunOutboxRowFactory.build({ rank: 20, nextPublishAttemptRank: 20 });
 				const dueLast = pendingWorkflowRunOutboxRowFactory.build({ rank: 1, nextPublishAttemptRank: 30 });
-				await repos.workflowRunOutbox.createBatch([dueFirst, dueSecond, dueLast]);
+				await repos.workflowRunOutbox.createBatch(context, [dueFirst, dueSecond, dueLast]);
 
 				const leasedRows = await repos.workflowRunOutbox.leaseDuePending(context, { leaseDurationMs: 5_000, limit: 2 });
 
@@ -109,7 +111,7 @@ describe("leaseDuePending", () => {
 			await withFakeClock(now, async () => {
 				const beyondCutoffRow = pendingWorkflowRunOutboxRowFactory.build({ nextPublishAttemptRank: 10_000_010 });
 				const atCutoffRow = pendingWorkflowRunOutboxRowFactory.build({ rank: 1, nextPublishAttemptRank: 10_000_009 });
-				await repos.workflowRunOutbox.createBatch([beyondCutoffRow, atCutoffRow]);
+				await repos.workflowRunOutbox.createBatch(context, [beyondCutoffRow, atCutoffRow]);
 
 				const leased = await repos.workflowRunOutbox.leaseDuePending(context, { leaseDurationMs: 5_000, limit: 100 });
 
@@ -122,7 +124,7 @@ describe("leaseDuePending", () => {
 			const now = 1_000_000;
 			await withFakeClock(now, async () => {
 				const row = pendingWorkflowRunOutboxRowFactory.build({ rank: 1, nextPublishAttemptRank: 1 });
-				await repos.workflowRunOutbox.createBatch([row]);
+				await repos.workflowRunOutbox.createBatch(context, [row]);
 
 				const firstLease = await repos.workflowRunOutbox.leaseDuePending(context, {
 					leaseDurationMs: 5_000,
@@ -144,7 +146,7 @@ describe("leaseDuePending", () => {
 			await withFakeClock(now, async () => {
 				// rank 17 carries priority digit 7.
 				const row = pendingWorkflowRunOutboxRowFactory.build({ rank: 17, nextPublishAttemptRank: 17 });
-				await repos.workflowRunOutbox.createBatch([row]);
+				await repos.workflowRunOutbox.createBatch(context, [row]);
 
 				const leased = await repos.workflowRunOutbox.leaseDuePending(context, { leaseDurationMs: 3_000, limit: 100 });
 				expect(leased).toEqual([expect.objectContaining({ id: row.id })]);
@@ -168,7 +170,7 @@ describe("leaseDuePending", () => {
 						pendingWorkflowRunOutboxRowFactory.build({ rank: 2, nextPublishAttemptRank: 2 }),
 						pendingWorkflowRunOutboxRowFactory.build({ rank: 3, nextPublishAttemptRank: 3 }),
 					];
-					await primaryRepos.workflowRunOutbox.createBatch(seededOutboxRows);
+					await primaryRepos.workflowRunOutbox.createBatch(context, seededOutboxRows);
 
 					const primaryChunkLeased = createBinaryLatch();
 					const commitPrimaryTx = createBinaryLatch();
@@ -212,7 +214,7 @@ describe("leaseDuePending", () => {
 
 describe("claimPending", () => {
 	test("claims only the row matching the requested source when name and versionId collide", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const workflowName = "reconcile-ledger";
 			const workflowVersionId = "v3";
 
@@ -223,7 +225,7 @@ describe("claimPending", () => {
 			});
 			const userRow = collidingRowFactory.build({ workflowSource: "user" });
 			const systemRow = collidingRowFactory.build({ workflowSource: "system" });
-			await repos.workflowRunOutbox.createBatch([userRow, systemRow]);
+			await repos.workflowRunOutbox.createBatch(context, [userRow, systemRow]);
 
 			const systemClaim = await repos.workflowRunOutbox.claimPending(
 				namespaceRequestContext.namespaceId,
@@ -241,7 +243,7 @@ describe("claimPending", () => {
 		}));
 
 	test("with pools, claims only rows in one of those pools", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const workflowName = "sync-inventory";
 			const workflowVersionId = "v1";
 			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
@@ -253,7 +255,7 @@ describe("claimPending", () => {
 			const euRow = rowFactory.build({ pool: "warehouse-eu" });
 			const usRow = rowFactory.build({ pool: "warehouse-us" });
 			const unpooledRow = rowFactory.build({ pool: null });
-			await repos.workflowRunOutbox.createBatch([euRow, usRow, unpooledRow]);
+			await repos.workflowRunOutbox.createBatch(context, [euRow, usRow, unpooledRow]);
 
 			const claimedRows = await repos.workflowRunOutbox.claimPending(
 				namespaceRequestContext.namespaceId,
@@ -268,7 +270,7 @@ describe("claimPending", () => {
 		}));
 
 	test("without pools, claims only rows that have no pool", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const workflowName = "sync-inventory";
 			const workflowVersionId = "v1";
 			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
@@ -280,7 +282,7 @@ describe("claimPending", () => {
 			const euRow = rowFactory.build({ pool: "warehouse-eu" });
 			const usRow = rowFactory.build({ pool: "warehouse-us" });
 			const unpooledRow = rowFactory.build({ pool: null });
-			await repos.workflowRunOutbox.createBatch([euRow, usRow, unpooledRow]);
+			await repos.workflowRunOutbox.createBatch(context, [euRow, usRow, unpooledRow]);
 
 			const claimedRows = await repos.workflowRunOutbox.claimPending(
 				namespaceRequestContext.namespaceId,
@@ -292,7 +294,7 @@ describe("claimPending", () => {
 		}));
 
 	test("claims only rows in the caller's namespace", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const workflowName = "sync-inventory";
 			const workflowVersionId = "v1";
 			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
@@ -302,7 +304,7 @@ describe("claimPending", () => {
 			});
 			const ownRow = rowFactory.build({ namespaceId: namespaceRequestContext.namespaceId });
 			const otherNamespaceRow = rowFactory.build({ namespaceId: ulid() });
-			await repos.workflowRunOutbox.createBatch([otherNamespaceRow, ownRow]);
+			await repos.workflowRunOutbox.createBatch(context, [otherNamespaceRow, ownRow]);
 
 			const claimedRows = await repos.workflowRunOutbox.claimPending(
 				namespaceRequestContext.namespaceId,
@@ -314,7 +316,7 @@ describe("claimPending", () => {
 		}));
 
 	test("claims the lowest ranks first when more are pending than the limit", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const workflowName = "sync-inventory";
 			const workflowVersionId = "v1";
 			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
@@ -327,7 +329,7 @@ describe("claimPending", () => {
 			const claimedFirst = rowFactory.build({ rank: 1, nextPublishAttemptRank: 30 });
 			const claimedSecond = rowFactory.build({ rank: 20, nextPublishAttemptRank: 20 });
 			const claimedLast = rowFactory.build({ rank: 30, nextPublishAttemptRank: 10 });
-			await repos.workflowRunOutbox.createBatch([claimedLast, claimedFirst, claimedSecond]);
+			await repos.workflowRunOutbox.createBatch(context, [claimedLast, claimedFirst, claimedSecond]);
 
 			const claimedRows = await repos.workflowRunOutbox.claimPending(
 				namespaceRequestContext.namespaceId,
@@ -352,7 +354,7 @@ describe("claimPending", () => {
 
 				// Back the row off beyond the due cutoff computeRank(now, lowest priority) = 10_000_009,
 				// as a deferred/failed outcome would.
-				await repos.workflowRunOutbox.setNextPublishAttemptRank([
+				await repos.workflowRunOutbox.setNextPublishAttemptRank(context, [
 					{ id: outboxRowId, nextPublishAttemptRank: 20_000_000 },
 				]);
 
@@ -372,7 +374,7 @@ describe("claimPending", () => {
 		}));
 
 	test("two concurrent worker claims together cover all seeded rows with no overlap", () =>
-		withHarness(async ({ repos: primaryRepos }) =>
+		withHarness(async ({ context, repos: primaryRepos }) =>
 			withRepos(async (secondaryRepos) => {
 				const workflowSource = "user";
 				const workflowName = "sync-inventory";
@@ -390,7 +392,7 @@ describe("claimPending", () => {
 					workflowRunOutboxRowFactory.build({ rank: 2, nextPublishAttemptRank: 2 }),
 					workflowRunOutboxRowFactory.build({ rank: 3, nextPublishAttemptRank: 3 }),
 				];
-				await primaryRepos.workflowRunOutbox.createBatch(seededOutboxRows);
+				await primaryRepos.workflowRunOutbox.createBatch(context, seededOutboxRows);
 
 				const primaryChunkClaimed = createBinaryLatch();
 				const commitPrimaryTx = createBinaryLatch();
@@ -445,7 +447,7 @@ describe("setNextPublishAttemptRank", () => {
 
 				await repos.workflowRunOutbox.markClaimed(namespaceRequestContext.namespaceId, runId);
 
-				await repos.workflowRunOutbox.setNextPublishAttemptRank([
+				await repos.workflowRunOutbox.setNextPublishAttemptRank(context, [
 					{ id: outboxRowId, nextPublishAttemptRank: 20_000_000 },
 				]);
 
@@ -462,13 +464,13 @@ describe("setNextPublishAttemptRank", () => {
 
 describe("markPublished", () => {
 	test("marks a pending row published with the given next attempt rank and stamps both publish times at the current instant", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const publishedAt = 1_000_000;
 			const row = pendingWorkflowRunOutboxRowFactory.build();
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 
 			await withFakeClock(publishedAt, () =>
-				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 20_000_000 }])
+				repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: 20_000_000 }])
 			);
 
 			const publishedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
@@ -492,14 +494,14 @@ describe("markPublished", () => {
 			const firstPublishedAt = 1_000_000;
 			const secondPublishedAt = 2_000_000;
 			const row = pendingWorkflowRunOutboxRowFactory.build();
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 
 			await withFakeClock(firstPublishedAt, () =>
-				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 20_000_000 }])
+				repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: 20_000_000 }])
 			);
 			await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 			await withFakeClock(secondPublishedAt, () =>
-				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
+				repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
 			);
 
 			const republishedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
@@ -525,12 +527,12 @@ describe("markPublished", () => {
 
 		for (const [status, seedOutboxRow] of Object.entries(seedRowByOtherStatus)) {
 			test(`leaves a ${status} row as it is`, () =>
-				withHarness(async ({ repos }) => {
+				withHarness(async ({ context, repos }) => {
 					const republishedAt = 2_000_000;
-					const { row, columns } = await seedOutboxRow(repos);
+					const { row, columns } = await seedOutboxRow(context, repos);
 
 					await withFakeClock(republishedAt, () =>
-						repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
+						repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: 30_000_000 }])
 					);
 
 					const storedRow = await repos.workflowRunOutbox.getByWorkflowRunId({
@@ -549,8 +551,8 @@ describe("returnPublishedToPending", () => {
 			const now = 1_000_000;
 			await withFakeClock(now, async () => {
 				const row = pendingWorkflowRunOutboxRowFactory.build({ rank: 42, nextPublishAttemptRank: 42 });
-				await repos.workflowRunOutbox.createBatch([row]);
-				await repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: 20_000_000 }]);
+				await repos.workflowRunOutbox.createBatch(context, [row]);
+				await repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: 20_000_000 }]);
 
 				await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 
@@ -583,7 +585,7 @@ describe("returnPublishedToPending", () => {
 		for (const [status, seedOutboxRow] of Object.entries(seedRowByOtherStatus)) {
 			test(`leaves a ${status} row as it is`, () =>
 				withHarness(async ({ context, repos }) => {
-					const { row, columns } = await seedOutboxRow(repos);
+					const { row, columns } = await seedOutboxRow(context, repos);
 
 					await repos.workflowRunOutbox.returnPublishedToPending(context, [row.id]);
 
@@ -604,9 +606,9 @@ describe("returnStaleClaimedToPending", () => {
 			const claimedAt = 1_001_000;
 			const now = 1_010_000;
 			const row = pendingWorkflowRunOutboxRowFactory.build({ rank: 42, nextPublishAttemptRank: 42 });
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 			await withFakeClock(publishedAt, () =>
-				repos.workflowRunOutbox.markPublished([{ id: row.id, nextPublishAttemptRank: backedOffRank }])
+				repos.workflowRunOutbox.markPublished(context, [{ id: row.id, nextPublishAttemptRank: backedOffRank }])
 			);
 			await withFakeClock(claimedAt, () =>
 				repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
@@ -640,7 +642,7 @@ describe("returnStaleClaimedToPending", () => {
 			const now = 1_006_000;
 			const claimIdleTimeoutMs = 5_000;
 			const row = pendingWorkflowRunOutboxRowFactory.build({ nextPublishAttemptRank: backedOffRank });
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 			// now - claimIdleTimeoutMs = 1_001_000: this claim sits exactly on the cutoff.
 			await withFakeClock(claimedAt, () =>
 				repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
@@ -760,9 +762,9 @@ describe("refreshClaim", () => {
 
 		for (const [status, seedOutboxRow] of Object.entries(seedRowByOtherStatus)) {
 			test(`leaves a ${status} row as it is`, () =>
-				withHarness(async ({ repos }) => {
+				withHarness(async ({ context, repos }) => {
 					const refreshAttemptedAt = 2_000_000;
-					const { row, columns } = await seedOutboxRow(repos);
+					const { row, columns } = await seedOutboxRow(context, repos);
 
 					await withFakeClock(refreshAttemptedAt, () =>
 						repos.workflowRunOutbox.refreshClaim(row.namespaceId, row.workflowRunId as WorkflowRunId)
@@ -785,8 +787,8 @@ describe("listDueForRepublish", () => {
 			await withFakeClock(now, async () => {
 				const atCutoffRow = pendingWorkflowRunOutboxRowFactory.build();
 				const beyondCutoffRow = pendingWorkflowRunOutboxRowFactory.build();
-				await repos.workflowRunOutbox.createBatch([atCutoffRow, beyondCutoffRow]);
-				await repos.workflowRunOutbox.markPublished([
+				await repos.workflowRunOutbox.createBatch(context, [atCutoffRow, beyondCutoffRow]);
+				await repos.workflowRunOutbox.markPublished(context, [
 					{ id: atCutoffRow.id, nextPublishAttemptRank: 10_000_009 },
 					{ id: beyondCutoffRow.id, nextPublishAttemptRank: 10_000_010 },
 				]);
@@ -804,8 +806,8 @@ describe("listDueForRepublish", () => {
 				const pendingRow = pendingWorkflowRunOutboxRowFactory.build();
 				const publishedRow = pendingWorkflowRunOutboxRowFactory.build();
 				const claimedRow = pendingWorkflowRunOutboxRowFactory.build();
-				await repos.workflowRunOutbox.createBatch([pendingRow, publishedRow, claimedRow]);
-				await repos.workflowRunOutbox.markPublished([{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
+				await repos.workflowRunOutbox.createBatch(context, [pendingRow, publishedRow, claimedRow]);
+				await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 				await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 
 				const dueRows = await repos.workflowRunOutbox.listDueForRepublish(context, { limit: 100 });
@@ -823,8 +825,8 @@ describe("listDueForRepublish", () => {
 					pendingWorkflowRunOutboxRowFactory.build({ id: "R1" }),
 					pendingWorkflowRunOutboxRowFactory.build({ id: "R2" }),
 				];
-				await repos.workflowRunOutbox.createBatch(rows);
-				await repos.workflowRunOutbox.markPublished([
+				await repos.workflowRunOutbox.createBatch(context, rows);
+				await repos.workflowRunOutbox.markPublished(context, [
 					{ id: "R1", nextPublishAttemptRank: 2 },
 					{ id: "R2", nextPublishAttemptRank: 1 },
 					{ id: "R3", nextPublishAttemptRank: 2 },
@@ -854,7 +856,7 @@ describe("listStaleClaimed", () => {
 			const claimIdleTimeoutMs = 5_000;
 			const staleRow = pendingWorkflowRunOutboxRowFactory.build();
 			const atCutoffRow = pendingWorkflowRunOutboxRowFactory.build();
-			await repos.workflowRunOutbox.createBatch([staleRow, atCutoffRow]);
+			await repos.workflowRunOutbox.createBatch(context, [staleRow, atCutoffRow]);
 			await withFakeClock(staleClaimedAt, () =>
 				repos.workflowRunOutbox.markClaimed(staleRow.namespaceId, staleRow.workflowRunId as WorkflowRunId)
 			);
@@ -878,7 +880,7 @@ describe("listStaleClaimed", () => {
 			const earliestClaimedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "C2" });
 			const firstTiedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "C1" });
 			const secondTiedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "C3" });
-			await repos.workflowRunOutbox.createBatch([secondTiedRow, firstTiedRow, earliestClaimedRow]);
+			await repos.workflowRunOutbox.createBatch(context, [secondTiedRow, firstTiedRow, earliestClaimedRow]);
 			const claimRowAt = (row: WorkflowRunOutboxRowInsertPending, claimedAt: number) =>
 				withFakeClock(claimedAt, () =>
 					repos.workflowRunOutbox.markClaimed(row.namespaceId, row.workflowRunId as WorkflowRunId)
@@ -913,9 +915,9 @@ describe("listUndeliverable", () => {
 			const claimedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A2" });
 			const publishedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A3" });
 			const beyondMaxIdRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A4" });
-			await repos.workflowRunOutbox.createBatch([publishedRow, pendingRow, beyondMaxIdRow, claimedRow]);
+			await repos.workflowRunOutbox.createBatch(context, [publishedRow, pendingRow, beyondMaxIdRow, claimedRow]);
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
-			await repos.workflowRunOutbox.markPublished([{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
+			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
 			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, { maxId: "A3", limit: 100 });
 
@@ -931,9 +933,9 @@ describe("listUndeliverable", () => {
 			const claimedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A2" });
 			const publishedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A3" });
 			const beyondMaxIdRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A4" });
-			await repos.workflowRunOutbox.createBatch([publishedRow, pendingRow, beyondMaxIdRow, claimedRow]);
+			await repos.workflowRunOutbox.createBatch(context, [publishedRow, pendingRow, beyondMaxIdRow, claimedRow]);
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
-			await repos.workflowRunOutbox.markPublished([{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
+			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
 			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, {
 				maxId: "A3",
@@ -955,8 +957,15 @@ describe("listPending", () => {
 			const dueLast = pendingWorkflowRunOutboxRowFactory.build({ id: "P4", rank: 1, nextPublishAttemptRank: 30 });
 			const publishedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "P5", rank: 5, nextPublishAttemptRank: 5 });
 			const claimedRow = pendingWorkflowRunOutboxRowFactory.build({ id: "P6", rank: 5, nextPublishAttemptRank: 5 });
-			await repos.workflowRunOutbox.createBatch([dueLast, publishedRow, dueThird, claimedRow, dueSecond, dueFirst]);
-			await repos.workflowRunOutbox.markPublished([{ id: publishedRow.id, nextPublishAttemptRank: 5 }]);
+			await repos.workflowRunOutbox.createBatch(context, [
+				dueLast,
+				publishedRow,
+				dueThird,
+				claimedRow,
+				dueSecond,
+				dueFirst,
+			]);
+			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 5 }]);
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 
 			const pendingRows = await repos.workflowRunOutbox.listPending(context, 3);
@@ -971,11 +980,11 @@ describe("listPending", () => {
 
 describe("deleteByWorkflowRunIds", () => {
 	test("deletes the rows of the given runs and leaves the others", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const firstDeletedRow = pendingWorkflowRunOutboxRowFactory.build();
 			const secondDeletedRow = pendingWorkflowRunOutboxRowFactory.build();
 			const keptRow = pendingWorkflowRunOutboxRowFactory.build();
-			await repos.workflowRunOutbox.createBatch([firstDeletedRow, keptRow, secondDeletedRow]);
+			await repos.workflowRunOutbox.createBatch(context, [firstDeletedRow, keptRow, secondDeletedRow]);
 
 			await repos.workflowRunOutbox.deleteByWorkflowRunIds([
 				firstDeletedRow.workflowRunId,
@@ -1005,7 +1014,7 @@ describe("deleteByWorkflowRunIds", () => {
 
 describe("deleteStaleClaimed", () => {
 	test("deletes stale claimed rows in the given ids and returns their run ids, leaving fresh and unlisted rows", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const staleClaimedAt = 1_000_000;
 			const atCutoffClaimedAt = 1_001_000;
 			const now = 1_006_000;
@@ -1013,7 +1022,7 @@ describe("deleteStaleClaimed", () => {
 			const staleRow = pendingWorkflowRunOutboxRowFactory.build();
 			const atCutoffRow = pendingWorkflowRunOutboxRowFactory.build();
 			const unlistedStaleRow = pendingWorkflowRunOutboxRowFactory.build();
-			await repos.workflowRunOutbox.createBatch([staleRow, atCutoffRow, unlistedStaleRow]);
+			await repos.workflowRunOutbox.createBatch(context, [staleRow, atCutoffRow, unlistedStaleRow]);
 			await withFakeClock(staleClaimedAt, () =>
 				repos.workflowRunOutbox.markClaimed(staleRow.namespaceId, staleRow.workflowRunId as WorkflowRunId)
 			);
@@ -1029,7 +1038,7 @@ describe("deleteStaleClaimed", () => {
 			);
 
 			const deletedRunIds = await withFakeClock(now, () =>
-				repos.workflowRunOutbox.deleteStaleClaimed([staleRow.id, atCutoffRow.id], claimIdleTimeoutMs)
+				repos.workflowRunOutbox.deleteStaleClaimed(context, [staleRow.id, atCutoffRow.id], claimIdleTimeoutMs)
 			);
 
 			expect(deletedRunIds).toEqual([staleRow.workflowRunId]);
@@ -1057,10 +1066,10 @@ describe("deleteStaleClaimed", () => {
 		(status): status is Exclude<WorkflowRunOutboxStatus, "claimed"> => status !== "claimed"
 	)) {
 		test(`leaves a ${status} row untouched`, () =>
-			withHarness(async ({ repos }) => {
-				const { row, columns } = await seedOutboxRowByStatus[status](repos);
+			withHarness(async ({ context, repos }) => {
+				const { row, columns } = await seedOutboxRowByStatus[status](context, repos);
 
-				const deletedRunIds = await repos.workflowRunOutbox.deleteStaleClaimed([row.id], -1);
+				const deletedRunIds = await repos.workflowRunOutbox.deleteStaleClaimed(context, [row.id], -1);
 
 				expect(deletedRunIds).toEqual([]);
 				expect(
@@ -1075,10 +1084,10 @@ describe("deleteStaleClaimed", () => {
 
 describe("deleteByWorkflowRunId", () => {
 	test("deletes the run's row only within its namespace", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const row = pendingWorkflowRunOutboxRowFactory.build();
 			const otherNamespaceId = ulid();
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 
 			await repos.workflowRunOutbox.deleteByWorkflowRunId({
 				namespaceId: otherNamespaceId,
@@ -1104,10 +1113,10 @@ describe("deleteByWorkflowRunId", () => {
 		}));
 
 	test("leaves another run's row in the same namespace", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const deletedRow = pendingWorkflowRunOutboxRowFactory.build();
 			const keptRow = pendingWorkflowRunOutboxRowFactory.build({ namespaceId: deletedRow.namespaceId });
-			await repos.workflowRunOutbox.createBatch([deletedRow, keptRow]);
+			await repos.workflowRunOutbox.createBatch(context, [deletedRow, keptRow]);
 
 			await repos.workflowRunOutbox.deleteByWorkflowRunId({
 				namespaceId: deletedRow.namespaceId,
@@ -1131,10 +1140,10 @@ describe("deleteByWorkflowRunId", () => {
 
 describe("getByWorkflowRunId", () => {
 	test("finds the run's row only within its namespace", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			const row = pendingWorkflowRunOutboxRowFactory.build();
 			const otherNamespaceId = ulid();
-			await repos.workflowRunOutbox.createBatch([row]);
+			await repos.workflowRunOutbox.createBatch(context, [row]);
 
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
@@ -1153,12 +1162,12 @@ describe("getByWorkflowRunId", () => {
 
 describe("createBatch", () => {
 	test("inserts every row it is given", () =>
-		withHarness(async ({ repos }) => {
+		withHarness(async ({ context, repos }) => {
 			// Each row's rank and next publish attempt rank differ, so a column written to the wrong place shows.
 			const firstRow = pendingWorkflowRunOutboxRowFactory.build({ rank: 10, nextPublishAttemptRank: 20 });
 			const secondRow = pendingWorkflowRunOutboxRowFactory.build({ rank: 30, nextPublishAttemptRank: 40 });
 
-			await repos.workflowRunOutbox.createBatch([firstRow, secondRow]);
+			await repos.workflowRunOutbox.createBatch(context, [firstRow, secondRow]);
 
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({

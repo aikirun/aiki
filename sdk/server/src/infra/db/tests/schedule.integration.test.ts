@@ -44,7 +44,7 @@ describe("schedule repository bulkUpdateOccurrence", () => {
 			const { schedule } = await seedActiveSchedule({ namespaceRequestContext: context, repos });
 			const currentNextRunAt = schedule.nextRunAt as TimestampMs;
 
-			await repos.schedule.bulkUpdateOccurrence([
+			await repos.schedule.bulkUpdateOccurrence(daemonContextFactory.build(), [
 				{
 					filter: { id: schedule.id, nextRunAt: (currentNextRunAt - 60_000) as TimestampMs },
 					update: {
@@ -72,7 +72,7 @@ describe("schedule repository bulkUpdateOccurrence", () => {
 			const matchedNextRunAt = matchedSeed.schedule.nextRunAt as TimestampMs;
 			const mismatchedNextRunAt = mismatchedSeed.schedule.nextRunAt as TimestampMs;
 
-			await repos.schedule.bulkUpdateOccurrence([
+			await repos.schedule.bulkUpdateOccurrence(daemonContextFactory.build(), [
 				{
 					filter: { id: matchedSeed.schedule.id, nextRunAt: matchedNextRunAt },
 					update: {
@@ -105,14 +105,15 @@ describe("schedule repository bulkUpdateOccurrence", () => {
 			const { schedule } = await seedActiveSchedule({ namespaceRequestContext: context, repos });
 			const firstOccurrence = schedule.nextRunAt as TimestampMs;
 			const secondOccurrence = (firstOccurrence + ONE_MINUTE) as TimestampMs;
+			const daemonContext = daemonContextFactory.build();
 
-			await repos.schedule.bulkUpdateOccurrence([
+			await repos.schedule.bulkUpdateOccurrence(daemonContext, [
 				{
 					filter: { id: schedule.id, nextRunAt: firstOccurrence },
 					update: { lastOccurrence: firstOccurrence, nextRunAt: secondOccurrence },
 				},
 			]);
-			await repos.schedule.bulkUpdateOccurrence([
+			await repos.schedule.bulkUpdateOccurrence(daemonContext, [
 				{
 					filter: { id: schedule.id, nextRunAt: secondOccurrence },
 					update: { nextRunAt: (secondOccurrence + ONE_MINUTE) as TimestampMs },

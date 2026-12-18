@@ -53,7 +53,7 @@ export async function publishPendingOutboxEntries(
 }
 
 export async function publishOutboxEntries(
-	{ logger }: DaemonContext,
+	context: DaemonContext,
 	repos: Repositories,
 	publisher: Publisher,
 	entries: NonEmptyArray<WorkflowRunOutboxRowPending | WorkflowRunOutboxRowInsertPending>,
@@ -89,7 +89,7 @@ export async function publishOutboxEntries(
 				if (!isNonEmptyArray(publishedRuns)) {
 					break;
 				}
-				logger.debug("Published ready workflow runs", { "aiki.count": publishedRuns.length });
+				context.logger.debug("Published ready workflow runs", { "aiki.count": publishedRuns.length });
 
 				for (const { run } of publishedRuns) {
 					const entry = entryByRunId.get(run.id);
@@ -118,7 +118,7 @@ export async function publishOutboxEntries(
 				if (!isNonEmptyArray(publishDeferredRuns)) {
 					break;
 				}
-				logger.debug("Deferred publishing workflow runs", { "aiki.count": publishDeferredRuns.length });
+				context.logger.debug("Deferred publishing workflow runs", { "aiki.count": publishDeferredRuns.length });
 
 				for (const { run, nextPublishAttemptAt } of publishDeferredRuns) {
 					const entry = entryByRunId.get(run.id);
@@ -141,7 +141,7 @@ export async function publishOutboxEntries(
 				if (!isNonEmptyArray(publishFailedRuns)) {
 					break;
 				}
-				logger.debug("Failed to publish workflow runs", { "aiki.count": publishFailedRuns.length });
+				context.logger.debug("Failed to publish workflow runs", { "aiki.count": publishFailedRuns.length });
 
 				for (const { run } of publishFailedRuns) {
 					const entry = entryByRunId.get(run.id);
@@ -173,7 +173,7 @@ export async function publishOutboxEntries(
 				if (!isNonEmptyArray(publishDeclinedRuns)) {
 					break;
 				}
-				logger.warn("Declined to publish workflow runs", { "aiki.count": publishDeclinedRuns.length });
+				context.logger.warn("Declined to publish workflow runs", { "aiki.count": publishDeclinedRuns.length });
 
 				for (const { run } of publishDeclinedRuns) {
 					const entry = entryByRunId.get(run.id);
@@ -198,11 +198,11 @@ export async function publishOutboxEntries(
 	}
 
 	if (isNonEmptyArray(publishedEntries)) {
-		await repos.workflowRunOutbox.markPublished(publishedEntries);
+		await repos.workflowRunOutbox.markPublished(context, publishedEntries);
 	}
 
 	if (isNonEmptyArray(nonPublishedEntries)) {
-		await repos.workflowRunOutbox.setNextPublishAttemptRank(nonPublishedEntries);
+		await repos.workflowRunOutbox.setNextPublishAttemptRank(context, nonPublishedEntries);
 	}
 }
 

@@ -20,7 +20,7 @@ describe("publishPendingOutboxEntries", () => {
 		withHarness(async ({ context, repos, publisher }) => {
 			const now = 1_000_000;
 			await withFakeClock(now, async () => {
-				await repos.workflowRunOutbox.createBatch([
+				await repos.workflowRunOutbox.createBatch(context, [
 					pendingWorkflowRunOutboxRowFactory.build(),
 					pendingWorkflowRunOutboxRowFactory.build(),
 				]);
@@ -36,7 +36,7 @@ describe("publishPendingOutboxEntries", () => {
 			const now = 1_000_000;
 			await withFakeClock(now, async () => {
 				const pendingOutboxRow = pendingWorkflowRunOutboxRowFactory.build();
-				await repos.workflowRunOutbox.createBatch([pendingOutboxRow]);
+				await repos.workflowRunOutbox.createBatch(context, [pendingOutboxRow]);
 
 				publisher.publishRuns.rejectsOnce(expect.anything(), new Error("broker down"));
 
@@ -56,7 +56,7 @@ describe("publishPendingOutboxEntries", () => {
 				const rowOne = pendingWorkflowRunOutboxRowFactory.build({ rank: 1, nextPublishAttemptRank: 1 });
 				const rowTwo = pendingWorkflowRunOutboxRowFactory.build({ rank: 2, nextPublishAttemptRank: 2 });
 				const rowThree = pendingWorkflowRunOutboxRowFactory.build({ rank: 3, nextPublishAttemptRank: 3 });
-				await repos.workflowRunOutbox.createBatch([rowOne, rowTwo, rowThree]);
+				await repos.workflowRunOutbox.createBatch(context, [rowOne, rowTwo, rowThree]);
 
 				publisher.publishRuns
 					.once([expect.anything(), expect.anything()], (request) => ({
@@ -148,7 +148,7 @@ describe("publishOutboxEntries — outcome writes", () => {
 					nextPublishAttemptRank: 19,
 					createdAt: 1_000,
 				});
-				await repos.workflowRunOutbox.createBatch([row]);
+				await repos.workflowRunOutbox.createBatch(context, [row]);
 
 				publisher.publishRuns.once(expect.anything(), (request) => ({
 					failed: { runs: request.map((run) => ({ run })) },
@@ -188,7 +188,7 @@ describe("publishOutboxEntries — outcome writes", () => {
 					createdAt: 1_000,
 					firstPublishedAt: 60_000,
 				});
-				await repos.workflowRunOutbox.createBatch([row]);
+				await repos.workflowRunOutbox.createBatch(context, [row]);
 
 				publisher.publishRuns.once(expect.anything(), (request) => ({
 					failed: { runs: request.map((run) => ({ run })) },

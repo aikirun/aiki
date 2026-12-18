@@ -323,6 +323,7 @@ async function processOverlapAllowSchedules(
 
 	await repos.transaction(async (txRepos) => {
 		await insertRecurringRunsInTx(
+			context,
 			{ workflowRunEntries, stateTransitionEntries, scheduleUpdates, outboxEntries },
 			txRepos
 		);
@@ -337,6 +338,7 @@ async function processOverlapAllowSchedules(
 }
 
 async function insertRecurringRunsInTx(
+	context: DaemonContext,
 	entries: {
 		workflowRunEntries: NonEmptyArray<WorkflowRunRowInsert>;
 		stateTransitionEntries: NonEmptyArray<WorkflowRunStateTransitionRowInsert>;
@@ -347,8 +349,8 @@ async function insertRecurringRunsInTx(
 ): Promise<void> {
 	await txRepos.workflowRun.insert(entries.workflowRunEntries);
 	await txRepos.stateTransition.appendBatch(entries.stateTransitionEntries);
-	await txRepos.schedule.bulkUpdateOccurrence(entries.scheduleUpdates);
-	await txRepos.workflowRunOutbox.createBatch(entries.outboxEntries);
+	await txRepos.schedule.bulkUpdateOccurrence(context, entries.scheduleUpdates);
+	await txRepos.workflowRunOutbox.createBatch(context, entries.outboxEntries);
 }
 
 async function processOverlapSkipSchedules(
@@ -450,6 +452,7 @@ async function processOverlapSkipSchedules(
 
 	const insertedOutboxEntries = await repos.transaction(async (txRepos) => {
 		const inserted = await insertRunsAndAdvanceSchedulesInTx(
+			context,
 			{ workflowRunEntries, stateTransitionEntries, scheduleUpdates, outboxEntries },
 			txRepos
 		);
@@ -465,6 +468,7 @@ async function processOverlapSkipSchedules(
 }
 
 async function insertRunsAndAdvanceSchedulesInTx(
+	context: DaemonContext,
 	entries: {
 		workflowRunEntries: WorkflowRunRowInsert[];
 		stateTransitionEntries: WorkflowRunStateTransitionRowInsert[];
@@ -478,11 +482,11 @@ async function insertRunsAndAdvanceSchedulesInTx(
 		await txRepos.workflowRun.insert(workflowRunEntries);
 		await txRepos.stateTransition.appendBatch(stateTransitionEntries);
 	}
-	await txRepos.schedule.bulkUpdateOccurrence(scheduleUpdates);
+	await txRepos.schedule.bulkUpdateOccurrence(context, scheduleUpdates);
 	if (!isNonEmptyArray(outboxEntries)) {
 		return [];
 	}
-	await txRepos.workflowRunOutbox.createBatch(outboxEntries);
+	await txRepos.workflowRunOutbox.createBatch(context, outboxEntries);
 	return outboxEntries;
 }
 
@@ -732,11 +736,11 @@ async function cancelPreviousAndInsertRunsInTx(
 	// Step 3: Create new workflow runs, their state transitions, and outbox entries
 	await txRepos.workflowRun.insert(newWorkflowRunEntries);
 	await txRepos.stateTransition.appendBatch(newRunStateTransitionEntries);
-	await txRepos.schedule.bulkUpdateOccurrence(scheduleUpdates);
+	await txRepos.schedule.bulkUpdateOccurrence(context, scheduleUpdates);
 	if (!isNonEmptyArray(newOutboxEntries)) {
 		return { outboxEntries: [], scheduledRunTimers };
 	}
-	await txRepos.workflowRunOutbox.createBatch(newOutboxEntries);
+	await txRepos.workflowRunOutbox.createBatch(context, newOutboxEntries);
 	return { outboxEntries: newOutboxEntries, scheduledRunTimers };
 }
 

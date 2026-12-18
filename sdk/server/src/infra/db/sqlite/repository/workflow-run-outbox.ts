@@ -15,7 +15,7 @@ import type { SqliteDb } from "../provider";
 import { workflowRunOutbox } from "../schema";
 
 export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutboxRepository => ({
-	async createBatch(rows) {
+	async createBatch(_context, rows) {
 		await db.insert(workflowRunOutbox).values(rows);
 	},
 
@@ -23,7 +23,7 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 		await db.delete(workflowRunOutbox).where(inArray(workflowRunOutbox.workflowRunId, workflowRunIds));
 	},
 
-	async deleteStaleClaimed(ids, claimIdleTimeoutMs) {
+	async deleteStaleClaimed(_context, ids, claimIdleTimeoutMs) {
 		const rows = await db
 			.delete(workflowRunOutbox)
 			.where(
@@ -86,7 +86,7 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 		return rows as WorkflowRunOutboxRowPending[];
 	},
 
-	async markPublished(entries) {
+	async markPublished(_context, entries) {
 		const now = Date.now() as TimestampMs;
 		const valueRows = asNonEmptyArray(entries.map((entry) => sql`(${entry.id}, ${entry.nextPublishAttemptRank})`));
 
@@ -102,7 +102,7 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 			.where(and(eq(workflowRunOutbox.status, "pending"), sql`${workflowRunOutbox.id} = v.id`));
 	},
 
-	async setNextPublishAttemptRank(entries) {
+	async setNextPublishAttemptRank(_context, entries) {
 		const valueRows = asNonEmptyArray(entries.map((entry) => sql`(${entry.id}, ${entry.nextPublishAttemptRank})`));
 
 		await db

@@ -25,7 +25,7 @@ export const createSleepRepository = (db: SqliteDb): SleepRepository => ({
 		return db.select().from(sleep).where(eq(sleep.workflowRunId, workflowRunId)).orderBy(sleep.id).limit(10_000);
 	},
 
-	async bulkCompleteByWorkflowRunIds(workflowRunIds, completedAt) {
+	async bulkCompleteByWorkflowRunIds(_context, workflowRunIds, completedAt) {
 		await db
 			.update(sleep)
 			.set({ status: "completed", completedAt })

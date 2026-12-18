@@ -29,7 +29,7 @@ interface ClaimFilter {
 }
 
 export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
-	async createBatch(rows: NonEmptyArray<WorkflowRunOutboxRowInsert>): Promise<void> {
+	async createBatch(_context: DaemonContext, rows: NonEmptyArray<WorkflowRunOutboxRowInsert>): Promise<void> {
 		await db.insert(workflowRunOutbox).values(rows);
 	},
 
@@ -37,7 +37,11 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		await db.delete(workflowRunOutbox).where(inArray(workflowRunOutbox.workflowRunId, workflowRunIds));
 	},
 
-	async deleteStaleClaimed(ids: NonEmptyArray<string>, claimIdleTimeoutMs: number): Promise<string[]> {
+	async deleteStaleClaimed(
+		_context: DaemonContext,
+		ids: NonEmptyArray<string>,
+		claimIdleTimeoutMs: number
+	): Promise<string[]> {
 		const rows = await db
 			.delete(workflowRunOutbox)
 			.where(
@@ -103,7 +107,10 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		return rows as WorkflowRunOutboxRowPending[];
 	},
 
-	async markPublished(entries: NonEmptyArray<{ id: string; nextPublishAttemptRank: number }>): Promise<void> {
+	async markPublished(
+		_context: DaemonContext,
+		entries: NonEmptyArray<{ id: string; nextPublishAttemptRank: number }>
+	): Promise<void> {
 		const now = Date.now() as TimestampMs;
 
 		// Locked in id order so concurrent bulk publishers acquire the same rows the same way.
@@ -128,6 +135,7 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 	},
 
 	async setNextPublishAttemptRank(
+		_context: DaemonContext,
 		entries: NonEmptyArray<{ id: string; nextPublishAttemptRank: number }>
 	): Promise<void> {
 		// Locked in id order so concurrent bulk publishers acquire the same rows the same way.

@@ -185,7 +185,11 @@ async function stallStaleClaimedRunsInTx(
 	// Other transactions lock runs before outbox, so do the same here to prevent deadlocks
 	await txRepos.workflowRun.bulkLock(context, params.runIds);
 
-	const staleRunIds = await txRepos.workflowRunOutbox.deleteStaleClaimed(params.entryIds, params.claimIdleTimeoutMs);
+	const staleRunIds = await txRepos.workflowRunOutbox.deleteStaleClaimed(
+		context,
+		params.entryIds,
+		params.claimIdleTimeoutMs
+	);
 	if (!isNonEmptyArray(staleRunIds)) {
 		return [];
 	}

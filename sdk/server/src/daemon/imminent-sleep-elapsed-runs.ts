@@ -164,7 +164,7 @@ async function transitionToQueuedInTx(
 		return [];
 	}
 
-	await txRepos.sleep.bulkCompleteByWorkflowRunIds(transitionedRunIds, completedAt);
+	await txRepos.sleep.bulkCompleteByWorkflowRunIds(context, transitionedRunIds, completedAt);
 
 	let stateTransitionEntriesToInsert = stateTransitionEntries;
 	let outboxEntriesToInsert = outboxEntries;
@@ -181,6 +181,6 @@ async function transitionToQueuedInTx(
 	}
 
 	await txRepos.stateTransition.appendBatch(stateTransitionEntriesToInsert);
-	await txRepos.workflowRunOutbox.createBatch(outboxEntriesToInsert);
+	await txRepos.workflowRunOutbox.createBatch(context, outboxEntriesToInsert);
 	return outboxEntriesToInsert;
 }

@@ -67,7 +67,7 @@ export const createScheduleRepository = (db: PgDb) => ({
 		return result[0] ?? null;
 	},
 
-	async bulkUpdateOccurrence(entries: NonEmptyArray<ScheduleOccurrenceUpdate>): Promise<void> {
+	async bulkUpdateOccurrence(_context: DaemonContext, entries: NonEmptyArray<ScheduleOccurrenceUpdate>): Promise<void> {
 		// Locked in id order so concurrent bulk promoters acquire the same rows the same way.
 		const sortedEntries = [...entries].sort((a, b) => (a.filter.id < b.filter.id ? -1 : 1));
 		const valueRows = sortedEntries.map(({ filter, update }, index) => {
