@@ -138,9 +138,7 @@ export type WorkflowRunStateScheduledRequest = DistributiveOmit<WorkflowRunState
 	scheduledInMs: number;
 };
 
-export type WorkflowRunStateSleepingRequest = Omit<WorkflowRunStateSleeping, "wakeupAt"> & {
-	durationMs: number;
-};
+export type WorkflowRunStateSleepingRequest = Omit<WorkflowRunStateSleeping, "wakeupAt">;
 
 export type WorkflowRunStateAwaitingEventRequest = Omit<WorkflowRunStateAwaitingEvent, "timeoutAt"> & {
 	timeoutInMs?: number;

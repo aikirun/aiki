@@ -117,8 +117,11 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 			return null;
 		}
 
-		const { latestStateTransitionId: _, ...runFields } = run;
-		return { run: runFields, state: toWorkflowRunState(latestStateTransition.state) };
+		const { latestStateTransitionId, ...runFields } = run;
+		return {
+			run: runFields,
+			state: toWorkflowRunState({ stateTransitionId: latestStateTransitionId, state: latestStateTransition.state }),
+		};
 	},
 
 	async bulkIncrementSignalSequence(runs: NonEmptyArray<{ namespaceId: NamespaceId; id: WorkflowRunId }>) {
@@ -173,6 +176,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					options: workflowRun.options,
 					parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 				},
+				stateTransitionId: stateTransition.id,
 				state: stateTransition.state,
 			})
 			.from(workflowRun)
@@ -184,7 +188,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		if (!row) {
 			return null;
 		}
-		return { run: row.run, state: toWorkflowRunState(row.state) };
+		return { run: row.run, state: toWorkflowRunState({ stateTransitionId: row.stateTransitionId, state: row.state }) };
 	},
 
 	async getByIdWithWorkflowAndState(filter: {
@@ -217,6 +221,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
+				stateTransitionId: stateTransition.id,
 				state: stateTransition.state,
 			})
 			.from(workflowRun)
@@ -229,7 +234,11 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		if (!row) {
 			return null;
 		}
-		return { run: row.run, workflow: row.workflow, state: toWorkflowRunState(row.state) };
+		return {
+			run: row.run,
+			workflow: row.workflow,
+			state: toWorkflowRunState({ stateTransitionId: row.stateTransitionId, state: row.state }),
+		};
 	},
 
 	async getByReferenceWithWorkflowAndState(filter: {
@@ -259,6 +268,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
+				stateTransitionId: stateTransition.id,
 				state: stateTransition.state,
 			})
 			.from(workflowRun)
@@ -279,7 +289,11 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		if (!row) {
 			return null;
 		}
-		return { run: row.run, workflow: row.workflow, state: toWorkflowRunState(row.state) };
+		return {
+			run: row.run,
+			workflow: row.workflow,
+			state: toWorkflowRunState({ stateTransitionId: row.stateTransitionId, state: row.state }),
+		};
 	},
 
 	async listDueByIdsAndStatus(

@@ -131,10 +131,11 @@ describe("convertDurationToTimestamp", () => {
 		});
 	});
 
-	test("sleeping: durationMs becomes an absolute wakeupAt", () => {
+	test("sleeping: durationMs is kept and becomes an absolute wakeupAt", () => {
 		expect(convertDurationToTimestamp({ status: "sleeping", sleepName: "nap", durationMs: 500 }, now)).toEqual({
 			status: "sleeping",
 			sleepName: "nap",
+			durationMs: 500,
 			wakeupAt: 1_500,
 		});
 	});

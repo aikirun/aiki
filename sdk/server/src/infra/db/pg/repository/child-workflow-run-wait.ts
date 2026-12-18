@@ -31,10 +31,16 @@ export const createChildWorkflowRunWaitRepository = (db: PgDb) => ({
 			.orderBy(childWorkflowRunWait.id)
 			.limit(10_000);
 
-		return rows.map((row) => ({
-			...row,
-			childWorkflowRunState: row.childWorkflowRunState !== null ? toWorkflowRunState(row.childWorkflowRunState) : null,
-		}));
+		return rows.map((row) => {
+			const { childWorkflowRunStateTransitionId, childWorkflowRunState } = row;
+			return {
+				...row,
+				childWorkflowRunState:
+					childWorkflowRunStateTransitionId !== null && childWorkflowRunState !== null
+						? toWorkflowRunState({ stateTransitionId: childWorkflowRunStateTransitionId, state: childWorkflowRunState })
+						: null,
+			};
+		});
 	},
 });
 

@@ -158,6 +158,34 @@ describe("state transition repository getById", () => {
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
 
+	test("fills in the duration of a sleeping run state stored without one", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			const transitionId = ulid(1_000_000);
+			// Sleeping states saved before they carried the duration omit it; bypass the type to store one.
+			await repos.stateTransition.append({
+				id: transitionId,
+				type: "workflow_run",
+				workflowRunId: runId,
+				attempt: attemptsWhenClaimed,
+				revision: revisionWhenClaimed + 1,
+				state: { status: "sleeping", sleepName: "cooldown", wakeupAt: 1_090_000 } as unknown as WorkflowRunState,
+			});
+
+			const row = await repos.stateTransition.getById(transitionId);
+
+			expect(row?.state).toEqual({
+				status: "sleeping",
+				sleepName: "cooldown",
+				durationMs: 90_000,
+				wakeupAt: 1_090_000,
+			});
+		}));
+
 	test("returns a completed task's state carrying the output key", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedCompletedTask(

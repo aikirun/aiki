@@ -1,10 +1,10 @@
 import type { SqliteClient } from "@aikirun/lib/db/sqlite";
 import type { Database } from "@aikirun/types/infra/db";
 import { INTERNAL } from "@aikirun/types/symbols";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { createSqliteHandle } from "../../../../infra/db/sqlite/provider";
-import { workflowRun } from "../../../../infra/db/sqlite/schema";
+import { stateTransition, workflowRun } from "../../../../infra/db/sqlite/schema";
 
 export async function readSqliteWorkflowRunDueTimes(db: Database, runId: string) {
 	const client = db[INTERNAL].client as SqliteClient;
@@ -19,4 +19,20 @@ export async function readSqliteWorkflowRunDueTimes(db: Database, runId: string)
 		.where(eq(workflowRun.id, runId))
 		.limit(1);
 	return rows[0] ?? null;
+}
+
+export async function clearSqliteSleepingStateDuration(db: Database, runId: string): Promise<void> {
+	const handle = createSqliteHandle(db[INTERNAL].client as SqliteClient);
+	const [run] = await handle
+		.select({ latestStateTransitionId: workflowRun.latestStateTransitionId })
+		.from(workflowRun)
+		.where(eq(workflowRun.id, runId))
+		.limit(1);
+	if (!run) {
+		throw new Error(`Workflow run not found: ${runId}`);
+	}
+	await handle
+		.update(stateTransition)
+		.set({ state: sql`json_remove(${stateTransition.state}, '$.durationMs')` })
+		.where(eq(stateTransition.id, run.latestStateTransitionId));
 }
