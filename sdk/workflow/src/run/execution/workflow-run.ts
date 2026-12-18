@@ -63,7 +63,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 	let flushTaskExecutions: (() => Promise<void>) | undefined;
 	try {
 		intervals.push(
-			runOnInterval(() => client.api.workflowRun.claimRefreshV1({ id: workflowRunId }), {
+			runOnInterval(() => client.api.workflowRun.refreshClaimV1({ id: workflowRunId }), {
 				intervalMs: () => configProvider.config.claimRefreshIntervalMs,
 				onError: (err: Error): void => {
 					if (!signal?.aborted) {

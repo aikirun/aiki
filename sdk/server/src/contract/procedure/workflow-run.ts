@@ -25,6 +25,7 @@ import type {
 	WorkflowRunMulticastEventByReferenceRequestV1,
 	WorkflowRunMulticastEventRequestV1,
 	WorkflowRunMulticastEventResponseV1,
+	WorkflowRunRefreshClaimRequestV1,
 	WorkflowRunSendEventRequestV1,
 	WorkflowRunSetSleepDurationRequestV1,
 	WorkflowRunTransitionStateRequestV1,
@@ -329,6 +330,14 @@ const claimReadyV1: ContractProcedure<WorkflowRunClaimReadyRequestV1, WorkflowRu
 		})
 	);
 
+const refreshClaimV1: ContractProcedure<WorkflowRunRefreshClaimRequestV1, void> = oc
+	.input(
+		type({
+			id: "string > 0",
+		})
+	)
+	.output(type("undefined"));
+
 const claimRefreshV1: ContractProcedure<WorkflowRunClaimRefreshRequestV1, void> = oc
 	.input(
 		type({
@@ -374,6 +383,7 @@ export const workflowRunContract = {
 	listChildRunsV1,
 	cancelByIdsV1,
 	claimReadyV1,
+	refreshClaimV1,
 	claimRefreshV1,
 	hasTerminatedV1,
 	setSleepDurationV1,

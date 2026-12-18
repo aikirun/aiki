@@ -99,6 +99,10 @@ export function createWorkflowRunRouter(deps: WorkflowRunRouterDeps) {
 			return { runs: await workflowRunOutboxService.claimReady(context, request) };
 		}),
 
+		refreshClaimV1: os.refreshClaimV1.handler(async ({ input: request, context }) => {
+			await workflowRunOutboxService.refreshClaim(context, request.id as WorkflowRunId);
+		}),
+
 		claimRefreshV1: os.claimRefreshV1.handler(async ({ input: request, context }) => {
 			await workflowRunOutboxService.refreshClaim(context, request.id as WorkflowRunId);
 		}),

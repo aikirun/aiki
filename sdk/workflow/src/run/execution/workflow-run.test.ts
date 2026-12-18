@@ -1446,8 +1446,8 @@ describe("executeWorkflowRun", () => {
 			withFakeClient(async (client) => {
 				const workflowRun = runningWorkflowRunRecordFactory.build();
 				const firstClaimRefresh = createBinaryLatch();
-				client.api.workflowRun.claimRefreshV1.onNextCall(() => firstClaimRefresh.signal());
-				client.api.workflowRun.claimRefreshV1.once({ id: workflowRun.id });
+				client.api.workflowRun.refreshClaimV1.onNextCall(() => firstClaimRefresh.signal());
+				client.api.workflowRun.refreshClaimV1.once({ id: workflowRun.id });
 
 				// The handler blocks until the first claim refresh fires.
 				const workflowVersion = fakeWorkflowVersion(async () => {
