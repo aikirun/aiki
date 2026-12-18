@@ -256,6 +256,9 @@ jobs:
       # Already-published packages are skipped so a re-run after a partial
       # publish heals the gap instead of failing on the first package that
       # made it through.
+      #
+      # devDependencies are dropped from the published manifest: npm lists them on
+      # the package page, and @aikirun/lib and @aikirun/testing are never published.
       - name: Publish npm packages
         env:
           NPM_CONFIG_TOKEN: ${{ secrets.NPM_CONFIG_TOKEN }}
@@ -266,7 +269,12 @@ jobs:
               echo "$name@$VERSION already published; skipping"
               continue
             fi
-            (cd "$dir" && bun publish --access public)
+            (
+              cd "$dir"
+              jq 'del(.devDependencies)' package.json > package.json.tmp
+              mv package.json.tmp package.json
+              bun publish --access public
+            )
           done
 
       - name: Download the aiki binaries
