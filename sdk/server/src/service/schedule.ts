@@ -57,15 +57,10 @@ function getOccurrencesBetween(params: {
 	let next: number;
 
 	if (spec.type === "cron") {
-		// On the days the clocks change, the parser's prev() and next() return different times:
-		// - Clocks go forward from 02:00 to 03:00: a 02:30 occurrence is at 03:30. prev() never returns that
-		//   03:30. next() returns it only from a cursor before 02:00.
-		// - Clocks go back from 02:00 to 01:00: 01:30 happens twice. prev() from after the second 01:30 returns
-		//   both. next() from the first 01:30 skips the second, but a schedule activated between the two 01:30s
-		//   gets the second one as its next run, so `from` can be the second 01:30.
-		// The cursor starts 1 ms after `from`, so prev() returns `from` itself, the second 01:30 included. When
-		// `from` is a 03:30 like the one above, prev() returns the occurrence before 02:00 instead, and next()
-		// walks forward from there to `from`.
+		// When the clocks go forward from 02:00 to 03:00, a 02:30 occurrence is at 03:30. prev() never returns
+		// that 03:30, and next() returns it only from a cursor before 02:00. prev() is strict, so the cursor starts
+		// 1 ms after `from`, and prev() returns `from` itself. When `from` is a 03:30 like this one, prev() returns
+		// the occurrence before 02:00 instead, and next() walks forward from there to `from`.
 		const parsed = CronExpressionParser.parse(spec.expression, {
 			currentDate: new Date(from + 1),
 			tz: spec.timezone,
@@ -157,11 +152,22 @@ export function getDueOccurrences(params: {
 
 export function getNextOccurrence(spec: ScheduleSpec, anchor: number): number {
 	if (spec.type === "cron") {
+		// The first run is found the way getDueOccurrences finds occurrences: prev() from 1 ms after `anchor`,
+		// then next() until it passes `anchor`. next() from `anchor` alone goes wrong on the days the clocks change:
+		// - Clocks go forward from 02:00 to 03:00: next() from 03:10 skips that day's 02:30, which is at 03:30.
+		//   prev() from 03:10 returns the day before's 02:30, and next() from there returns the 03:30.
+		// - Clocks go back from 02:00 to 01:00: next() from the second 01:00 returns the second 01:30, which
+		//   prev() skips in cron-parser 5.10.7, so getDueOccurrences would never find it. prev() from the second
+		//   01:00 returns the first 01:30, and next() from there returns the next day's 01:30.
 		const parsed = CronExpressionParser.parse(spec.expression, {
-			currentDate: new Date(anchor),
+			currentDate: new Date(anchor + 1),
 			tz: spec.timezone,
 		});
-		return parsed.next().getTime();
+		let next = parsed.prev().getTime();
+		while (next <= anchor) {
+			next = parsed.next().getTime();
+		}
+		return next;
 	}
 
 	return anchor + spec.everyMs;

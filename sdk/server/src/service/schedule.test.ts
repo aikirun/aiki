@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { getDueOccurrences } from "./schedule";
+import { getDueOccurrences, getNextOccurrence } from "./schedule";
+
+const timestampMs = (iso: string) => new Date(iso).getTime();
 
 describe("getDueOccurrences", () => {
-	const timestampMs = (iso: string) => new Date(iso).getTime();
-
 	const NoCap = Number.MAX_SAFE_INTEGER;
 
 	// Hourly on the hour, with 01:00 the next run still owed.
@@ -217,23 +217,6 @@ describe("getDueOccurrences", () => {
 		}
 	});
 
-	test("when the clocks go back, a schedule activated between the two 01:30s runs at the second one", () => {
-		// New York repeats 01:00 to 02:00 on 2026-11-01, so 01:30 happens at 05:30Z (EDT) and again at 06:30Z (EST).
-		// A schedule activated at 01:00 EST, after the first 01:30, gets the second one as its next run.
-		const dailyCronAt0130 = { type: "cron", expression: "30 1 * * *", timezone: "America/New_York" } as const;
-		const secondOccurrence = timestampMs("2026-11-01T06:30:00Z");
-
-		for (const spec of [dailyCronAt0130, { ...dailyCronAt0130, overlapPolicy: "allow" } as const]) {
-			expect(
-				getDueOccurrences({
-					schedule: { spec, nextRunAt: secondOccurrence },
-					now: secondOccurrence,
-					maxOccurrences: NoCap,
-				})
-			).toEqual({ occurrences: [secondOccurrence], nextRunAt: timestampMs("2026-11-02T06:30:00Z") });
-		}
-	});
-
 	test("returns null while the next run is still ahead", () => {
 		expect(
 			getDueOccurrences({
@@ -263,5 +246,35 @@ describe("getDueOccurrences", () => {
 				maxOccurrences: NoCap,
 			})
 		).toBeNull();
+	});
+});
+
+describe("getNextOccurrence", () => {
+	test("a cron activated exactly at one of its times first runs at the time after it", () => {
+		const hourlyCron = { type: "cron", expression: "0 * * * *", timezone: "UTC" } as const;
+
+		expect(getNextOccurrence(hourlyCron, timestampMs("2026-01-01T10:00:00Z"))).toBe(
+			timestampMs("2026-01-01T11:00:00Z")
+		);
+	});
+
+	test("when the clocks go forward, a schedule activated at 03:10 first runs at that day's 02:30, moved to 03:30", () => {
+		// New York skips 02:00 to 03:00 on 2026-03-08, so the 02:30 occurrence moves to 03:30 EDT (07:30Z).
+		// 07:10Z is 03:10 EDT.
+		const dailyCronAt0230 = { type: "cron", expression: "30 2 * * *", timezone: "America/New_York" } as const;
+
+		expect(getNextOccurrence(dailyCronAt0230, timestampMs("2026-03-08T07:10:00Z"))).toBe(
+			timestampMs("2026-03-08T07:30:00Z")
+		);
+	});
+
+	test("when the clocks go back, a schedule activated between the two 01:30s first runs at the next day's 01:30", () => {
+		// New York repeats 01:00 to 02:00 on 2026-11-01, so 01:30 happens at 05:30Z (EDT) and again at 06:30Z (EST).
+		// 06:00Z is the second 01:00, after the first 01:30.
+		const dailyCronAt0130 = { type: "cron", expression: "30 1 * * *", timezone: "America/New_York" } as const;
+
+		expect(getNextOccurrence(dailyCronAt0130, timestampMs("2026-11-01T06:00:00Z"))).toBe(
+			timestampMs("2026-11-02T06:30:00Z")
+		);
 	});
 });
