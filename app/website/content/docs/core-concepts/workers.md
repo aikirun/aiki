@@ -33,7 +33,7 @@ Worker definitions are static and reusable. The `worker()` function creates a de
 
 When you call `start()`, the worker begins discovering ready workflow runs through its subscriber — claiming them from the server by default. When a workflow run is triggered, the worker picks it up, looks up the workflow definition in its registry, and begins execution.
 
-During execution, the worker periodically refreshes its claim on the run. This prevents other workers from thinking it's stuck. If a worker crashes mid-execution, the claim expires after a configurable idle time (default: 90 seconds) and the run is handed to a healthy worker. The workflow then re-executes from its last checkpoint. [Workflow Run Claims](../architecture/workflow-run-claims.md) covers this ownership and recovery in full.
+During execution, the worker periodically refreshes its claim on the run. This prevents other workers from thinking it's stuck. If a worker crashes mid-execution, the claim expires after a configurable idle time (default: 45 seconds) and the run is handed to a healthy worker. The workflow then re-executes from its last checkpoint. [Workflow Run Claims](../architecture/workflow-run-claims.md) covers this ownership and recovery in full.
 
 When execution completes or fails, the worker reports the terminal state to the server.
 
@@ -131,7 +131,7 @@ Worker configuration is split between **params** (identity), **config** (tuning)
 |---------|---------|-------------|
 | `maxConcurrentWorkflowRuns` | 1 | Max parallel executions |
 | `gracefulShutdownTimeoutMs` | 5,000 | Shutdown wait time (ms) |
-| `workflowRun.claimRefreshIntervalMs` | 30,000 | How often the worker refreshes its run claim (ms) |
+| `workflowRun.claimRefreshIntervalMs` | 15,000 | How often the worker refreshes its run claim (ms) |
 | `workflowRun.maxInlineWaitMs` | 10 | Task retry delays up to this long (ms) are not durable: the worker waits them out in memory, and the failed attempt is not recorded. Set 0 to make every retry delay durable |
 
 **Start options** are set with the `with()` builder before `start()`:
