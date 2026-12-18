@@ -882,7 +882,7 @@ describe("workflow version execution", () => {
 			WorkflowRunRevisionConflictError: (id) => new WorkflowRunRevisionConflictError(id),
 			WorkflowRunStateUnknownError: (id) => new WorkflowRunStateUnknownError(id, new Error("fetch failed")),
 			NonDeterminismError: (id, attempts) =>
-				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [] }),
+				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
 			ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
 			WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
 			TaskDefinitionOutputCodecMissingError: () => new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),

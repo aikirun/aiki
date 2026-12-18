@@ -62,30 +62,29 @@ describe("toWorkflowRunState", () => {
 	test("keeps the duration a sleeping state carries", () => {
 		const state = toWorkflowRunState({
 			stateTransitionId: ulid(1_000_000),
-			state: { status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt: 1_090_000 },
+			state: { status: "sleeping", durationMs: 90_000, wakeupAt: 1_090_000 },
 		});
 
-		expect(state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt: 1_090_000 });
+		expect(state).toEqual({ status: "sleeping", durationMs: 90_000, wakeupAt: 1_090_000 });
 	});
 
 	test("fills the duration of a sleeping state saved without one from its wake time and transition id", () => {
 		const state = toWorkflowRunState({
 			stateTransitionId: ulid(1_000_000),
-			state: { status: "sleeping", sleepName: "cooldown", wakeupAt: 1_090_000 },
+			state: { status: "sleeping", wakeupAt: 1_090_000 },
 		});
 
-		expect(state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt: 1_090_000 });
+		expect(state).toEqual({ status: "sleeping", durationMs: 90_000, wakeupAt: 1_090_000 });
 	});
 
 	test("reads the wake time of a sleeping state saved under awakeAt", () => {
 		const state = toWorkflowRunState({
 			stateTransitionId: ulid(1_000_000),
-			state: { status: "sleeping", sleepName: "cooldown", awakeAt: 1_090_000 },
+			state: { status: "sleeping", awakeAt: 1_090_000 },
 		});
 
 		expect(state).toEqual({
 			status: "sleeping",
-			sleepName: "cooldown",
 			awakeAt: 1_090_000,
 			durationMs: 90_000,
 			wakeupAt: 1_090_000,
@@ -96,16 +95,16 @@ describe("toWorkflowRunState", () => {
 		// A 1 ms sleep whose transition id was minted 2 ms after the clock read.
 		const state = toWorkflowRunState({
 			stateTransitionId: ulid(1_000_002),
-			state: { status: "sleeping", sleepName: "cooldown", wakeupAt: 1_000_001 },
+			state: { status: "sleeping", wakeupAt: 1_000_001 },
 		});
 
-		expect(state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 1, wakeupAt: 1_000_001 });
+		expect(state).toEqual({ status: "sleeping", durationMs: 1, wakeupAt: 1_000_001 });
 	});
 
 	test("throws for a sleeping state without a wake time", () => {
-		expect(() =>
-			toWorkflowRunState({ stateTransitionId: ulid(1_000_000), state: { status: "sleeping", sleepName: "cooldown" } })
-		).toThrow("has no wake time");
+		expect(() => toWorkflowRunState({ stateTransitionId: ulid(1_000_000), state: { status: "sleeping" } })).toThrow(
+			"has no wake time"
+		);
 	});
 });
 

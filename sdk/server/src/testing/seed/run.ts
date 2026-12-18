@@ -226,7 +226,7 @@ export async function seedAwaitingEventRun(
 
 export async function seedSleepingRun(
 	deps: SeedRunDeps & { publisher: FakePublisher },
-	params: { sleepName: string; durationMs: number },
+	params: { durationMs: number },
 	overrides?: SeedRunOverrides
 ) {
 	const { repos } = deps;
@@ -239,14 +239,13 @@ export async function seedSleepingRun(
 		services.workflowRunStateMachine.transitionState(namespaceRequestContext, {
 			type: "optimistic",
 			id: seeded.runId,
-			state: { status: "sleeping", sleepName: params.sleepName, durationMs: params.durationMs },
+			state: { status: "sleeping", durationMs: params.durationMs },
 			expectedRevision: seeded.revisionWhenClaimed,
 		})
 	);
 
 	return {
 		...seeded,
-		sleepName: params.sleepName,
 		wakeupAt: (sleepStartedAt + params.durationMs) as TimestampMs,
 		revisionWhenAsleep: asleep.revision,
 	};

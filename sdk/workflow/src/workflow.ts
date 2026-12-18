@@ -36,7 +36,7 @@ import {
  *     await createUserProfile.start(run, { email: input.email });
  *
  *     // Durable sleep
- *     await run.sleep("onboarding-delay", { days: 1 });
+ *     await run.sleep({ days: 1 });
  *
  *     // More tasks
  *     await sendUsageTips.start(run, { email: input.email });

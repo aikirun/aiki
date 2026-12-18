@@ -2,9 +2,11 @@ import type { DurationObject } from "@aikirun/lib/duration";
 import type { FakeClient } from "@aikirun/testing/client";
 import { withFakeClient } from "@aikirun/testing/client";
 import { runningWorkflowRunRecordFactory } from "@aikirun/testing/data-factory/workflow/run";
+import { completedTaskInfoFactory } from "@aikirun/testing/data-factory/workflow/task";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
+	NonDeterminismError,
 	WorkflowRunFailedError,
 	WorkflowRunRevisionConflictError,
 	WorkflowRunStateUnknownError,
@@ -12,11 +14,12 @@ import {
 } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
+import { createReplayManifest } from "./execution/replay-manifest";
 import { workflowRunHandle } from "./handle/workflow-run";
 import { createSleeper } from "./sleeper";
 
 function createTestSleeper(client: Omit<FakeClient, "verify">, record: WorkflowRunRecord) {
-	return createSleeper(workflowRunHandle(client, record), client.logger);
+	return createSleeper(workflowRunHandle(client, record), createReplayManifest(record), client.logger);
 }
 
 describe("createSleeper", () => {
@@ -30,10 +33,28 @@ describe("createSleeper", () => {
 					{
 						type: "optimistic",
 						id: record.id,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+						state: { status: "sleeping", durationMs: 60_000 },
 						expectedRevision: 0,
 					},
-					{ revision: 1, state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: 0 }, attempts: 1 }
+					{ revision: 1, state: { status: "sleeping", durationMs: 60_000, wakeupAt: 0 }, attempts: 1 }
+				);
+
+				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
+			}));
+
+		test("ignores the name a deprecated call passes", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({ revision: 0 });
+				const sleep = createTestSleeper(client, record);
+
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: record.id,
+						state: { status: "sleeping", durationMs: 60_000 },
+						expectedRevision: 0,
+					},
+					{ revision: 1, state: { status: "sleeping", durationMs: 60_000, wakeupAt: 0 }, attempts: 1 }
 				);
 
 				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
@@ -49,13 +70,13 @@ describe("createSleeper", () => {
 					{
 						type: "optimistic",
 						id: record.id,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+						state: { status: "sleeping", durationMs: 60_000 },
 						expectedRevision: 0,
 					},
 					nonConflictError
 				);
 
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBe(nonConflictError);
+				await expect(sleep({ seconds: 60 })).rejects.toBe(nonConflictError);
 			}));
 	});
 
@@ -63,86 +84,84 @@ describe("createSleeper", () => {
 		test("suspends again without a transition when the recorded sleep is still sleeping", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ id: "sleep-1", status: "sleeping", durationMs: 60_000, wakeupAt: 0 }] },
+					sleeps: { "60000": [{ id: "sleep-1", status: "sleeping", durationMs: 60_000, wakeupAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
+				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
 			}));
 
 		test("returns cancelled when the recorded sleep was cancelled", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ id: "sleep-2", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }] },
+					sleeps: { "60000": [{ id: "sleep-2", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
-				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: true });
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: true });
 			}));
 
 		test("returns not-cancelled when the recorded sleep completed", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ id: "sleep-3", status: "completed", durationMs: 60_000, completedAt: 0 }] },
+					sleeps: { "60000": [{ id: "sleep-3", status: "completed", durationMs: 60_000, completedAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
-				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: false });
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: false });
 			}));
 
-		test("records the call's duration on a recorded sleep that has none", () =>
+		test("fails the run when no recorded sleep has the call's duration", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
-					revision: 3,
-					sleeps: { nap: [{ id: "sleep-without-duration", status: "completed", completedAt: 0 }] },
+					sleeps: { "60000": [{ id: "sleep-4", status: "completed", durationMs: 60_000, completedAt: 0 }] },
 				});
 				const sleep = createTestSleeper(client, record);
 
-				client.api.workflowRun.setSleepDurationV1.once({
-					id: record.id,
-					expectedRevision: 3,
-					sleepId: "sleep-without-duration",
-					durationMs: 90_000,
-				});
-
-				expect(await sleep("nap", { seconds: 90 })).toEqual({ cancelled: false });
-			}));
-
-		test("returns the recorded outcome and goes on when recording the call's duration fails", () =>
-			withFakeClient(async (client) => {
-				const record = runningWorkflowRunRecordFactory.build({
-					revision: 3,
-					sleeps: { nap: [{ id: "sleep-without-duration", status: "cancelled", cancelledAt: 0 }] },
-				});
-				const handle = workflowRunHandle(client, record);
-				const sleep = createSleeper(handle, client.logger);
-
-				client.api.workflowRun.setSleepDurationV1.rejectsOnce(
-					{ id: record.id, expectedRevision: 3, sleepId: "sleep-without-duration", durationMs: 90_000 },
-					new Error("fetch failed")
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: record.id,
+						state: expect.objectContaining({ status: "failed", cause: "self" }),
+						expectedRevision: record.revision,
+					},
+					{ revision: record.revision, state: record.state, attempts: record.attempts }
 				);
 
-				expect(await sleep("nap", { seconds: 90 })).toEqual({ cancelled: true });
-				expect(() => handle[INTERNAL].assertExecutionAllowed()).not.toThrow();
+				await expect(sleep({ seconds: 90 })).rejects.toMatchObject({
+					name: "NonDeterminismError",
+					unconsumedManifestEntries: { taskIds: [], childWorkflowRunIds: [], sleepIds: ["sleep-4"] },
+				});
 			}));
 
-		test("does not sleep again when the duration grew after the sleep completed", () =>
+		test("fails the run when a recorded task has not been replayed yet", () =>
 			withFakeClient(async (client) => {
+				const reserveStock = completedTaskInfoFactory.build({ id: "task-1" });
 				const record = runningWorkflowRunRecordFactory.build({
-					sleeps: { nap: [{ id: "sleep-4", status: "completed", durationMs: 60_000, completedAt: 0 }] },
+					tasks: { "reserve-stock:hash": [reserveStock] },
 				});
 				const sleep = createTestSleeper(client, record);
 
-				expect(await sleep("nap", { seconds: 90 })).toEqual({ cancelled: false });
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: record.id,
+						state: expect.objectContaining({ status: "failed", cause: "self" }),
+						expectedRevision: record.revision,
+					},
+					{ revision: record.revision, state: record.state, attempts: record.attempts }
+				);
+
+				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(NonDeterminismError);
 			}));
 	});
 
 	describe("cursor", () => {
-		test("advances the per-name cursor across calls", () =>
+		test("takes recorded sleeps of one duration in order", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
 					sleeps: {
-						nap: [
+						"60000": [
 							{ id: "sleep-5", status: "completed", durationMs: 60_000, completedAt: 0 },
 							{ id: "sleep-6", status: "cancelled", durationMs: 60_000, cancelledAt: 1 },
 						],
@@ -150,22 +169,43 @@ describe("createSleeper", () => {
 				});
 				const sleep = createTestSleeper(client, record);
 
-				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: false });
-				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: true });
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: false });
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: true });
 			}));
 
-		test("tracks a separate cursor per sleep name", () =>
+		test("keeps a separate queue per duration", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({
 					sleeps: {
-						nap: [{ id: "sleep-7", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }],
-						bath: [{ id: "sleep-8", status: "completed", durationMs: 60_000, completedAt: 1 }],
+						"60000": [{ id: "sleep-7", status: "cancelled", durationMs: 60_000, cancelledAt: 0 }],
+						"90000": [{ id: "sleep-8", status: "completed", durationMs: 90_000, completedAt: 1 }],
 					},
 				});
 				const sleep = createTestSleeper(client, record);
 
-				expect(await sleep("nap", { seconds: 60 })).toEqual({ cancelled: true });
-				expect(await sleep("bath", { seconds: 60 })).toEqual({ cancelled: false });
+				expect(await sleep({ seconds: 90 })).toEqual({ cancelled: false });
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: true });
+			}));
+
+		test("sleeps again once every recorded entry is taken", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({
+					sleeps: { "60000": [{ id: "sleep-9", status: "completed", durationMs: 60_000, completedAt: 0 }] },
+				});
+				const sleep = createTestSleeper(client, record);
+
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: record.id,
+						state: { status: "sleeping", durationMs: 90_000 },
+						expectedRevision: record.revision,
+					},
+					{ revision: record.revision + 1, state: { status: "sleeping", durationMs: 90_000, wakeupAt: 0 }, attempts: 1 }
+				);
+
+				expect(await sleep({ seconds: 60 })).toEqual({ cancelled: false });
+				await expect(sleep({ seconds: 90 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
 			}));
 	});
 
@@ -174,19 +214,19 @@ describe("createSleeper", () => {
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({ revision: 0 });
 				const handle = workflowRunHandle(client, record);
-				const sleep = createSleeper(handle, client.logger);
+				const sleep = createSleeper(handle, createReplayManifest(record), client.logger);
 
 				client.api.workflowRun.transitionStateV1.rejectsOnce(
 					{
 						type: "optimistic",
 						id: record.id,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+						state: { status: "sleeping", durationMs: 60_000 },
 						expectedRevision: 0,
 					},
 					new Error("fetch failed")
 				);
 
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunStateUnknownError);
+				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunStateUnknownError);
 
 				expect(() => handle[INTERNAL].assertExecutionAllowed()).toThrow(WorkflowRunStateUnknownError);
 			}));
@@ -195,19 +235,19 @@ describe("createSleeper", () => {
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({ revision: 0 });
 				const handle = workflowRunHandle(client, record);
-				const sleep = createSleeper(handle, client.logger);
+				const sleep = createSleeper(handle, createReplayManifest(record), client.logger);
 
 				client.api.workflowRun.transitionStateV1.rejectsOnce(
 					{
 						type: "optimistic",
 						id: record.id,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+						state: { status: "sleeping", durationMs: 60_000 },
 						expectedRevision: 0,
 					},
 					{ code: "WORKFLOW_RUN_REVISION_CONFLICT" }
 				);
 
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunRevisionConflictError);
+				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunRevisionConflictError);
 
 				expect(() => handle[INTERNAL].assertExecutionAllowed()).toThrow(WorkflowRunRevisionConflictError);
 			}));
@@ -216,12 +256,12 @@ describe("createSleeper", () => {
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build();
 				const handle = workflowRunHandle(client, record);
-				const sleep = createSleeper(handle, client.logger);
+				const sleep = createSleeper(handle, createReplayManifest(record), client.logger);
 
 				const suspension = new WorkflowRunSuspendedError(record.id as WorkflowRunId);
 				await expect(handle[INTERNAL].executeIfAllowed(() => Promise.reject(suspension))).rejects.toBe(suspension);
 
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBe(suspension);
+				await expect(sleep({ seconds: 60 })).rejects.toBe(suspension);
 			}));
 	});
 
@@ -235,17 +275,17 @@ describe("createSleeper", () => {
 					{
 						type: "optimistic",
 						id: record.id,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 315_360_000_000 },
+						state: { status: "sleeping", durationMs: 315_360_000_000 },
 						expectedRevision: 0,
 					},
 					{
 						revision: 1,
-						state: { status: "sleeping", sleepName: "nap", durationMs: 315_360_000_000, wakeupAt: 0 },
+						state: { status: "sleeping", durationMs: 315_360_000_000, wakeupAt: 0 },
 						attempts: 1,
 					}
 				);
 
-				await expect(sleep("nap", { days: 3650 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
+				await expect(sleep({ days: 3650 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
 			}));
 
 		const invalidDurations: Record<string, { duration: DurationObject; reason: string }> = {
@@ -285,7 +325,7 @@ describe("createSleeper", () => {
 						{ revision: 1, state: failedState, attempts: 1 }
 					);
 
-					await expect(sleep("nap", duration)).rejects.toBeInstanceOf(WorkflowRunFailedError);
+					await expect(sleep(duration)).rejects.toBeInstanceOf(WorkflowRunFailedError);
 				}));
 		}
 	});

@@ -173,14 +173,13 @@ describe("state transition repository getById", () => {
 				workflowRunId: runId,
 				attempt: attemptsWhenClaimed,
 				revision: revisionWhenClaimed + 1,
-				state: { status: "sleeping", sleepName: "cooldown", wakeupAt: 1_090_000 } as unknown as WorkflowRunState,
+				state: { status: "sleeping", wakeupAt: 1_090_000 } as unknown as WorkflowRunState,
 			});
 
 			const row = await repos.stateTransition.getById(transitionId);
 
 			expect(row?.state).toEqual({
 				status: "sleeping",
-				sleepName: "cooldown",
 				durationMs: 90_000,
 				wakeupAt: 1_090_000,
 			});

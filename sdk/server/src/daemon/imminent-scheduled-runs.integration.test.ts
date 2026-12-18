@@ -93,7 +93,7 @@ describe("processImminentScheduledRuns", () => {
 		wakeup_early: async ({ context, repos, publisher }) => {
 			const { runId } = await seedSleepingRun(
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
-				{ sleepName: "cool-down", durationMs: ONE_HOUR_MS }
+				{ durationMs: ONE_HOUR_MS }
 			);
 			await withFakeClock(EPOCH_MS, () =>
 				createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
