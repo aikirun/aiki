@@ -8,8 +8,8 @@ import { ulid } from "ulidx";
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
-import { runConcurrently } from "../lib/concurrency";
 import { createKeysetStreamCursorAdvancer } from "../lib/keyset-stream";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import { ulidUpperBound } from "../lib/ulid";
 import type { DaemonContext } from "../middleware/context";
 import { stallRunsInTx } from "../service/stall-runs";
@@ -47,7 +47,7 @@ export async function recoverOverdueOutboxEntries(
 			until: (page) => page.length < pageSize,
 		}
 	)) {
-		await runConcurrently(
+		await runConcurrentlyInSpans(
 			context,
 			chunkLazy(staleEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {
@@ -101,7 +101,7 @@ export async function recoverOverdueOutboxEntries(
 			until: (page) => page.length < pageSize,
 		}
 	)) {
-		await runConcurrently(
+		await runConcurrentlyInSpans(
 			context,
 			chunkLazy(publishableEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {

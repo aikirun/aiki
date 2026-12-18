@@ -1,3 +1,4 @@
+export * from "./concurrency";
 export * from "./delay";
 export * from "./fire-and-forget";
 export * from "./interval";

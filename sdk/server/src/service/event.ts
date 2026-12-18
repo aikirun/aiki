@@ -13,7 +13,7 @@ import type { WorkflowRunStateMachine } from "./state-machine/workflow-run";
 import { WorkflowRunTerminatedError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { EventWaitRowInsert } from "../infra/db/types/event-wait";
-import { runConcurrently } from "../lib/concurrency";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 export interface EventServiceDeps {
@@ -48,7 +48,7 @@ export const createEventService = ({ repos, workflowRunStateMachine }: EventServ
 		const sentIds: string[] = [];
 		const failedIds: string[] = [];
 
-		await runConcurrently(context, uniqueRunIds, async (runId, spanCtx) => {
+		await runConcurrentlyInSpans(context, uniqueRunIds, async (runId, spanCtx) => {
 			try {
 				await repos.transaction(async (txRepos) =>
 					sendEventToWorkflowRunInTx(

@@ -3,7 +3,7 @@ import { asNonEmptyArray, chunkLazy, isNonEmptyArray, type NonEmptyArray } from 
 
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import { runConcurrently } from "../lib/concurrency";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import { ulidUpperBound } from "../lib/ulid";
 import type { DaemonContext } from "../middleware/context";
 import { stallRunsInTx } from "../service/stall-runs";
@@ -33,7 +33,7 @@ export async function stallUndeliverableRuns(
 			until: (page) => page.length < pageSize,
 		}
 	)) {
-		await runConcurrently(
+		await runConcurrentlyInSpans(
 			context,
 			chunkLazy(undeliverableEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {

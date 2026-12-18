@@ -16,8 +16,8 @@ import type { WorkflowRow } from "../infra/db/types/workflow";
 import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
-import { runConcurrently } from "../lib/concurrency";
 import type { Ranked } from "../lib/rank";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import { streamTimers } from "../lib/timer-stream";
 import type { DaemonContext } from "../middleware/context";
 
@@ -77,7 +77,7 @@ export async function queueEventWaitTimedOutRuns(
 	const stateTransitionsById = new Map(stateTransitions.map((transition) => [transition.id, transition]));
 	const workflowsById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
 
-	await runConcurrently(
+	await runConcurrentlyInSpans(
 		context,
 		chunkLazy(runs, chunkSize),
 		async (chunk, spanCtx) => {

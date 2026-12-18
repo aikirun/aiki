@@ -9,8 +9,8 @@ import type {
 	WorkflowRunOutboxRowInsertPending,
 	WorkflowRunOutboxRowPending,
 } from "../infra/db/types/workflow-run-outbox";
-import { runConcurrently } from "../lib/concurrency";
 import { computeRank, extractRankPriority } from "../lib/rank";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { DaemonContext } from "../middleware/context";
 
 export interface PublishPendingOutboxEntriesDeps {
@@ -41,7 +41,7 @@ export async function publishPendingOutboxEntries(
 		() => repos.workflowRunOutbox.leaseDuePending(context, { leaseDurationMs, limit: pageSize }),
 		{ until: (page) => page.length < pageSize }
 	)) {
-		await runConcurrently(
+		await runConcurrentlyInSpans(
 			context,
 			chunkLazy(pendingEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {

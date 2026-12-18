@@ -23,9 +23,9 @@ import type { WorkflowRunRowInsert } from "../infra/db/types/workflow-run";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
 import type { Timer } from "../infra/timer/types";
-import { runConcurrently } from "../lib/concurrency";
 import { createKeysetStreamCursorAdvancer } from "../lib/keyset-stream";
 import { computeRank } from "../lib/rank";
+import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { DaemonContext } from "../middleware/context";
 import { type CancelledRunMeta, cancelChildRuns } from "../service/cancel-child-runs";
 import { deliverTerminatedSignalToParentRun, type TerminatedChildRun } from "../service/deliver-terminated-signals";
@@ -131,7 +131,7 @@ export async function queueRecurringRuns(
 	const { maxOccurrencesCaughtUpPerSchedulePerPass, lookaheadWindowMs, overshootMs } = options;
 	const now = Date.now();
 
-	await runConcurrently(
+	await runConcurrentlyInSpans(
 		context,
 		chunkLazy(schedules, chunkSize),
 		(chunk, spanCtx) =>
