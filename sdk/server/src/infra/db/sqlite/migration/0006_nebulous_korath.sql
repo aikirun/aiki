@@ -1,0 +1,1 @@
+ALTER TABLE `sleep` ADD `duration_ms` integer;

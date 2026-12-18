@@ -324,6 +324,7 @@ export const sleep = pgTable(
 		name: text("name").notNull(),
 		status: sleepStatusEnum("status").notNull(),
 
+		durationMs: bigint("duration_ms", { mode: "number" }),
 		wakeupAt: timestampMs("wakeup_at").notNull(),
 		completedAt: timestampMs("completed_at"),
 		cancelledAt: timestampMs("cancelled_at"),

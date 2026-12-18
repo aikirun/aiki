@@ -1,4 +1,4 @@
-import type { ChildWorkflowRunInfo, ChildWorkflowRunWaits, EventWait, Sleep } from "@aikirun/types/workflow/run";
+import type { ChildWorkflowRunInfo, ChildWorkflowRunWaits, EventWait } from "@aikirun/types/workflow/run";
 import type { TaskStateTransition, WorkflowRunStateTransition } from "@aikirun/types/workflow/state-transition";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 
@@ -31,7 +31,6 @@ export function formatDuration(ms: number): string {
 export function buildTimelineLookups(
 	transitions: Array<WorkflowRunStateTransition | TaskStateTransition>,
 	eventWaits: Record<string, EventWait[]>,
-	sleeps: Record<string, Sleep[]>,
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo>,
 	childWorkflowRunWaits: Record<string, ChildWorkflowRunWaits>,
 	taskById: Map<string, TaskInfo>
@@ -53,26 +52,12 @@ export function buildTimelineLookups(
 			const reason = state.reason;
 			const context: ScheduledContext = {};
 
-			// Handle wakeup/wakeup_early - look up the previous sleeping transition
-			if (reason === "wakeup" || reason === "wakeup_early") {
+			// A sleep that ran its full length lasted from the transition into sleeping to this one
+			if (reason === "wakeup") {
 				for (let j = i - 1; j >= 0; j--) {
 					const prev = transitions[j];
 					if (prev.type === "workflow_run" && prev.state.status === "sleeping") {
-						const sleepName = prev.state.sleepName;
-						const nameSleeps = sleeps[sleepName];
-						if (nameSleeps && nameSleeps.length > 0) {
-							let sleepIndex = 0;
-							for (let k = 0; k < j; k++) {
-								const t2 = transitions[k];
-								if (t2.type === "workflow_run" && t2.state.status === "sleeping" && t2.state.sleepName === sleepName) {
-									sleepIndex++;
-								}
-							}
-							const sleep = nameSleeps[sleepIndex];
-							if (sleep?.status === "completed") {
-								context.actualSleepDuration = formatDuration(sleep.durationMs);
-							}
-						}
+						context.actualSleepDuration = formatDuration(t.createdAt - prev.createdAt);
 						break;
 					}
 				}

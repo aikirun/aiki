@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 
 import type { SleepRepository } from "../../types/sleep";
 import type { SqliteDb } from "../provider";
@@ -11,6 +11,13 @@ export const createSleepRepository = (db: SqliteDb): SleepRepository => ({
 
 	async update(id, updates) {
 		await db.update(sleep).set(updates).where(eq(sleep.id, id));
+	},
+
+	async setMissingDuration({ id, workflowRunId, durationMs }) {
+		await db
+			.update(sleep)
+			.set({ durationMs })
+			.where(and(eq(sleep.id, id), eq(sleep.workflowRunId, workflowRunId), isNull(sleep.durationMs)));
 	},
 
 	async listByWorkflowRunId(workflowRunId) {

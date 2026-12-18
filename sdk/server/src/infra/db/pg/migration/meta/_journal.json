@@ -337,6 +337,13 @@
 			"when": 1796692979653,
 			"tag": "0048_ambiguous_photon",
 			"breakpoints": true
+		},
+		{
+			"idx": 49,
+			"version": "7",
+			"when": 1797570874929,
+			"tag": "0049_cloudy_quasar",
+			"breakpoints": true
 		}
 	]
 }
