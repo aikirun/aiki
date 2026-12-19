@@ -1,0 +1,33 @@
+{
+	"name": "@aikirun/hasher",
+	"version": "0.45.1",
+	"description": "Toolkit for switching between input hashers",
+	"type": "module",
+	"engines": {
+		"node": ">=22.16"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsup"
+	},
+	"dependencies": {
+		"@aikirun/types": "workspace:*"
+	},
+	"devDependencies": {
+		"@aikirun/lib": "workspace:*"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"license": "Apache-2.0"
+}

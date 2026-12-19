@@ -21,6 +21,7 @@
 		"build": "tsup"
 	},
 	"dependencies": {
+		"@aikirun/hasher": "workspace:*",
 		"@aikirun/types": "workspace:*"
 	},
 	"devDependencies": {

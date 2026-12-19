@@ -1,3 +1,4 @@
+import type { NamedCreateHasher } from "@aikirun/hasher";
 import { asConfigProvider, type CreatePassiveConfigProvider } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
 import { noopLogger } from "@aikirun/lib/logger";
@@ -423,6 +424,13 @@ describe("encryption hasher", () => {
 		["orphan", randomKey()],
 	]);
 	const resolveKey = (keyId: string): Uint8Array | null => keys.get(keyId) ?? null;
+
+	test("is named after the encryption", () => {
+		const { hasher: paymentsHasher } = encryption({ name: "payments", key: resolveKey, config: { keyId: "a" } });
+
+		expect(paymentsHasher.hasherName).toBe("payments");
+		expectTypeOf(paymentsHasher).toEqualTypeOf<NamedCreateHasher>();
+	});
 
 	test("hashes under keyId and announces previous and next rotations", async () => {
 		const { hasher: createHasher } = encryption({
