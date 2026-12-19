@@ -1,0 +1,1 @@
+ALTER TABLE "sleep" DROP COLUMN "name";

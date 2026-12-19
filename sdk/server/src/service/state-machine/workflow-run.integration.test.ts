@@ -422,7 +422,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
 			expect(sleeps).toEqual([
-				expect.objectContaining({ workflowRunId: runId, name: null, status: "sleeping", durationMs: 60_000 }),
+				expect.objectContaining({ workflowRunId: runId, status: "sleeping", durationMs: 60_000 }),
 			]);
 
 			const run = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });

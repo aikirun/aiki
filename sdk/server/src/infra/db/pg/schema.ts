@@ -321,7 +321,6 @@ export const sleep = pgTable(
 		id: text("id").primaryKey(),
 		workflowRunId: text("workflow_run_id").notNull(),
 
-		name: text("name"),
 		status: sleepStatusEnum("status").notNull(),
 
 		durationMs: bigint("duration_ms", { mode: "number" }).notNull(),
