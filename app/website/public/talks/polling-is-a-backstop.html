@@ -1219,7 +1219,7 @@ function stateCount(slide) {
 }
 
 function escapeHtml(text) {
-	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // Class names for something revealed at `revealedAt`: hidden before it, animated on the press that reveals it.
