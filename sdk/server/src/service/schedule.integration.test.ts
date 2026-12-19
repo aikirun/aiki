@@ -935,37 +935,6 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(stored);
 		}));
 
-	test("still matches an announced hash sent as the deprecated nextValue and leaves its payload alone", () =>
-		withHarness(async ({ context, repos }) => {
-			const scheduleService = createScheduleService({ repos });
-
-			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
-				workflowName: "send-invoices",
-				workflowVersionId: "v1",
-				workflowRunInput: aheadInput,
-				workflowRunInputHash: { value: announcedHash },
-				clientHasherApplied: false,
-				clientCodecApplied: true,
-				definitionInputCodecApplied: true,
-				spec,
-			});
-			const stored = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-
-			const { schedule: matched } = await scheduleService.activateSchedule(context.namespaceId, {
-				workflowName: "send-invoices",
-				workflowVersionId: "v1",
-				workflowRunInput: behindInput,
-				workflowRunInputHash: { value: hashInput(workflowRunInput), nextValue: announcedHash },
-				clientHasherApplied: false,
-				clientCodecApplied: true,
-				definitionInputCodecApplied: true,
-				spec,
-			});
-
-			expect(matched.id).toBe(schedule.id);
-			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(stored);
-		}));
-
 	test("recognises a referenced schedule stored under the announced hash and leaves its payload alone", () =>
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });

@@ -32,7 +32,7 @@ describe("hasher", () => {
 		test("puts the name in front of every other value the hash carries", async () => {
 			const rotatingHasher = hasher({
 				name: "payments",
-				hash: () => ({ value: "k3", deprecatedValues: ["k1", "k2"], nextValues: ["k4"], nextValue: "k5" }),
+				hash: () => ({ value: "k3", deprecatedValues: ["k1", "k2"], nextValues: ["k4"] }),
 				for: () => null,
 			});
 
@@ -40,7 +40,6 @@ describe("hasher", () => {
 				value: "payments:k3",
 				deprecatedValues: ["payments:k1", "payments:k2"],
 				nextValues: ["payments:k4"],
-				nextValue: "payments:k5",
 			});
 		});
 
