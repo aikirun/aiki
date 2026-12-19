@@ -18,29 +18,29 @@ export function pipeCodecs(first: NamedCreateCodec, ...rest: NamedCreateCodec[])
 
 	return Object.assign(
 		(context: CodecContext): Codec<unknown> => {
-			const instances = members.map((create) => create(context));
+			const codecs = members.map((member) => member(context));
 
 			return {
 				encode: async (payload) => {
 					let encoded: unknown = payload;
-					for (const instance of instances) {
-						encoded = await instance.encode(encoded);
+					for (const codec of codecs) {
+						encoded = await codec.encode(encoded);
 					}
 					return encoded;
 				},
 				decode: async (encoded) => {
 					let decoded: unknown = encoded;
-					for (let index = instances.length - 1; index >= 0; index--) {
-						const instance = instances[index];
-						if (instance === undefined) {
+					for (let index = codecs.length - 1; index >= 0; index--) {
+						const codec = codecs[index];
+						if (codec === undefined) {
 							continue;
 						}
-						decoded = await instance.decode(decoded);
+						decoded = await codec.decode(decoded);
 					}
 					return decoded;
 				},
 			};
 		},
-		{ codecName: outermost.codecName }
+		{ codecName: outermost.codecName, deprecatedCodecNames: outermost.deprecatedCodecNames ?? [] }
 	);
 }

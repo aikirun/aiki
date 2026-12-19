@@ -2,20 +2,21 @@ import { noopLogger } from "@aikirun/lib/logger";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { codec, type EncodedValue, InvalidEncodedValueError, type NamedCreateCodec } from "./codec";
+import { pipeCodecs } from "./pipe-codec";
 import { DuplicateCodecNameError, switchCodecs, UnknownCodecNameError } from "./switch-codec";
 
 describe("switchCodecs", () => {
-	const current = codec({
+	const v2Codec = codec({
 		name: "v2",
 		encode: (payload) => ({ v2: JSON.stringify(payload) }),
 		decode: (encoded) => JSON.parse(encoded.v2),
 	});
-	const deprecated = codec({
+	const v1Codec = codec({
 		name: "v1",
 		encode: (payload) => ({ v1: JSON.stringify(payload) }),
 		decode: (encoded) => JSON.parse(encoded.v1),
 	});
-	const switched = switchCodecs({ current, deprecated: [deprecated] })({ logger: noopLogger });
+	const switched = switchCodecs({ current: v2Codec, deprecated: [v1Codec] })({ logger: noopLogger });
 
 	test("encode uses the current member", async () => {
 		const payload = { name: "alice" };
@@ -70,19 +71,89 @@ describe("switchCodecs", () => {
 	});
 
 	test("rejects duplicate member names at construction", () => {
-		expect(() => switchCodecs({ current, deprecated: [current] })).toThrow(DuplicateCodecNameError);
-		expect(() => switchCodecs({ current, deprecated: [current] })).toThrow(
+		expect(() => switchCodecs({ current: v2Codec, deprecated: [v2Codec] })).toThrow(DuplicateCodecNameError);
+		expect(() => switchCodecs({ current: v2Codec, deprecated: [v2Codec] })).toThrow(
 			'Codec names must be unique; "v2" appears more than once'
 		);
 	});
 
 	test("exposes the current codec name", () => {
-		expect(switchCodecs({ current, deprecated: [deprecated] }).codecName).toBe("v2");
+		expect(switchCodecs({ current: v2Codec, deprecated: [v1Codec] }).codecName).toBe("v2");
 	});
 
 	test("reports the current member's output type", () => {
-		expectTypeOf(switchCodecs({ current, deprecated: [deprecated] })).toEqualTypeOf<
+		expectTypeOf(switchCodecs({ current: v2Codec, deprecated: [v1Codec] })).toEqualTypeOf<
 			NamedCreateCodec<EncodedValue<{ v2: string }>>
 		>();
+	});
+
+	describe("with a member that is a switch itself", () => {
+		const context = { logger: noopLogger };
+		const v3Codec = codec({
+			name: "v3",
+			encode: (payload) => ({ v3: JSON.stringify(payload) }),
+			decode: (encoded) => JSON.parse(encoded.v3),
+		});
+		const compressionCodec = codec({
+			name: "compression",
+			encode: (payload) => ({ compressed: JSON.stringify(payload) }),
+			decode: (encoded) => JSON.parse(encoded.compressed),
+		});
+		const innerSwitch = switchCodecs({ current: v2Codec, deprecated: [v1Codec] });
+		const payload = { name: "alice" };
+		const encodedByV1 = { codecName: "v1", body: { v1: JSON.stringify(payload) } };
+
+		test("decodes what a deprecated codec wrote when its switch is nested two levels deep", async () => {
+			const v4Codec = codec({
+				name: "v4",
+				encode: (value) => ({ v4: JSON.stringify(value) }),
+				decode: (encoded) => JSON.parse(encoded.v4),
+			});
+			const middleSwitch = switchCodecs({ current: v3Codec, deprecated: [innerSwitch] });
+			const outerSwitch = switchCodecs({ current: v4Codec, deprecated: [middleSwitch] });
+
+			expect(await outerSwitch(context).decode(encodedByV1)).toEqual(payload);
+		});
+
+		test("decodes what the deprecated member of the current switch wrote", async () => {
+			const outerSwitch = switchCodecs({ current: innerSwitch, deprecated: [v3Codec] });
+
+			expect(await outerSwitch(context).decode(encodedByV1)).toEqual(payload);
+		});
+
+		test("decodes what a pipe wrote before its last member became a switch", async () => {
+			const encodedByPipe = await pipeCodecs(compressionCodec, v1Codec)(context).encode(payload);
+
+			const outerSwitch = switchCodecs({ current: v3Codec, deprecated: [pipeCodecs(compressionCodec, innerSwitch)] });
+
+			expect(await outerSwitch(context).decode(encodedByPipe)).toEqual(payload);
+		});
+
+		test("decodes with the member that writes a name, not with one that can only read it", async () => {
+			const pipeWithInnerSwitch = pipeCodecs(compressionCodec, innerSwitch);
+			const switchWithCurrentV1 = switchCodecs({ current: v1Codec, deprecated: [pipeWithInnerSwitch] });
+			const switchWithDeprecatedV1 = switchCodecs({ current: pipeWithInnerSwitch, deprecated: [v1Codec] });
+
+			expect(await switchWithCurrentV1(context).decode(encodedByV1)).toEqual(payload);
+			expect(await switchWithDeprecatedV1(context).decode(encodedByV1)).toEqual(payload);
+		});
+
+		test("rejects two members that can only read the same name, at construction", () => {
+			const switchWithDeprecatedV1 = switchCodecs({ current: v3Codec, deprecated: [v1Codec] });
+
+			expect(() => switchCodecs({ current: innerSwitch, deprecated: [switchWithDeprecatedV1] })).toThrow(
+				new DuplicateCodecNameError("v1")
+			);
+		});
+
+		test("names the inner switch's members when a codecName matches none", async () => {
+			const outerSwitch = switchCodecs({ current: v3Codec, deprecated: [innerSwitch] });
+
+			await expect(outerSwitch(context).decode({ codecName: "v0", body: {} })).rejects.toMatchObject({
+				name: "UnknownCodecNameError",
+				codecName: "v0",
+				knownCodecNames: ["v3", "v2", "v1"],
+			});
+		});
 	});
 });
