@@ -1,3 +1,4 @@
+import { hasher, type NamedCreateHasher } from "@aikirun/hasher";
 import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "@aikirun/lib/bytes";
 import { type AsyncLruCache, createAsyncLruCache } from "@aikirun/lib/cache";
 import {
@@ -8,7 +9,7 @@ import {
 } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
 import type { CodecContext } from "@aikirun/types/infra/codec";
-import type { Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
+import type { Hash, HasherContext } from "@aikirun/types/infra/hasher";
 
 import { createCipher } from "./cipher";
 import {
@@ -67,7 +68,6 @@ export class DecryptionFailedError extends Error {
 
 const AES_256_GCM_CIPHER = createCipher("AES-256-GCM");
 const HASH_KEY_ID_SEPARATOR = ":";
-const HASHER_NAME_SEPARATOR = ":";
 const DEFAULT_KEY_CACHE_MAX_ENTRIES = 64;
 const DEFAULT_KEY_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 const textEncoder = new TextEncoder();
@@ -153,12 +153,6 @@ async function signPayload(payload: Uint8Array<ArrayBuffer>, keyId: string, hmac
 	return formatHash(keyId, digest);
 }
 
-// Escaping `%` first keeps the `%` of `%3A` from being escaped again. The escaped name holds no
-// separator, so the first separator in a hash always ends the name, whatever the name is.
-function escapeHasherName(name: string): string {
-	return name.replaceAll("%", "%25").replaceAll(HASHER_NAME_SEPARATOR, "%3A");
-}
-
 function parseHashKeyId(hash: string): string | null {
 	// Real-world KMS identifiers frequently contain colons (e.g. AWS ARNs), so split on the last separator.
 	const separatorIndex = hash.lastIndexOf(HASH_KEY_ID_SEPARATOR);
@@ -170,9 +164,9 @@ function parseHashKeyId(hash: string): string | null {
 
 export interface EncryptionParams {
 	/**
-	 * Identifies this codec and its hasher. It is stored with every encrypted value and at the start
-	 * of every hash. Keep it once chosen: a new name changes every hash, so Aiki would treat inputs
-	 * hashed under the old name as different inputs.
+	 * Identifies this codec and its hasher. It is stored with every encrypted value and every hash.
+	 * Keep it once chosen: with a different name, the same input gets a different hash, so Aiki would
+	 * treat it as a different input.
 	 */
 	name: string;
 
@@ -195,8 +189,8 @@ export interface EncryptionParams {
 }
 
 /**
- * Builds an AES-256-GCM codec and a matching keyed hasher. Each stored value names the `keyId` that
- * produced it, and each hash starts with `name` followed by that `keyId`; `key` fn must resolve that id to the same 32-byte master material every
+ * Builds an AES-256-GCM codec and a matching keyed hasher. Each stored value and hash names the
+ * `keyId` that produced it; `key` fn must resolve that id to the same 32-byte master material every
  * time — never overwrite or rotate bytes under an existing id. AES-GCM and HMAC-SHA-256 keys are
  * derived from that material with HKDF-SHA-256 under distinct info labels, so the same bytes are
  * never used as raw key material for both primitives.
@@ -210,10 +204,9 @@ export interface EncryptionParams {
  */
 export function encryption(params: EncryptionParams): {
 	codec: NamedCreateCodec<EncodedValue<EncryptedValue>>;
-	hasher: (context: HasherContext) => Hasher;
+	hasher: NamedCreateHasher;
 } {
 	const { name, key: resolveKey, keyCache: keyCacheConfig } = params;
-	const hashPrefix = `${escapeHasherName(name)}${HASHER_NAME_SEPARATOR}`;
 	const derivedKeyCache = toDerivedKeyCache(keyCacheConfig);
 	const derivedKeysFor = (keyId: string) =>
 		derivedKeyCache.getOrCreate(keyId, async () => {
@@ -268,64 +261,64 @@ export function encryption(params: EncryptionParams): {
 		{ codecName: name }
 	);
 
-	const createHasher = (context: HasherContext): Hasher => {
-		const configProvider = toConfigProvider(params.config, context);
+	const createHasher: NamedCreateHasher = Object.assign(
+		(context: HasherContext) => {
+			const configProvider = toConfigProvider(params.config, context);
 
-		const hashUnderKey = async (payload: Uint8Array<ArrayBuffer>, keyId: string): Promise<string> => {
-			const { hmacKey } = await derivedKeysFor(keyId);
+			const hashUnderKey = async (payload: Uint8Array<ArrayBuffer>, keyId: string): Promise<string> => {
+				const { hmacKey } = await derivedKeysFor(keyId);
 
-			return `${hashPrefix}${await signPayload(payload, keyId, hmacKey)}`;
-		};
+				return signPayload(payload, keyId, hmacKey);
+			};
 
-		return {
-			hash: async (input) => {
-				const config = configProvider.config;
-				const payload = hashInputToBytes(input);
-				const { previousKeyIds, nextKeyId, keyId } = config;
+			return hasher({
+				name,
+				hash: async (input) => {
+					const config = configProvider.config;
+					const payload = hashInputToBytes(input);
+					const { previousKeyIds, nextKeyId, keyId } = config;
 
-				const [value, nextValue, deprecatedValues] = await Promise.all([
-					hashUnderKey(payload, keyId),
-					nextKeyId !== undefined ? hashUnderKey(payload, nextKeyId) : undefined,
-					previousKeyIds !== undefined && previousKeyIds.length > 0
-						? Promise.all(previousKeyIds.map((previousKeyId) => hashUnderKey(payload, previousKeyId)))
-						: undefined,
-				]);
+					const [value, nextValue, deprecatedValues] = await Promise.all([
+						hashUnderKey(payload, keyId),
+						nextKeyId !== undefined ? hashUnderKey(payload, nextKeyId) : undefined,
+						previousKeyIds !== undefined && previousKeyIds.length > 0
+							? Promise.all(previousKeyIds.map((previousKeyId) => hashUnderKey(payload, previousKeyId)))
+							: undefined,
+					]);
 
-				const hash: Hash = { value };
+					const hash: Hash = { value };
 
-				if (deprecatedValues !== undefined) {
-					hash.deprecatedValues = deprecatedValues;
-				}
+					if (deprecatedValues !== undefined) {
+						hash.deprecatedValues = deprecatedValues;
+					}
 
-				if (nextValue !== undefined) {
-					hash.nextValues = [nextValue];
-				}
+					if (nextValue !== undefined) {
+						hash.nextValues = [nextValue];
+					}
 
-				return hash;
-			},
-			for: async (hash) => {
-				if (!hash.startsWith(hashPrefix)) {
-					return null;
-				}
-
-				const keyId = parseHashKeyId(hash.slice(hashPrefix.length));
-				if (keyId === null) {
-					return null;
-				}
-
-				try {
-					const { hmacKey } = await derivedKeysFor(keyId);
-					return async (input) => `${hashPrefix}${await signPayload(hashInputToBytes(input), keyId, hmacKey)}`;
-				} catch (err) {
-					if (err instanceof EncryptionKeyNotFoundError && err.keyId === keyId) {
+					return hash;
+				},
+				for: async (hash) => {
+					const keyId = parseHashKeyId(hash);
+					if (keyId === null) {
 						return null;
 					}
 
-					throw err;
-				}
-			},
-		};
-	};
+					try {
+						const { hmacKey } = await derivedKeysFor(keyId);
+						return async (input) => signPayload(hashInputToBytes(input), keyId, hmacKey);
+					} catch (err) {
+						if (err instanceof EncryptionKeyNotFoundError && err.keyId === keyId) {
+							return null;
+						}
+
+						throw err;
+					}
+				},
+			})(context);
+		},
+		{ hasherName: name }
+	);
 
 	return { codec: createCodec, hasher: createHasher };
 }

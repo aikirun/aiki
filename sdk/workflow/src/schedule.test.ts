@@ -148,6 +148,22 @@ describe("schedule", () => {
 				);
 			}));
 
+		test("declares the client's hasher not applied when it returns the plain hash", () =>
+			withFakeClient(async (client) => {
+				const inputHash = { value: workflowRunInputHash, nextValues: ["client-hash"] };
+				client[INTERNAL].hasher = { hash: async () => inputHash, for: async () => null };
+				client.api.schedule.activateV1.once(
+					intervalScheduleActivateRequest.build({ workflowRunInputHash: inputHash, clientHasherApplied: false }),
+					{ schedule: intervalScheduleFactory.build() }
+				);
+
+				await schedule({ type: "interval", every: { seconds: 1 } }).activate(
+					client,
+					syncInventoryWorkflow,
+					workflowRunInput
+				);
+			}));
+
 		test("returns a handle carrying the activated schedule id", () =>
 			withFakeClient(async (client) => {
 				const activatedSchedule = intervalScheduleFactory.build();

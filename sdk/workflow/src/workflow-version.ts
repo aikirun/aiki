@@ -1,4 +1,3 @@
-import { hashInput } from "@aikirun/lib/crypto";
 import { getCompositeId } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import {
@@ -55,6 +54,7 @@ import {
 	type WorkflowRunHandle,
 	workflowRunHandle,
 } from "./run/handle/workflow-run";
+import { hashWorkflowRunInput } from "./run/hasher";
 import { validateWithSchema } from "./run/schema-validation";
 
 export interface WorkflowVersionParams<
@@ -238,14 +238,13 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			input = schemaValidationResult.value;
 		}
 
-		const inputHashResult = clientHasher ? clientHasher.hash(input) : { value: hashInput(input) };
-		const inputHash = inputHashResult instanceof Promise ? await inputHashResult : inputHashResult;
+		const { inputHash, clientHasherApplied } = await hashWorkflowRunInput(clientHasher, input);
 		const { id } = await client.api.workflowRun.createV1({
 			name: this.name,
 			versionId: this.versionId,
 			input: await codec.encode(input),
 			inputHash,
-			clientHasherApplied: clientHasher !== undefined,
+			clientHasherApplied,
 			clientCodecApplied,
 			definitionInputCodecApplied,
 			options: startOptions,

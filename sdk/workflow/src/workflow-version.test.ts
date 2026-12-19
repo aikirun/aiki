@@ -1137,6 +1137,37 @@ describe("creating a workflow run", () => {
 				expect(handle.run.id).toBe(newRunRecord.id);
 			}));
 
+		test("declares the client's hasher not applied when it returns the plain hash", () =>
+			withFakeClient(async (client) => {
+				const inputHash = { value: hashInput("world"), nextValues: ["client-hash"] };
+				client[INTERNAL].hasher = { hash: async () => inputHash, for: async () => null };
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, name: string) {
+						return name;
+					},
+				});
+				const newRunRecord = runningWorkflowRunRecordFactory.build();
+
+				client.api.workflowRun.createV1.once(
+					{
+						name: "greet",
+						versionId: "1.0.0",
+						input: asOpaquePayload("world"),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: false,
+						inputHash,
+						options: {},
+					},
+					{ id: newRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: newRunRecord.id }, { run: newRunRecord });
+
+				const handle = await workflowVersion.start(client, "world");
+
+				expect(handle.run.id).toBe(newRunRecord.id);
+			}));
+
 		test("forwards the schema-parsed value to createV1 when an input schema is provided", () =>
 			withFakeClient(async (client) => {
 				const toUpperCase: StandardSchemaV1<string> = {
