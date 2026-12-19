@@ -109,7 +109,7 @@ To change a single version's handler in place instead of publishing a new one, f
 
 ## Workflow Retry
 
-Configure automatic retries for failed workflows using the `retry` property:
+A workflow is not retried by default: if its handler throws, the run fails. Set `retry` to have Aiki try it again:
 
 ```typescript
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {

@@ -112,7 +112,7 @@ A task handler cannot use `run`. If it starts a task or a child workflow, sleeps
 
 ## Task Retry
 
-Configure automatic retries for failed tasks using the `retry` property:
+A task is not retried by default: if its handler throws, the task fails. Set `retry` to have Aiki try it again:
 
 ```typescript
 const processPayment = task({

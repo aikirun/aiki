@@ -5,6 +5,10 @@ description: Choose between never, fixed, exponential and jittered backoff, per 
 
 Aiki provides automatic retry capabilities for both tasks and workflows. This guide helps you choose the right retry strategy for your use case.
 
+Retries are off by default. Like an ordinary function, a task or workflow with no `retry` fails the first time its handler throws.
+
+`retry` is only for errors your code throws. If a worker crashes or loses its connection to the server, Aiki runs the unfinished work again regardless of what `retry` says, and this doesn't use up an attempt.
+
 ## Available Strategies
 
 ### Never (Default)
@@ -124,7 +128,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 
 ## Idempotency
 
-**Tasks with retry must be idempotent** - running them multiple times should produce the same result.
+**Tasks should be idempotent, even without `retry`.** If a worker crashes mid-task, or a task finishes but its result never reaches the server, the task runs again. Running it more than once should have the same effect as running it once.
 
 Use idempotency keys for operations that have side effects:
 
