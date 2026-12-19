@@ -26,7 +26,8 @@ export function redisCache(redis: Redis): CreateCache {
 
 			async invalidate(keys): Promise<void> {
 				if (Array.isArray(keys)) {
-					await redis.del(...keys.map(getCacheKey));
+					// One DEL per key: a clustered Redis rejects a multi-key DEL whose keys live in different slots.
+					await Promise.all(keys.map((key) => redis.del(getCacheKey(key))));
 				} else {
 					await redis.del(getCacheKey(keys));
 				}
