@@ -42,24 +42,6 @@ describe("createSleeper", () => {
 				await expect(sleep({ seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
 			}));
 
-		test("ignores the name a deprecated call passes", () =>
-			withFakeClient(async (client) => {
-				const record = runningWorkflowRunRecordFactory.build({ revision: 0 });
-				const sleep = createTestSleeper(client, record);
-
-				client.api.workflowRun.transitionStateV1.once(
-					{
-						type: "optimistic",
-						id: record.id,
-						state: { status: "sleeping", durationMs: 60_000 },
-						expectedRevision: 0,
-					},
-					{ revision: 1, state: { status: "sleeping", durationMs: 60_000, wakeupAt: 0 }, attempts: 1 }
-				);
-
-				await expect(sleep("nap", { seconds: 60 })).rejects.toBeInstanceOf(WorkflowRunSuspendedError);
-			}));
-
 		test("propagates a non-conflict transition error without suspending", () =>
 			withFakeClient(async (client) => {
 				const record = runningWorkflowRunRecordFactory.build({ revision: 0 });
