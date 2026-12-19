@@ -238,7 +238,8 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			input = schemaValidationResult.value;
 		}
 
-		const inputHash = clientHasher ? await clientHasher.hash(input) : { value: await hashInput(input) };
+		const inputHashResult = clientHasher ? clientHasher.hash(input) : { value: await hashInput(input) };
+		const inputHash = inputHashResult instanceof Promise ? await inputHashResult : inputHashResult;
 		const { id } = await client.api.workflowRun.createV1({
 			name: this.name,
 			versionId: this.versionId,

@@ -25,13 +25,13 @@ export interface HasherContext {
 }
 
 export interface Hasher {
-	hash(input: unknown): Promise<Hash>;
+	hash(input: unknown): Hash | Promise<Hash>;
 	/**
 	 * This hasher under the rotation that produced `hash`, or null when it cannot hash under that
 	 * rotation. A run is replayed with it, so every hash computed inside the run stays comparable
 	 * with the run's record.
 	 */
-	for(hash: string): Promise<BoundHasher | null>;
+	for(hash: string): BoundHasher | null | Promise<BoundHasher | null>;
 }
 
 /** @deprecated Return an object with `hash()` and `for()` instead. Still accepted, until the next release removes it. */

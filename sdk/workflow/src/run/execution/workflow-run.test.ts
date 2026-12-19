@@ -1366,6 +1366,22 @@ describe("executeWorkflowRun", () => {
 			).toBe(true);
 		}));
 
+	test("hashes inside the run with the client's hasher when its for method is not async", () =>
+		withFakeClient(async (client) => {
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "client-hash" }),
+				for: () => async () => "client-bound-hash",
+			};
+			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: true });
+			const workflowVersion = fakeWorkflowVersion(async (run) => {
+				expect(await run[INTERNAL].hasher({ orderId: "order-1" })).toBe("client-bound-hash");
+			});
+
+			expect(
+				await executeWorkflowRun({ client, workflowRun, workflowVersion, logger: client.logger, configProvider })
+			).toBe(true);
+		}));
+
 	test("returns false when the run declares a client hasher but the client has none", () =>
 		withFakeClient(async (client) => {
 			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: true });
@@ -1441,6 +1457,41 @@ describe("executeWorkflowRun", () => {
 				[
 					"Cannot get hasher that produced the run's input hash",
 					{ workflowRunId: workflowRun.id, "aiki.inputHash": workflowRun.inputHash, err: keyStoreError },
+				],
+			]);
+		}));
+
+	test("returns false and logs the hasher's error when a for method that is not async throws", () =>
+		withFakeClient(async (client) => {
+			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: true });
+			let handlerCalled = false;
+			const workflowVersion = fakeWorkflowVersion(async () => {
+				handlerCalled = true;
+			});
+			const malformedHashError = new Error("malformed hash");
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "unused" }),
+				for: () => {
+					throw malformedHashError;
+				},
+			};
+			const error = vi.fn();
+			const logger: Logger = { ...noopLogger, error, child: () => logger };
+
+			const result = await executeWorkflowRun({
+				client,
+				workflowRun,
+				workflowVersion,
+				logger,
+				configProvider,
+			});
+
+			expect(result).toBe(false);
+			expect(handlerCalled).toBe(false);
+			expect(error.mock.calls).toEqual([
+				[
+					"Cannot get hasher that produced the run's input hash",
+					{ workflowRunId: workflowRun.id, "aiki.inputHash": workflowRun.inputHash, err: malformedHashError },
 				],
 			]);
 		}));
