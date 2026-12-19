@@ -238,7 +238,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			input = schemaValidationResult.value;
 		}
 
-		const inputHashResult = clientHasher ? clientHasher.hash(input) : { value: await hashInput(input) };
+		const inputHashResult = clientHasher ? clientHasher.hash(input) : { value: hashInput(input) };
 		const inputHash = inputHashResult instanceof Promise ? await inputHashResult : inputHashResult;
 		const { id } = await client.api.workflowRun.createV1({
 			name: this.name,
@@ -291,7 +291,8 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		const input =
 			inputSchemaValidationResult instanceof Promise ? await inputSchemaValidationResult : inputSchemaValidationResult;
 		// we should use a parent hasher instead of the client to enforce consistency
-		const inputHash = { value: await parentRunHasher(input) };
+		const inputHashResult = parentRunHasher(input);
+		const inputHash = { value: inputHashResult instanceof Promise ? await inputHashResult : inputHashResult };
 		const definitionCodec = instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, parentRunLogger);
 
 		const referenceId = startOptions.reference?.id;

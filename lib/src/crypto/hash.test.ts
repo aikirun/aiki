@@ -11,21 +11,21 @@ describe("sha256", () => {
 });
 
 describe("hashInput", () => {
-	test("produces deterministic hash for same input", async () => {
-		const result1 = await hashInput({ name: "alice" });
-		const result2 = await hashInput({ name: "alice" });
+	test("produces deterministic hash for same input", () => {
+		const result1 = hashInput({ name: "alice" });
+		const result2 = hashInput({ name: "alice" });
 		expect(result1).toBe(result2);
 	});
 
-	test("produces same hash regardless of key order", async () => {
-		const result1 = await hashInput({ a: 1, b: 2 });
-		const result2 = await hashInput({ b: 2, a: 1 });
+	test("produces same hash regardless of key order", () => {
+		const result1 = hashInput({ a: 1, b: 2 });
+		const result2 = hashInput({ b: 2, a: 1 });
 		expect(result1).toBe(result2);
 	});
 
-	test("produces different hash for different input", async () => {
-		const result1 = await hashInput({ name: "alice" });
-		const result2 = await hashInput({ name: "bob" });
+	test("produces different hash for different input", () => {
+		const result1 = hashInput({ name: "alice" });
+		const result2 = hashInput({ name: "bob" });
 		expect(result1).not.toBe(result2);
 	});
 });
