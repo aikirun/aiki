@@ -81,28 +81,6 @@ describe("switchHashers", () => {
 			});
 		});
 
-		test("includes a hash that a member returns in the deprecated nextValue field", async () => {
-			const paymentsHasher = hasher({
-				name: "payments",
-				hash: () => ({ value: "k1", nextValue: "k2" }),
-				for: () => null,
-			});
-
-			expect(
-				await switchHashers({ current: paymentsHasher, deprecated: ["default"] })(context).hash("order-1")
-			).toStrictEqual({
-				value: "payments:k1",
-				deprecatedValues: [plainHash],
-				nextValues: ["payments:k2"],
-			});
-			expect(
-				await switchHashers({ current: "default", deprecated: [paymentsHasher] })(context).hash("order-1")
-			).toStrictEqual({
-				value: plainHash,
-				deprecatedValues: ["payments:k1", "payments:k2"],
-			});
-		});
-
 		test('uses the plain hash for "default", whatever its role', async () => {
 			const paymentsHasher = namedHasher("payments", { current: "k1" });
 

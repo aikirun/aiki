@@ -36,7 +36,7 @@ export function hasher({ name, hash: hashInput, for: hasherFor }: HasherParams):
 		(): Hasher => ({
 			hash: async (input) => {
 				const hashInputResult = hashInput(input);
-				const { value, deprecatedValues, nextValues, nextValue } =
+				const { value, deprecatedValues, nextValues } =
 					hashInputResult instanceof Promise ? await hashInputResult : hashInputResult;
 
 				const hashWithPrefix: Hash = { value: withPrefix(value) };
@@ -45,9 +45,6 @@ export function hasher({ name, hash: hashInput, for: hasherFor }: HasherParams):
 				}
 				if (nextValues !== undefined) {
 					hashWithPrefix.nextValues = nextValues.map(withPrefix);
-				}
-				if (nextValue !== undefined) {
-					hashWithPrefix.nextValue = withPrefix(nextValue);
 				}
 				return hashWithPrefix;
 			},

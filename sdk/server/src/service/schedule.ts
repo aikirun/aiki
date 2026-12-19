@@ -18,7 +18,7 @@ import { ScheduleConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ScheduleRow } from "../infra/db/types/schedule";
 import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
-import { type CandidateHashes, candidateHashes, nextHashes } from "../lib/hash";
+import { type CandidateHashes, candidateHashes } from "../lib/hash";
 
 export function getReferenceId(scheduleId: string, occurrence: number) {
 	return `schedule:${scheduleId}:${occurrence}`;
@@ -299,7 +299,7 @@ function hashScheduleDefinitions(request: ScheduleActivateRequestV1): Hash {
 	return {
 		value: hashDefinition(workflowRunInputHash.value),
 		deprecatedValues: (workflowRunInputHash.deprecatedValues ?? []).map(hashDefinition),
-		nextValues: nextHashes(workflowRunInputHash).map(hashDefinition),
+		nextValues: (workflowRunInputHash.nextValues ?? []).map(hashDefinition),
 	};
 }
 

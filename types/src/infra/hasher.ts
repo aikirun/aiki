@@ -16,8 +16,6 @@ export interface Hash {
 	 * adopted can itself be mid-rotation.
 	 */
 	nextValues?: string[];
-	/** @deprecated Use `nextValues`. Still matched as a next value, until the next release removes it. */
-	nextValue?: string;
 }
 
 export interface HasherContext {
