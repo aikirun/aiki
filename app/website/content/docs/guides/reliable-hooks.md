@@ -13,24 +13,22 @@ const orderWithHooks = workflow({ name: "order-with-hooks" });
 const orderWithHooksV1 = orderWithHooks.v("1.0.0", {
 	async handler(run, input: { orderId: string }) {
 		// Run main workflow and wait for it to finish
-		const handle = await orderWorkflowV1.startAsChild(run, input);
-		const { state } = await handle.wait();
+		const childHandle = await orderWorkflowV1.startAsChild(run, input);
+		const { state: childState } = await childHandle.wait();
 
-		if (state.status !== "completed") {
-			throw new Error(`Order workflow ended ${state.status}`);
+		// Run the hook if the order completed
+		if (childState.status === "completed") {
+			await notificationWorkflowV1.startAsChild(run, {
+				orderId: input.orderId,
+			});
 		}
 
-		// Run hook
-		await notificationWorkflowV1.startAsChild(run, {
-			orderId: input.orderId,
-		});
-
-		return state.output;
+		return childState;
 	},
 });
 ```
 
-This way you're guaranteed that the hook will be called on workflow completion, even if server crashes and restarts.
+The `if` decides when the hook runs. Check for `failed` or `cancelled` to run it on those instead, or leave the `if` out to run it every time. Either way, the hook is guaranteed to be called even if the server crashes and restarts.
 
 ## Next Steps
 

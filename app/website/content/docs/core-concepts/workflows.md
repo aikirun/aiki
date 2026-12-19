@@ -378,12 +378,12 @@ const parentWorkflowV1 = parentWorkflow.v("1.0.0", {
 		const childHandle = await childWorkflowV1.startAsChild(run, { userId: input.userId });
 
 		// Parent suspends until the child finishes
-		const { state } = await childHandle.wait();
+		const { state: childState } = await childHandle.wait();
 
-		if (state.status === "completed") {
-			return { childOutput: state.output };
+		if (childState.status === "completed") {
+			return { childOutput: childState.output };
 		} else {
-			throw new Error(`Child ended ${state.status}`);
+			throw new Error(`Child ended ${childState.status}`);
 		}
 	},
 });
