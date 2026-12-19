@@ -1,4 +1,4 @@
-import type { BoundHasher, Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
+import type { BoundHasher, CreateHasher, Hash, Hasher } from "@aikirun/types/infra/hasher";
 
 export interface HasherParams {
 	/** Stored with every hash. Keep it once chosen. */
@@ -14,7 +14,7 @@ export interface HasherParams {
 	for: (hash: string) => BoundHasher | null | Promise<BoundHasher | null>;
 }
 
-export type NamedCreateHasher = ((context: HasherContext) => Hasher) & {
+export type NamedCreateHasher = CreateHasher & {
 	readonly hasherName: string;
 };
 
