@@ -40,6 +40,6 @@ export interface CallableHasher {
 	for(hash: string): Promise<BoundHasher | null>;
 }
 
-export type BoundHasher = (input: unknown) => Promise<string>;
+export type BoundHasher = (input: unknown) => string | Promise<string>;
 
 export type CreateHasher = (context: HasherContext) => Hasher | CallableHasher;

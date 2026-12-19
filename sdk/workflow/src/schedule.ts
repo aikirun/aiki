@@ -84,7 +84,7 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 	});
 	const workflowRunInputHashResult = clientHasher
 		? clientHasher.hash(workflowRunInput)
-		: { value: await hashInput(workflowRunInput) };
+		: { value: hashInput(workflowRunInput) };
 	const workflowRunInputHash =
 		workflowRunInputHashResult instanceof Promise ? await workflowRunInputHashResult : workflowRunInputHashResult;
 

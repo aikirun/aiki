@@ -192,7 +192,8 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			: (inputRaw as Input);
 		const input =
 			inputSchemaValidationResult instanceof Promise ? await inputSchemaValidationResult : inputSchemaValidationResult;
-		const inputHash = await hasher(input);
+		const inputHashResult = hasher(input);
+		const inputHash = inputHashResult instanceof Promise ? await inputHashResult : inputHashResult;
 		const address = getCompositeId<TaskAddress>({ name: this.name, referenceId: inputHash });
 
 		if (replayManifest.hasUnconsumedEntries()) {

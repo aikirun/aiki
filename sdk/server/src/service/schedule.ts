@@ -188,7 +188,7 @@ export const createScheduleService = ({ repos, imminentTimerQueue }: ScheduleSer
 		} else if (Date.now() + request.spec.everyMs > MAX_TIMESTAMP_MS) {
 			throw new ValidationError("The interval is too long: the first run would be after the year 9999");
 		}
-		const definitionHashes = await hashScheduleDefinitions(request);
+		const definitionHashes = hashScheduleDefinitions(request);
 		return repos.transaction(async (txRepos) =>
 			activateScheduleInTx(namespaceId, request, definitionHashes, txRepos, imminentTimerQueue)
 		);
@@ -284,7 +284,7 @@ export const createScheduleService = ({ repos, imminentTimerQueue }: ScheduleSer
 export type ScheduleService = ReturnType<typeof createScheduleService>;
 
 /** The definition hash under each rotation the request's input hash carries. */
-async function hashScheduleDefinitions(request: ScheduleActivateRequestV1): Promise<Hash> {
+function hashScheduleDefinitions(request: ScheduleActivateRequestV1): Hash {
 	const { workflowName, workflowVersionId, workflowRunInputHash, workflowRunOptions, spec } = request;
 	const hashDefinition = (inputHash: string) =>
 		// insecure hashing is safe here as workflowRunInputHash already has keyed hashing
@@ -296,13 +296,11 @@ async function hashScheduleDefinitions(request: ScheduleActivateRequestV1): Prom
 			workflowRunOptions,
 		});
 
-	const [currentHash, deprecatedHashes, nextDefinitionHashes] = await Promise.all([
-		hashDefinition(workflowRunInputHash.value),
-		Promise.all((workflowRunInputHash.deprecatedValues ?? []).map(hashDefinition)),
-		Promise.all(nextHashes(workflowRunInputHash).map(hashDefinition)),
-	]);
-
-	return { value: currentHash, deprecatedValues: deprecatedHashes, nextValues: nextDefinitionHashes };
+	return {
+		value: hashDefinition(workflowRunInputHash.value),
+		deprecatedValues: (workflowRunInputHash.deprecatedValues ?? []).map(hashDefinition),
+		nextValues: nextHashes(workflowRunInputHash).map(hashDefinition),
+	};
 }
 
 interface SchedulePayload {

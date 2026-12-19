@@ -49,10 +49,9 @@ export async function cancelChildRuns(
 	logger.debug("Scheduling cancel-child-runs workflows", { "aiki.parentRunIds": runIdsHavingChildren });
 
 	const workflowEntries: WorkflowIdentity[] = [];
-	const inputHashPromises: Array<Promise<string>> = [];
 	const seenNamespaceIds = new Set<NamespaceId>();
 
-	for (const { namespaceId, id: runId } of runsHavingChildren) {
+	for (const { namespaceId } of runsHavingChildren) {
 		if (!seenNamespaceIds.has(namespaceId)) {
 			seenNamespaceIds.add(namespaceId);
 			workflowEntries.push({
@@ -62,7 +61,6 @@ export async function cancelChildRuns(
 				source: "system",
 			});
 		}
-		inputHashPromises.push(hashInput(runId));
 	}
 	if (!isNonEmptyArray(workflowEntries)) {
 		return [];
@@ -72,15 +70,13 @@ export async function cancelChildRuns(
 	const workflowsByNamespaceId = new Map(workflows.map((workflow) => [workflow.namespaceId, workflow]));
 
 	const now = Date.now();
-	const inputHashes = await Promise.all(inputHashPromises);
 
 	const workflowRunEntries: WorkflowRunRowInsert[] = [];
 	const stateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
 
-	for (const [i, parentRun] of runsHavingChildren.entries()) {
+	for (const parentRun of runsHavingChildren) {
 		const workflow = workflowsByNamespaceId.get(parentRun.namespaceId);
-		const inputHash = inputHashes[i];
-		if (!workflow || inputHash === undefined) {
+		if (!workflow) {
 			continue;
 		}
 
@@ -96,7 +92,7 @@ export async function cancelChildRuns(
 			clientCodecApplied: false,
 			definitionInputCodecApplied: false,
 			input: parentRun.id as unknown as OpaquePayload,
-			inputHash,
+			inputHash: hashInput(parentRun.id),
 			options: {
 				pool: parentRun.pool,
 				priority: parentRun.priority,

@@ -12,6 +12,6 @@ export function sha256(input: string): string {
 	return createHash("sha256").update(input).digest("hex");
 }
 
-export async function hashInput(input: unknown): Promise<string> {
+export function hashInput(input: unknown): string {
 	return sha256(stableStringify({ input }));
 }
