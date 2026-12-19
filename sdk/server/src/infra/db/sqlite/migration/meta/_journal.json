@@ -57,6 +57,13 @@
 			"when": 1797627447104,
 			"tag": "0007_majestic_vertigo",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "6",
+			"when": 1797639860601,
+			"tag": "0008_broken_vector",
+			"breakpoints": true
 		}
 	]
 }
