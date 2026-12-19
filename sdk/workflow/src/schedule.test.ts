@@ -124,6 +124,30 @@ describe("schedule", () => {
 				);
 			}));
 
+		test("hashes the input with the client's hasher when its hash method is not async", () =>
+			withFakeClient(async (client) => {
+				client[INTERNAL].hasher = {
+					hash: () => ({ value: "client-hash" }),
+					for: () => null,
+				};
+				client.api.schedule.activateV1.once(
+					intervalScheduleActivateRequestFactory.build({
+						workflowName: syncInventoryWorkflow.name,
+						workflowVersionId: syncInventoryWorkflow.versionId,
+						workflowRunInput: asOpaquePayload(workflowRunInput),
+						workflowRunInputHash: { value: "client-hash" },
+						clientHasherApplied: true,
+					}),
+					{ schedule: intervalScheduleFactory.build() }
+				);
+
+				await schedule({ type: "interval", every: { seconds: 1 } }).activate(
+					client,
+					syncInventoryWorkflow,
+					workflowRunInput
+				);
+			}));
+
 		test("returns a handle carrying the activated schedule id", () =>
 			withFakeClient(async (client) => {
 				const activatedSchedule = intervalScheduleFactory.build();

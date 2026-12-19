@@ -112,7 +112,8 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 
 			let boundHasher: BoundHasher | null;
 			try {
-				boundHasher = await clientHasher.for(workflowRun.inputHash);
+				const hasherForResult = clientHasher.for(workflowRun.inputHash);
+				boundHasher = hasherForResult instanceof Promise ? await hasherForResult : hasherForResult;
 			} catch (err) {
 				logger.error("Cannot get hasher that produced the run's input hash", {
 					workflowRunId,
