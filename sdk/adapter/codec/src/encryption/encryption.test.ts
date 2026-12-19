@@ -340,7 +340,7 @@ describe("encryption codec", () => {
 
 		await createCodec(context).encode({ n: 1 });
 		expect(resolveCount).toBe(1);
-		await createHasher(context)({ orderId: "1" });
+		await createHasher(context).hash({ orderId: "1" });
 		expect(resolveCount).toBe(1);
 	});
 
@@ -433,7 +433,7 @@ describe("encryption hasher", () => {
 		const hasher = createHasher(context);
 		const input = { orderId: "42" };
 
-		const hash = await hasher(input);
+		const hash = await hasher.hash(input);
 		expect(hash.value.startsWith("AES-256-GCM:b:")).toBe(true);
 		expect(hash.deprecatedValues).toEqual([expect.stringMatching(/^AES-256-GCM:a:/)]);
 		expect(hash.nextValues).toEqual([expect.stringMatching(/^AES-256-GCM:next:/)]);
@@ -452,7 +452,9 @@ describe("encryption hasher", () => {
 			name: "AES-256-GCM",
 			key: resolveKey,
 			config: { keyId: "orphan" },
-		}).hasher(context)({ orderId: "7" });
+		})
+			.hasher(context)
+			.hash({ orderId: "7" });
 
 		const bound = await hasher.for(written.value);
 		expect(bound).not.toBeNull();
@@ -469,7 +471,7 @@ describe("encryption hasher", () => {
 			config: { keyId: kmsKeyId },
 		});
 		const hasher = createHasher(context);
-		const written = await hasher({ orderId: "7" });
+		const written = await hasher.hash({ orderId: "7" });
 
 		expect(written.value.startsWith(`AES-256-GCM:${kmsKeyId}:`)).toBe(true);
 		const bound = await hasher.for(written.value);
@@ -489,7 +491,7 @@ describe("encryption hasher", () => {
 		const hasher = createHasher(context);
 		const input = { orderId: "42" };
 
-		const hash = await hasher(input);
+		const hash = await hasher.hash(input);
 		expect(hash.value.startsWith("pay%3A100%25:b:")).toBe(true);
 		expect(hash.deprecatedValues).toEqual([expect.stringMatching(/^pay%3A100%25:a:/)]);
 		expect(hash.nextValues).toEqual([expect.stringMatching(/^pay%3A100%25:next:/)]);
@@ -498,9 +500,11 @@ describe("encryption hasher", () => {
 
 	test("for returns null for a hash made under another name, even with the same keys", async () => {
 		// Names of equal length, so a hasher that skipped the name check would still find key id "a" and bind.
-		const written = await encryption({ name: "billing", key: resolveKey, config: { keyId: "a" } }).hasher(context)({
-			orderId: "7",
-		});
+		const written = await encryption({ name: "billing", key: resolveKey, config: { keyId: "a" } })
+			.hasher(context)
+			.hash({
+				orderId: "7",
+			});
 		const hasher = encryption({ name: "payment", key: resolveKey, config: { keyId: "a" } }).hasher(context);
 
 		expect(await hasher.for(written.value)).toBeNull();
@@ -549,7 +553,7 @@ describe("encryption hasher", () => {
 			config: { keyId: "a", previousKeyIds: ["gone"] },
 		});
 
-		await expect(createHasher(context)({ x: 1 })).rejects.toMatchObject({
+		await expect(createHasher(context).hash({ x: 1 })).rejects.toMatchObject({
 			name: "EncryptionKeyNotFoundError",
 			keyId: "gone",
 		});
@@ -568,7 +572,7 @@ describe("encryption hasher", () => {
 		const hasher = createHasher(context);
 		const input = { orderId: "1" };
 
-		const hash = await hasher(input);
+		const hash = await hasher.hash(input);
 		expect(resolveCount).toBe(1);
 		const bound = await hasher.for(hash.value);
 		expect(resolveCount).toBe(1);
@@ -588,9 +592,9 @@ describe("encryption hasher", () => {
 			config: { keyId: "a" },
 		});
 
-		await createHasher(context)({ orderId: "1" });
+		await createHasher(context).hash({ orderId: "1" });
 		expect(resolveCount).toBe(1);
-		await createHasher({ logger: noopLogger })({ orderId: "2" });
+		await createHasher({ logger: noopLogger }).hash({ orderId: "2" });
 		expect(resolveCount).toBe(1);
 	});
 
@@ -603,7 +607,7 @@ describe("encryption hasher", () => {
 			keyCache: { ttlMs: 0 },
 		});
 		const hasher = createHasher(context);
-		const written = await hasher({ orderId: "1" });
+		const written = await hasher.hash({ orderId: "1" });
 
 		liveKeys.delete("a");
 		expect(await hasher.for(written.value)).toBeNull();
@@ -616,7 +620,7 @@ describe("encryption hasher", () => {
 			config: { keyId: "a" },
 		});
 		const input = { orderId: "1" };
-		const hash = await createHasher(context)(input);
+		const hash = await createHasher(context).hash(input);
 		const rawHmacKey = await crypto.subtle.importKey(
 			"raw",
 			new Uint8Array(keyA),

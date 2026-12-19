@@ -1070,13 +1070,13 @@ describe("creating a workflow run", () => {
 
 		test("hashes the input with the client's hasher and declares it applied", () =>
 			withFakeClient(async (client) => {
-				client[INTERNAL].hasher = Object.assign(
-					async (input: unknown) => {
+				client[INTERNAL].hasher = {
+					hash: async (input) => {
 						expect(input).toBe("world");
 						return { value: "client-hash" };
 					},
-					{ for: async () => null }
-				);
+					for: async () => null,
+				};
 				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
 					async handler(_run, name: string) {
 						return `Hello ${name}`;
@@ -1351,13 +1351,13 @@ describe("creating a workflow run", () => {
 					},
 					decode: async (payload) => payload,
 				};
-				client[INTERNAL].hasher = Object.assign(
-					async (input: unknown) => {
+				client[INTERNAL].hasher = {
+					hash: async (input) => {
 						expect(input).toBe("world");
 						return { value: "client-hash" };
 					},
-					{ for: async () => null }
-				);
+					for: async () => null,
+				};
 				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
 					async handler(_run, name: string) {
 						return name;
@@ -2087,9 +2087,10 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				parentRun[INTERNAL].hasher = async () => "run-bound-hash";
-				client[INTERNAL].hasher = Object.assign(async () => ({ value: "client-hash" }), {
+				client[INTERNAL].hasher = {
+					hash: async () => ({ value: "client-hash" }),
 					for: async () => async () => "client-bound-hash",
-				});
+				};
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
 
 				client.api.workflowRun.createV1.once(

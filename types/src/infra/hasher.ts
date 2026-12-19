@@ -25,7 +25,7 @@ export interface HasherContext {
 }
 
 export interface Hasher {
-	(input: unknown): Promise<Hash>;
+	hash(input: unknown): Promise<Hash>;
 	/**
 	 * This hasher under the rotation that produced `hash`, or null when it cannot hash under that
 	 * rotation. A run is replayed with it, so every hash computed inside the run stays comparable
@@ -34,6 +34,12 @@ export interface Hasher {
 	for(hash: string): Promise<BoundHasher | null>;
 }
 
+/** @deprecated Return an object with `hash()` and `for()` instead. Still accepted, until the next release removes it. */
+export interface CallableHasher {
+	(input: unknown): Promise<Hash>;
+	for(hash: string): Promise<BoundHasher | null>;
+}
+
 export type BoundHasher = (input: unknown) => Promise<string>;
 
-export type CreateHasher = (context: HasherContext) => Hasher;
+export type CreateHasher = (context: HasherContext) => Hasher | CallableHasher;
