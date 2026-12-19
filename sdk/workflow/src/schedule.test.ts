@@ -99,13 +99,13 @@ describe("schedule", () => {
 
 		test("hashes the input with the client's hasher and declares it applied", () =>
 			withFakeClient(async (client) => {
-				client[INTERNAL].hasher = Object.assign(
-					async (input: unknown) => {
+				client[INTERNAL].hasher = {
+					hash: async (input) => {
 						expect(input).toEqual(workflowRunInput);
 						return { value: "client-hash" };
 					},
-					{ for: async () => null }
-				);
+					for: async () => null,
+				};
 				client.api.schedule.activateV1.once(
 					intervalScheduleActivateRequestFactory.build({
 						workflowName: syncInventoryWorkflow.name,

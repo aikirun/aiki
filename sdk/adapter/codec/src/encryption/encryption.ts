@@ -8,7 +8,7 @@ import {
 } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
 import type { CodecContext } from "@aikirun/types/infra/codec";
-import type { BoundHasher, CreateHasher, Hash, Hasher } from "@aikirun/types/infra/hasher";
+import type { Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
 
 import { createCipher } from "./cipher";
 import {
@@ -210,7 +210,7 @@ export interface EncryptionParams {
  */
 export function encryption(params: EncryptionParams): {
 	codec: NamedCreateCodec<EncodedValue<EncryptedValue>>;
-	hasher: CreateHasher;
+	hasher: (context: HasherContext) => Hasher;
 } {
 	const { name, key: resolveKey, keyCache: keyCacheConfig } = params;
 	const hashPrefix = `${escapeHasherName(name)}${HASHER_NAME_SEPARATOR}`;
@@ -268,7 +268,7 @@ export function encryption(params: EncryptionParams): {
 		{ codecName: name }
 	);
 
-	const createHasher: CreateHasher = (context) => {
+	const createHasher = (context: HasherContext): Hasher => {
 		const configProvider = toConfigProvider(params.config, context);
 
 		const hashUnderKey = async (payload: Uint8Array<ArrayBuffer>, keyId: string): Promise<string> => {
@@ -277,8 +277,8 @@ export function encryption(params: EncryptionParams): {
 			return `${hashPrefix}${await signPayload(payload, keyId, hmacKey)}`;
 		};
 
-		const hasher = Object.assign(
-			async (input: unknown): Promise<Hash> => {
+		return {
+			hash: async (input) => {
 				const config = configProvider.config;
 				const payload = hashInputToBytes(input);
 				const { previousKeyIds, nextKeyId, keyId } = config;
@@ -303,33 +303,28 @@ export function encryption(params: EncryptionParams): {
 
 				return hash;
 			},
-			{
-				for: async (hash: string): Promise<BoundHasher | null> => {
-					if (!hash.startsWith(hashPrefix)) {
+			for: async (hash) => {
+				if (!hash.startsWith(hashPrefix)) {
+					return null;
+				}
+
+				const keyId = parseHashKeyId(hash.slice(hashPrefix.length));
+				if (keyId === null) {
+					return null;
+				}
+
+				try {
+					const { hmacKey } = await derivedKeysFor(keyId);
+					return async (input) => `${hashPrefix}${await signPayload(hashInputToBytes(input), keyId, hmacKey)}`;
+				} catch (err) {
+					if (err instanceof EncryptionKeyNotFoundError && err.keyId === keyId) {
 						return null;
 					}
 
-					const keyId = parseHashKeyId(hash.slice(hashPrefix.length));
-					if (keyId === null) {
-						return null;
-					}
-
-					try {
-						const { hmacKey } = await derivedKeysFor(keyId);
-						return async (input: unknown) =>
-							`${hashPrefix}${await signPayload(hashInputToBytes(input), keyId, hmacKey)}`;
-					} catch (err) {
-						if (err instanceof EncryptionKeyNotFoundError && err.keyId === keyId) {
-							return null;
-						}
-
-						throw err;
-					}
-				},
-			}
-		) satisfies Hasher;
-
-		return hasher;
+					throw err;
+				}
+			},
+		};
 	};
 
 	return { codec: createCodec, hasher: createHasher };

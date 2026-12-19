@@ -83,7 +83,7 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 		policy: workflowRunOptions.clientCodecPolicy,
 	});
 	const workflowRunInputHash = clientHasher
-		? await clientHasher(workflowRunInput)
+		? await clientHasher.hash(workflowRunInput)
 		: { value: await hashInput(workflowRunInput) };
 
 	let scheduleSpec: ScheduleSpec;

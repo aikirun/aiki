@@ -1333,9 +1333,10 @@ describe("executeWorkflowRun", () => {
 
 	test("hashes inside the run with the plain function when the run declares no client hasher, whatever the client holds", () =>
 		withFakeClient(async (client) => {
-			client[INTERNAL].hasher = Object.assign(async () => ({ value: "client-hash" }), {
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "client-hash" }),
 				for: async () => async () => "client-bound-hash",
-			});
+			};
 			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: false });
 			const workflowVersion = fakeWorkflowVersion(async (run) => {
 				expect(await run[INTERNAL].hasher({ orderId: "order-1" })).toBe(await hashInput({ orderId: "order-1" }));
@@ -1349,12 +1350,13 @@ describe("executeWorkflowRun", () => {
 	test("hashes inside the run with the client's hasher under the rotation that produced the run's hash", () =>
 		withFakeClient(async (client) => {
 			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: true });
-			client[INTERNAL].hasher = Object.assign(async () => ({ value: "client-hash" }), {
-				for: async (hash: string) => {
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "client-hash" }),
+				for: async (hash) => {
 					expect(hash).toBe(workflowRun.inputHash);
 					return async () => "client-bound-hash";
 				},
-			});
+			};
 			const workflowVersion = fakeWorkflowVersion(async (run) => {
 				expect(await run[INTERNAL].hasher({ orderId: "order-1" })).toBe("client-bound-hash");
 			});
@@ -1391,9 +1393,10 @@ describe("executeWorkflowRun", () => {
 			const workflowVersion = fakeWorkflowVersion(async () => {
 				handlerCalled = true;
 			});
-			client[INTERNAL].hasher = Object.assign(async () => ({ value: "unused" }), {
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "unused" }),
 				for: async () => null,
-			});
+			};
 
 			const result = await executeWorkflowRun({
 				client,
@@ -1415,11 +1418,12 @@ describe("executeWorkflowRun", () => {
 				handlerCalled = true;
 			});
 			const keyStoreError = new Error("key store unreachable");
-			client[INTERNAL].hasher = Object.assign(async () => ({ value: "unused" }), {
+			client[INTERNAL].hasher = {
+				hash: async () => ({ value: "unused" }),
 				for: async () => {
 					throw keyStoreError;
 				},
-			});
+			};
 			const error = vi.fn();
 			const logger: Logger = { ...noopLogger, error, child: () => logger };
 

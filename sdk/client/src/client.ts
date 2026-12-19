@@ -1,6 +1,7 @@
-import { consoleLogger } from "@aikirun/lib/logger";
+import { consoleLogger, type Logger } from "@aikirun/lib/logger";
 import type { Serializable } from "@aikirun/lib/serializable";
 import type { ApiClient, Client, ClientParams, EmbeddedClientParams, RemoteClientParams } from "@aikirun/types/client";
+import type { CallableHasher, Hasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -40,7 +41,7 @@ export function client<Context = null, Encoded = never>(
 ): Client<Context>;
 export function client<Context = null>(params: ClientParams<Context>): Client<Context> {
 	const logger = params.logger ?? consoleLogger();
-	const hasher = params.hasher?.({ logger });
+	const hasher = params.hasher ? toHasher(params.hasher({ logger }), logger) : undefined;
 	const codec = params.codec?.({ logger });
 
 	const rpcLink = isEmbeddedParams(params)
@@ -79,4 +80,18 @@ export function client<Context = null>(params: ClientParams<Context>): Client<Co
 
 function isEmbeddedParams<Context>(params: ClientParams<Context>): params is EmbeddedClientParams<Context> {
 	return "handler" in params;
+}
+
+function toHasher(hasher: Hasher | CallableHasher, logger: Logger): Hasher {
+	if ("hash" in hasher) {
+		return hasher;
+	}
+
+	logger.warn(
+		"A callable client hasher is deprecated, and support for it will be removed in the next release; return an object with `hash` and `for` methods instead"
+	);
+	return {
+		hash: (input) => hasher(input),
+		for: (hash) => hasher.for(hash),
+	};
 }
