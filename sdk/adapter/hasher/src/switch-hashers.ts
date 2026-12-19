@@ -45,13 +45,8 @@ function assertUniqueNames(members: SwitchHashersMember[]): void {
 	}
 }
 
-function nextValuesOf(hash: Hash): string[] {
-	const nextValues = hash.nextValues ?? [];
-	return hash.nextValue === undefined ? nextValues : nextValues.concat(hash.nextValue);
-}
-
 function allValuesOf(hash: Hash): string[] {
-	return [hash.value].concat(hash.deprecatedValues ?? [], nextValuesOf(hash));
+	return [hash.value].concat(hash.deprecatedValues ?? [], hash.nextValues ?? []);
 }
 
 /**
@@ -83,7 +78,7 @@ export function switchHashers({
 					Promise.all(deprecatedHashers.map(computeHash)),
 				]);
 				const deprecatedValues = (currentHash.deprecatedValues ?? []).concat(deprecatedHashes.flatMap(allValuesOf));
-				const nextValues = nextValuesOf(currentHash).concat(nextHash === undefined ? [] : allValuesOf(nextHash));
+				const nextValues = (currentHash.nextValues ?? []).concat(nextHash === undefined ? [] : allValuesOf(nextHash));
 
 				const combinedHash: Hash = { value: currentHash.value };
 				if (deprecatedValues.length > 0) {
