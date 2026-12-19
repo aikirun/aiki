@@ -149,11 +149,22 @@
       "name": "@aikirun/codec",
       "version": "0.45.1",
       "dependencies": {
+        "@aikirun/hasher": "workspace:*",
         "@aikirun/types": "workspace:*",
       },
       "devDependencies": {
         "@aikirun/lib": "workspace:*",
         "@aikirun/testing": "workspace:*",
+      },
+    },
+    "sdk/adapter/hasher": {
+      "name": "@aikirun/hasher",
+      "version": "0.45.1",
+      "dependencies": {
+        "@aikirun/types": "workspace:*",
+      },
+      "devDependencies": {
+        "@aikirun/lib": "workspace:*",
       },
     },
     "sdk/adapter/http": {
@@ -336,6 +347,8 @@
     "@aikirun/endpoint": ["@aikirun/endpoint@workspace:sdk/endpoint"],
 
     "@aikirun/examples": ["@aikirun/examples@workspace:examples"],
+
+    "@aikirun/hasher": ["@aikirun/hasher@workspace:sdk/adapter/hasher"],
 
     "@aikirun/http": ["@aikirun/http@workspace:sdk/adapter/http"],
 

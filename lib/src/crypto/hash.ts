@@ -12,6 +12,11 @@ export function sha256(input: string): string {
 	return createHash("sha256").update(input).digest("hex");
 }
 
+/** Whether `value` has the form of a {@link sha256} hash: 64 lowercase hex characters. */
+export function hasSha256Format(value: string): boolean {
+	return /^[0-9a-f]{64}$/.test(value);
+}
+
 export function hashInput(input: unknown): string {
 	return sha256(stableStringify({ input }));
 }
