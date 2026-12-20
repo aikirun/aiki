@@ -1,5 +1,5 @@
 import { noopLogger } from "@aikirun/lib/logger";
-import type { CreateCodec } from "@aikirun/types/infra/codec";
+import type { Codec, CreateCodec, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import type { Hasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { describe, expect, test, vi } from "vitest";
@@ -51,6 +51,33 @@ describe("client codec output must survive a JSON round trip", () => {
 			decode: async (encoded: unknown) => JSON.parse(String(encoded)),
 		});
 		expect(erased).toBeDefined();
+	});
+});
+
+describe("client with a codec that encrypts", () => {
+	const encryptingCodec: CreateEncryptingCodec<string> = Object.assign(
+		(): Codec<string> => ({
+			encode: async (payload) => JSON.stringify(payload),
+			decode: async (encoded) => JSON.parse(String(encoded)),
+		}),
+		{ encrypts: true as const }
+	);
+
+	test("requires a hasher", () => {
+		// @ts-expect-error hasher is missing
+		client({ handler, logger: noopLogger, codec: encryptingCodec });
+		// @ts-expect-error hasher is missing
+		client({ url: "http://localhost:9850", logger: noopLogger, codec: encryptingCodec });
+	});
+
+	test("accepts it with a hasher", () => {
+		const createHasher = (): Hasher => ({
+			hash: () => ({ value: "input-hash" }),
+			for: () => null,
+		});
+
+		client({ handler, logger: noopLogger, codec: encryptingCodec, hasher: createHasher });
+		client({ url: "http://localhost:9850", logger: noopLogger, codec: encryptingCodec, hasher: createHasher });
 	});
 });
 

@@ -8,7 +8,7 @@ import {
 	type PassiveConfigProviderContext,
 } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
-import type { CodecContext } from "@aikirun/types/infra/codec";
+import type { CodecContext, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import type { Hash, HasherContext } from "@aikirun/types/infra/hasher";
 
 import { createCipher } from "./cipher";
@@ -203,7 +203,7 @@ export interface EncryptionParams {
  * Mutating key material in place leaves ciphertext undecryptable and hashes unverifiable.
  */
 export function encryption(params: EncryptionParams): {
-	codec: CreateNamedCodec<EncodedValue<EncryptedValue>>;
+	codec: CreateNamedCodec<EncodedValue<EncryptedValue>> & CreateEncryptingCodec<EncodedValue<EncryptedValue>>;
 	hasher: CreateNamedHasher;
 } {
 	const { name, key: resolveKey, keyCache: keyCacheConfig } = params;
@@ -216,7 +216,8 @@ export function encryption(params: EncryptionParams): {
 			return { aesKey: await deriveAesGcmKey(hkdfKey), hmacKey: await deriveHmacKey(hkdfKey) };
 		});
 
-	const createCodec: CreateNamedCodec<EncodedValue<EncryptedValue>> = Object.assign(
+	const createCodec: CreateNamedCodec<EncodedValue<EncryptedValue>> &
+		CreateEncryptingCodec<EncodedValue<EncryptedValue>> = Object.assign(
 		(context: CodecContext) => {
 			const configProvider = toConfigProvider(params.config, context);
 
@@ -258,7 +259,7 @@ export function encryption(params: EncryptionParams): {
 				},
 			})(context);
 		},
-		{ codecName: name }
+		{ codecName: name, encrypts: true as const }
 	);
 
 	const createHasher: CreateNamedHasher = Object.assign(

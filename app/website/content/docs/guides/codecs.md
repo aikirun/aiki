@@ -113,6 +113,8 @@ const importCatalogV1 = importCatalog.v("1.0.0", {
 
 If the client has a codec too, it runs after this one. Here it would encode `{ key }`.
 
+If this codec encrypts, give your clients a [hasher](./hashers.md) that uses a secret key. TypeScript can't ask for it here, because the client doesn't see this codec.
+
 ### Leave a Workflow Out
 
 Set `clientCodecPolicy` to `"skip"` to store a workflow's payloads without the client's codec, for example to read them in the dashboard:
@@ -154,7 +156,9 @@ const aikiClient = client({
 
 New values are encrypted with the key in `config.keyId`, using AES-256-GCM. Each value stores the ID of its key, and `key()` is called with that ID when the value is read. The server never gets the keys themselves.
 
-The `hasher` is there because Aiki's default input hashes can be used to [guess an input](./hashers.md). This one makes them with your key. If your app already has runs or schedules, [add the hasher in steps](./hashers.md#add-a-hasher).
+The `hasher` is there because Aiki's default input hashes can be used to [guess an input](./hashers.md). This one makes them with your key. If you leave it out, TypeScript reports an error. If your app already has runs or schedules, don't add it in one go: [add it in steps](./hashers.md#add-a-hasher).
+
+If you encrypt with a codec of your own, build it with `codec()` and set `encrypts: true`. TypeScript then asks for a hasher in the same way. [Write a Hasher](./hashers.md#write-a-hasher) shows one that uses a secret key.
 
 Don't change the `name` later. It is stored with every value, and a codec with another name can't read them.
 
@@ -191,6 +195,8 @@ const compressAndEncrypt = pipeCodecs(gzip, appEncryption.codec);
 ```
 
 The result is a codec like any other, so you can pass it to a client, set it on a workflow, or combine it again. `pipeCodecs()` only takes codecs that have a name, so build your own with `codec()`.
+
+A pipe encrypts if any of its codecs does, so a client that uses this one needs `appEncryption.hasher` too.
 
 ## Change Codecs on a Running App
 
@@ -231,6 +237,8 @@ switchCodecs({ current: gzip, next: compressAndEncrypt });
 // Then
 switchCodecs({ current: compressAndEncrypt, deprecated: [gzip] });
 ```
+
+From the second part on, the client's codec encrypts, so TypeScript asks for a hasher. [Add it in steps](./hashers.md#add-a-hasher) too.
 
 If you wrote the old codec without `codec()`, its values have no name, and `switchCodecs()` can't read them. Your new `decode()` then has to recognize them itself.
 

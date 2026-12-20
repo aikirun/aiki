@@ -18,15 +18,15 @@ Wraps each encoded payload as `{ codecName, body }` and unwraps that envelope on
 import { client } from "@aikirun/client";
 import { codec } from "@aikirun/codec";
 
-const myCodec = codec({
-	name: "aes-256-gcm",
-	encode: (payload) => encryptWithKey(payload),
-	decode: (encoded) => decryptWithKey(encoded),
+const gzip = codec({
+	name: "gzip",
+	encode: (payload) => compress(payload),
+	decode: (encoded) => decompress(encoded),
 });
 
 const aiki = client({
 	url: "http://localhost:9876",
-	codec: myCodec,
+	codec: gzip,
 });
 ```
 
@@ -82,7 +82,7 @@ const aiki = client({ url: "http://localhost:9876", codec, hasher });
 - `config.keyId` is the ID of the key that encrypts new values. Each encrypted value records that ID, so it can still be decrypted after you move to a newer key.
 - `name` is stored with every encrypted value and every hash. Keep it once chosen: with a different name, the same input gets a different hash, so Aiki would treat it as a different input. If you later replace this codec, keep it as a `deprecated` member of `switchCodecs()` so the values it wrote still decode.
 
-Pass both `codec` and `hasher` to every client: the ones that start workflows or send events, and the ones your workers use.
+Pass both `codec` and `hasher` to every client: the ones that start workflows or send events, and the ones your workers use. If you create a client with `codec` but no `hasher`, TypeScript reports an error.
 
 The hasher matters because Aiki stores a hash of each workflow and task input on the server. It uses the hash to recognise an input it has seen before, such as when a task is replayed, or when you start a workflow with a reference ID you've used before. By default the hash is plain SHA-256, which anyone can compute, so a guessable input like an email address can be found by hashing guesses. `hasher` computes it with your key instead, so the stored hashes don't reveal inputs.
 
@@ -142,6 +142,32 @@ To move to the new key ID "2025-02":
 Why these steps: Aiki recognises an input by its hash, and the same input hashed with another key gets another hash. While a key is listed in `nextKeyId` or `previousKeyIds`, the hasher also makes hashes with it, so Aiki still recognises inputs hashed with that key. Announcing first lets every process recognise "2025-02" before any process starts using it.
 
 Once "2025-01" is dropped from `previousKeyIds`, Aiki can't tell that an input hashed with it is the same as that input hashed with "2025-02", so it treats them as different inputs. Calling `activate()` for a schedule you haven't activated since the switch then creates a new schedule, and starting a workflow with a reference ID used before the switch gets the conflict policy's answer, as it would for a different input.
+
+#### Writing Your Own Encryption
+
+If you encrypt with your own `codec()`, set `encrypts: true`, and give your clients a hasher that uses your key, built with `hasher()` from [`@aikirun/hasher`](https://www.npmjs.com/package/@aikirun/hasher):
+
+```typescript
+import { client } from "@aikirun/client";
+import { codec } from "@aikirun/codec";
+import { hasher } from "@aikirun/hasher";
+
+const myEncryption = codec({
+	name: "my-encryption",
+	encode: (payload) => encrypt(payload),
+	decode: (encoded) => decrypt(encoded),
+	encrypts: true,
+});
+
+const myHasher = hasher({
+	name: "my-encryption",
+	hash: (input) => hmac(key, input),
+});
+
+const aiki = client({ url: "http://localhost:9876", codec: myEncryption, hasher: myHasher });
+```
+
+Without `encrypts: true`, TypeScript can't tell that your codec encrypts, so it won't ask for the hasher.
 
 ## Documentation
 
