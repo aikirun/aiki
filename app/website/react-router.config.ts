@@ -25,7 +25,7 @@ export default {
 	async prerender({ getStaticPaths }) {
 		const paths: string[] = [];
 
-		// Static routes: `/docs`, `/llms.txt`, `/llms-full.txt`, `/api/search`, `/404`.
+		// Static routes: `/docs`, `/llms.txt`, `/llms-full.txt`, `/api/search`, `/sitemap.xml`, `/404`.
 		for (const path of getStaticPaths()) {
 			// `/` is the static marketing page (public/index.html); it must not be a
 			// rendered route. The `*` catch-all reports it as a static path, so skip

@@ -2,10 +2,11 @@ import { type RouteConfig, route } from "@react-router/dev/routes";
 
 // `/` is the static marketing page (public/index.html), served at the root; it
 // is not a React Router route. React Router owns /docs, the LLM and search
-// endpoints, and the not-found page.
+// endpoints, the sitemap, and the not-found page.
 export default [
 	route("docs/*", "routes/docs.tsx"),
 	route("api/search", "routes/search.ts"),
+	route("sitemap.xml", "routes/sitemap.ts"),
 	route("og/docs/*", "routes/og.docs.tsx"),
 	route("og/home/image.webp", "routes/og.home.tsx"),
 
