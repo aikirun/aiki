@@ -2,7 +2,7 @@ import { hashInput, hasSha256Format } from "@aikirun/lib/crypto";
 import type { RequireAtLeastOneProp } from "@aikirun/lib/object";
 import type { Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
 
-import type { NamedCreateHasher } from "./hasher";
+import type { CreateNamedHasher } from "./hasher";
 
 export class DuplicateHasherNameError extends Error {
 	public override readonly name = "DuplicateHasherNameError";
@@ -15,7 +15,7 @@ export class DuplicateHasherNameError extends Error {
 }
 
 /** `"default"` is the hash Aiki makes when no hasher is configured. */
-export type SwitchHashersMember = NamedCreateHasher | "default";
+export type SwitchHashersMember = CreateNamedHasher | "default";
 
 export type SwitchHashersParams = RequireAtLeastOneProp<
 	{

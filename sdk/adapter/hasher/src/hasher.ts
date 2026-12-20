@@ -24,7 +24,7 @@ export type HasherParams = {
 	  }
 );
 
-export type NamedCreateHasher = ((context: HasherContext) => Hasher) & {
+export type CreateNamedHasher = ((context: HasherContext) => Hasher) & {
 	readonly hasherName: string;
 };
 
@@ -38,7 +38,7 @@ function escapeName(name: string): string {
  * Builds a named hasher. The name is stored with every hash, so `switchHashers` can tell which
  * hasher made it.
  */
-export function hasher(params: HasherParams): NamedCreateHasher {
+export function hasher(params: HasherParams): CreateNamedHasher {
 	if (params.for === undefined) {
 		const { name, hash: hashInput } = params;
 

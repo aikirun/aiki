@@ -7,12 +7,15 @@ export type CodecParams<Encoded> = {
 	decode: (encoded: Encoded) => unknown | Promise<unknown>;
 };
 
-export type NamedCreateCodec<Encoded = unknown> = CreateCodec<Encoded> & {
+export type CreateNamedCodec<Encoded = unknown> = CreateCodec<Encoded> & {
 	/** The name stored with every value this codec encodes. */
 	readonly codecName: string;
 	/** The names of other codecs whose values this one also decodes. */
 	readonly otherCodecNames?: readonly string[];
 };
+
+/** @deprecated Use {@link CreateNamedCodec}. */
+export type NamedCreateCodec<Encoded = unknown> = CreateNamedCodec<Encoded>;
 
 export class InvalidEncodedValueError extends Error {
 	public override readonly name = "InvalidEncodedValueError";
@@ -60,8 +63,8 @@ export function codec<Encoded = never>({
 	name,
 	encode,
 	decode,
-}: CodecParams<Encoded> & Serializable<Encoded, "encoded">): NamedCreateCodec<EncodedValue<Encoded>> {
-	const create: NamedCreateCodec<EncodedValue<Encoded>> = Object.assign(
+}: CodecParams<Encoded> & Serializable<Encoded, "encoded">): CreateNamedCodec<EncodedValue<Encoded>> {
+	const create: CreateNamedCodec<EncodedValue<Encoded>> = Object.assign(
 		(): Codec<EncodedValue<Encoded>> => ({
 			encode: async (payload) => {
 				const body = encode(payload);

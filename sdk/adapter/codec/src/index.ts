@@ -1,6 +1,7 @@
 export {
 	CodecNameMismatchError,
 	type CodecParams,
+	type CreateNamedCodec,
 	codec,
 	InvalidEncodedValueError,
 	type NamedCreateCodec,

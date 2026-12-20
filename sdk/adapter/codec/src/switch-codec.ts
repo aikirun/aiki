@@ -1,7 +1,7 @@
 import type { RequireAtLeastOneProp } from "@aikirun/lib/object";
 import type { Codec, CodecContext } from "@aikirun/types/infra/codec";
 
-import { InvalidEncodedValueError, isEncodedValue, type NamedCreateCodec } from "./codec";
+import { type CreateNamedCodec, InvalidEncodedValueError, isEncodedValue } from "./codec";
 
 export class UnknownCodecNameError extends Error {
 	public override readonly name = "UnknownCodecNameError";
@@ -28,17 +28,17 @@ export class DuplicateCodecNameError extends Error {
 export type SwitchCodecsParams<Encoded> = RequireAtLeastOneProp<
 	{
 		/** Encodes all new values. */
-		current: NamedCreateCodec<Encoded>;
+		current: CreateNamedCodec<Encoded>;
 		/** The codec you'll switch to. Its values can already be decoded. */
-		next?: NamedCreateCodec;
+		next?: CreateNamedCodec;
 		/** Codecs you've switched away from. Their values can still be decoded. */
-		deprecated?: NamedCreateCodec[];
+		deprecated?: CreateNamedCodec[];
 	},
 	"next" | "deprecated"
 >;
 
-function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, NamedCreateCodec> {
-	const membersByName = new Map<string, NamedCreateCodec>();
+function codecMembersByNameOrThrow(members: CreateNamedCodec[]): Map<string, CreateNamedCodec> {
+	const membersByName = new Map<string, CreateNamedCodec>();
 	for (const member of members) {
 		if (membersByName.has(member.codecName)) {
 			throw new DuplicateCodecNameError(member.codecName);
@@ -75,7 +75,7 @@ export function switchCodecs<Encoded>({
 	current,
 	next,
 	deprecated = [],
-}: SwitchCodecsParams<Encoded>): NamedCreateCodec<Encoded> {
+}: SwitchCodecsParams<Encoded>): CreateNamedCodec<Encoded> {
 	const otherMembers = next === undefined ? deprecated : [next].concat(deprecated);
 	const membersByName = codecMembersByNameOrThrow([current, ...otherMembers]);
 	const knownCodecNames = Array.from(membersByName.keys());
@@ -83,7 +83,7 @@ export function switchCodecs<Encoded>({
 	return Object.assign(
 		(context: CodecContext): Codec<Encoded> => {
 			const currentCodec = current(context);
-			const codecsByMember = new Map<NamedCreateCodec, Codec<unknown>>([
+			const codecsByMember = new Map<CreateNamedCodec, Codec<unknown>>([
 				[current, currentCodec],
 				...otherMembers.map((member) => [member, member(context)] as const),
 			]);

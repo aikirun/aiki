@@ -1,4 +1,4 @@
-export { type HasherParams, hasher, type NamedCreateHasher } from "./hasher";
+export { type CreateNamedHasher, type HasherParams, hasher } from "./hasher";
 export {
 	DuplicateHasherNameError,
 	type SwitchHashersMember,

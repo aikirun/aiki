@@ -1,4 +1,4 @@
-import type { NamedCreateHasher } from "@aikirun/hasher";
+import type { CreateNamedHasher } from "@aikirun/hasher";
 import { asConfigProvider, type CreatePassiveConfigProvider } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
 import { noopLogger } from "@aikirun/lib/logger";
@@ -6,7 +6,7 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { DecryptionFailedError, type EncryptedValue, type EncryptionConfig, encryption } from "./encryption";
 import { EncryptionKeyNotFoundError, InvalidEncryptionKeyError } from "./key-material";
-import { type EncodedValue, InvalidEncodedValueError, type NamedCreateCodec } from "../codec";
+import { type CreateNamedCodec, type EncodedValue, InvalidEncodedValueError } from "../codec";
 
 const context = { logger: noopLogger };
 
@@ -429,7 +429,7 @@ describe("encryption hasher", () => {
 		const { hasher: paymentsHasher } = encryption({ name: "payments", key: resolveKey, config: { keyId: "a" } });
 
 		expect(paymentsHasher.hasherName).toBe("payments");
-		expectTypeOf(paymentsHasher).toEqualTypeOf<NamedCreateHasher>();
+		expectTypeOf(paymentsHasher).toEqualTypeOf<CreateNamedHasher>();
 	});
 
 	test("hashes under keyId and announces previous and next rotations", async () => {
@@ -652,6 +652,6 @@ describe("encryption codec output must survive a JSON round trip", () => {
 			key: () => randomKey(),
 			config: { keyId: "a" },
 		});
-		expectTypeOf(createCodec).toEqualTypeOf<NamedCreateCodec<EncodedValue<EncryptedValue>>>();
+		expectTypeOf(createCodec).toEqualTypeOf<CreateNamedCodec<EncodedValue<EncryptedValue>>>();
 	});
 });

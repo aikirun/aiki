@@ -3,14 +3,14 @@ import { noopLogger } from "@aikirun/lib/logger";
 import type { HasherContext } from "@aikirun/types/infra/hasher";
 import { describe, expect, test } from "vitest";
 
-import { hasher, type NamedCreateHasher } from "./hasher";
+import { type CreateNamedHasher, hasher } from "./hasher";
 import { DuplicateHasherNameError, switchHashers } from "./switch-hashers";
 
 const context = { logger: noopLogger };
 const plainHash = hashInput("order-1");
 
 /** Its hashes read `name:key:input`, so a test can write out every hash it expects. */
-function namedHasher(name: string, keys: { current: string; previous?: string[]; next?: string[] }): NamedCreateHasher {
+function namedHasher(name: string, keys: { current: string; previous?: string[]; next?: string[] }): CreateNamedHasher {
 	const heldKeys = [keys.current].concat(keys.previous ?? [], keys.next ?? []);
 
 	return hasher({
@@ -194,7 +194,7 @@ describe("switchHashers", () => {
 
 	test("gives every member the client's context, once per client", async () => {
 		const receivedContexts: HasherContext[] = [];
-		const recordingHasher = (name: string): NamedCreateHasher =>
+		const recordingHasher = (name: string): CreateNamedHasher =>
 			Object.assign(
 				(memberContext: HasherContext) => {
 					receivedContexts.push(memberContext);
