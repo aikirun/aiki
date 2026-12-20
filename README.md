@@ -242,7 +242,8 @@ See [Installation](https://aiki.run/docs/installation) to set Aiki up in your pr
 - [`@aikirun/iam`](https://www.npmjs.com/package/@aikirun/iam) — Multi-tenancy, API keys, and dashboard auth
 - [`@aikirun/memory`](https://www.npmjs.com/package/@aikirun/memory) — Sub-second timer dispatch and work delivery inside a single process
 - [`@aikirun/redis`](https://www.npmjs.com/package/@aikirun/redis) — Sub-second timer dispatch and cross-host work distribution
-- [`@aikirun/codec`](https://www.npmjs.com/package/@aikirun/codec) — Toolkit for payload transformation: encryption, compression, offloading to object storage
+- [`@aikirun/codec`](https://www.npmjs.com/package/@aikirun/codec) — Toolkit for payload transformation e.g. encryption
+- [`@aikirun/hasher`](https://www.npmjs.com/package/@aikirun/hasher) — Toolkit for switching between input hashers
 
 ## Stability
 

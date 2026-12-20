@@ -1,12 +1,26 @@
 import { describe, expect, test } from "vitest";
 
-import { hashInput, sha256 } from "./hash";
+import { hashInput, hasSha256Format, sha256 } from "./hash";
 
-const helloHash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+const helloSha256Hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
 describe("sha256", () => {
 	test("matches known hash for 'hello'", () => {
-		expect(sha256("hello")).toBe(helloHash);
+		expect(sha256("hello")).toBe(helloSha256Hash);
+	});
+});
+
+describe("hasSha256Format", () => {
+	test("accepts a sha256 hash", () => {
+		expect(hasSha256Format(helloSha256Hash)).toBe(true);
+	});
+
+	test("rejects anything but 64 lowercase hex characters", () => {
+		expect(hasSha256Format("")).toBe(false);
+		expect(hasSha256Format(helloSha256Hash.slice(1))).toBe(false);
+		expect(hasSha256Format(helloSha256Hash.concat("0"))).toBe(false);
+		expect(hasSha256Format(helloSha256Hash.toUpperCase())).toBe(false);
+		expect(hasSha256Format("g".repeat(64))).toBe(false);
 	});
 });
 

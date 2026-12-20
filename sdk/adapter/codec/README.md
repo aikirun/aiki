@@ -78,13 +78,39 @@ const { codec, hasher } = encryption({
 const aiki = client({ url: "http://localhost:9876", codec, hasher });
 ```
 
-- `key` looks up a key by its ID. A key is 32 random bytes, kept in your secret store. Return `null` for an ID you don't have. The lookup can be async, for example, a call to your KMS.
+- `key()` looks up a key by its ID. A key is 32 random bytes, kept in your secret store. Return `null` for an ID you don't have. The lookup can be async, for example, a call to your KMS.
 - `config.keyId` is the ID of the key that encrypts new values. Each encrypted value records that ID, so it can still be decrypted after you move to a newer key.
-- `name` is stored with every encrypted value and at the start of every hash. Keep it once chosen: a new name changes every hash, so Aiki would treat inputs hashed under the old name as different inputs. If you later replace this codec, keep it as a `deprecated` member of `switchCodecs()` so the values it wrote still decode.
+- `name` is stored with every encrypted value and every hash. Keep it once chosen: with a different name, the same input gets a different hash, so Aiki would treat it as a different input. If you later replace this codec, keep it as a `deprecated` member of `switchCodecs()` so the values it wrote still decode.
 
 Pass both `codec` and `hasher` to every client: the ones that start workflows or send events, and the ones your workers use.
 
-The hasher matters because Aiki stores a hash of each workflow and task input on the server. It uses the hash to recognise an input it has seen before, such as a task on replay, or a start with a reference ID it already knows. By default the hash is plain SHA-256, which anyone can compute, so a guessable input like an email address can be found by hashing guesses. `hasher` computes it with your key instead, so the stored hashes don't reveal inputs.
+The hasher matters because Aiki stores a hash of each workflow and task input on the server. It uses the hash to recognise an input it has seen before, such as when a task is replayed, or when you start a workflow with a reference ID you've used before. By default the hash is plain SHA-256, which anyone can compute, so a guessable input like an email address can be found by hashing guesses. `hasher` computes it with your key instead, so the stored hashes don't reveal inputs.
+
+#### Adding the Hasher to an Existing App
+
+If your app already has runs or schedules, don't add `hasher` in one go. The same input would get a different hash, so Aiki would take it for a different input. Starting a workflow again with the same reference ID and input would fail instead of returning the existing run. Activating a schedule that has no reference ID would create a second schedule.
+
+Add it in steps instead, with `switchHashers()` from [`@aikirun/hasher`](https://www.npmjs.com/package/@aikirun/hasher). `"default"` stands for the plain SHA-256 hash:
+
+1. Announce the hasher in every process that uses this client: your app servers and your workers.
+
+   ```typescript
+   hasher: switchHashers({ current: "default", next: hasher })
+   ```
+
+2. Once every process has the announcement, switch:
+
+   ```typescript
+   hasher: switchHashers({ current: hasher, deprecated: ["default"] })
+   ```
+
+3. Activate each of your schedules once, so Aiki stores their new hashes.
+
+4. When your app will no longer call `start()` with a reference ID from before step 2, pass `hasher` on its own.
+
+Don't stop at step 2. While `"default"` is listed, your app still sends the plain hash of every workflow input to the server, and that's the guessable hash you're moving away from.
+
+Runs already in progress finish normally at every step.
 
 #### Key Rotation
 

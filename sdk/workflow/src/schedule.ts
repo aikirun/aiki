@@ -1,4 +1,3 @@
-import { hashInput } from "@aikirun/lib/crypto";
 import type { DurationObject } from "@aikirun/lib/duration";
 import { toMilliseconds } from "@aikirun/lib/duration";
 import { type ObjectBuilder, objectOverrider, type PathFromObject, type TypeOfValueAtPath } from "@aikirun/lib/object";
@@ -8,6 +7,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 
 import { instantiateCodec, resolveWorkflowInputCodec } from "./run/codec";
 import type { EventsDefinition } from "./run/event/definition";
+import { hashWorkflowRunInput } from "./run/hasher";
 import type { WorkflowVersion } from "./workflow-version";
 
 export interface CronScheduleParams {
@@ -82,11 +82,10 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 		clientCodec,
 		policy: workflowRunOptions.clientCodecPolicy,
 	});
-	const workflowRunInputHashResult = clientHasher
-		? clientHasher.hash(workflowRunInput)
-		: { value: hashInput(workflowRunInput) };
-	const workflowRunInputHash =
-		workflowRunInputHashResult instanceof Promise ? await workflowRunInputHashResult : workflowRunInputHashResult;
+	const { inputHash: workflowRunInputHash, clientHasherApplied } = await hashWorkflowRunInput(
+		clientHasher,
+		workflowRunInput
+	);
 
 	let scheduleSpec: ScheduleSpec;
 	if (params.type === "interval") {
@@ -105,7 +104,7 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 		spec: scheduleSpec,
 		workflowRunInput: await codec.encode(workflowRunInput),
 		workflowRunInputHash,
-		clientHasherApplied: clientHasher !== undefined,
+		clientHasherApplied,
 		clientCodecApplied,
 		definitionInputCodecApplied,
 		options,
