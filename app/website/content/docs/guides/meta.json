@@ -10,6 +10,8 @@
 		"reliable-hooks",
 		"configuration",
 		"logging",
+		"codecs",
+		"hashers",
 		"iam"
 	]
 }

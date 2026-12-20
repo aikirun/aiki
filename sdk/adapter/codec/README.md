@@ -116,7 +116,7 @@ Once "2025-01" is dropped from `previousKeyIds`, Aiki can't tell that an input h
 
 ## Documentation
 
-See the client docs (TBA) for how codecs bind to runs and workers.
+See the [Codecs Guide](https://aiki.run/docs/guides/codecs) for changing codecs on a running app, and for setting a codec on one workflow or task.
 
 ## License
 

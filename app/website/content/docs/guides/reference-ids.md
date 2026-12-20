@@ -27,8 +27,8 @@ const handle = await orderWorkflowV1
   .with("reference.id", "order-123")
   .start(client, { orderId: "order-123", items: [...] });
 
-// If you try to start another workflow with the same reference ID,
-// Aiki will throw an error by default (configurable via conflictPolicy)
+// Starting it again with the same reference ID and input returns the same run.
+// With a different input, Aiki throws by default (configurable via conflictPolicy)
 ```
 
 Anywhere else in your system, the reference ID finds the run, so you don't need to save Aiki's run ID:

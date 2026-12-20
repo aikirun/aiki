@@ -98,6 +98,19 @@ const aikiClient = client({
 
 See the [Logging Guide](../guides/logging.md) for the `Logger` contract, plugging in a structured logger, and logging from workflow code.
 
+### codec
+
+Optional codec that changes the form your payloads are stored in, for example to compress or encrypt them. It is a pair of `encode()` and `decode()` functions:
+
+```typescript
+const aikiClient = client({
+	url: "http://localhost:9850",
+	codec: myCodec,
+});
+```
+
+See the [Codecs Guide](../guides/codecs.md) for writing a codec, the ready-made ones in `@aikirun/codec`, and changing codecs on a running app.
+
 ## Starting Workflows
 
 Use the workflow version's `.start()` method:
