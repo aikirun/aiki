@@ -21,6 +21,14 @@ describe("hasher", () => {
 			expect(await paymentsHasher(context).hash("order-1")).toStrictEqual({ value: "payments:k1:order-1" });
 		});
 
+		test("accepts a `hash` that returns a string, async or not", async () => {
+			const asyncHasher = hasher({ name: "payments", hash: async (input) => `k1:${input}` });
+			const synchronousHasher = hasher({ name: "payments", hash: (input) => `k1:${input}` });
+
+			expect(await asyncHasher(context).hash("order-1")).toStrictEqual({ value: "payments:k1:order-1" });
+			expect(await synchronousHasher(context).hash("order-1")).toStrictEqual({ value: "payments:k1:order-1" });
+		});
+
 		test("puts the name in front of every other value the hash carries", async () => {
 			const rotatingHasher = hasher({
 				name: "payments",
@@ -76,20 +84,29 @@ describe("hasher", () => {
 			expect(await boundHasher?.("order-2")).toBe("payments:order-2");
 		});
 
+		test("hashes with `hash` when no `for` is given", async () => {
+			const singleKeyHasher = hasher({ name: "payments", hash: (input) => `k1:${input}` });
+
+			const boundHasher = await singleKeyHasher(context).for("payments:k1:order-1");
+
+			expect(await boundHasher?.("order-2")).toBe("payments:k1:order-2");
+		});
+
 		test("returns null when the given `for` does", async () => {
 			expect(await paymentsHasher(context).for("payments:k0:order-1")).toBeNull();
 		});
 
 		test("returns null for a hash that carries another name, or none", async () => {
-			const singleKeyHasher = hasher({
-				name: "payments",
-				hash: (input) => ({ value: `${input}` }),
-				for: () => async (input) => `${input}`,
-			});
+			const singleKeyHasher = hasher({ name: "payments", hash: (input) => `${input}` });
 
 			expect(await singleKeyHasher(context).for("pay:order-1")).toBeNull();
 			expect(await singleKeyHasher(context).for("payments-eu:order-1")).toBeNull();
 			expect(await singleKeyHasher(context).for("order-1")).toBeNull();
 		});
+	});
+
+	test("requires `for` when `hash` can return more than one value", () => {
+		// @ts-expect-error `for` is missing
+		hasher({ name: "payments", hash: () => ({ value: "k2", deprecatedValues: ["k1"] }) });
 	});
 });

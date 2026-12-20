@@ -1,18 +1,28 @@
 import type { BoundHasher, Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
 
-export interface HasherParams {
+export type HasherParams = {
 	/** Stored with every hash. Keep it once chosen. */
 	name: string;
+} & (
+	| {
+			/** Hashes an input. Equal inputs must get the same hash. */
+			hash: (input: unknown) => string | Promise<string>;
+			for?: never;
+	  }
+	| {
+			/**
+			 * Hashes an input. Equal inputs must get the same hash. The result can also carry the hashes
+			 * the input has under the hasher's other keys.
+			 */
+			hash: (input: unknown) => Hash | Promise<Hash>;
 
-	/** Hashes an input. Equal inputs must get the same hash. */
-	hash: (input: unknown) => Hash | Promise<Hash>;
-
-	/**
-	 * Takes a hash that `hash()` made earlier. Returns a function that hashes inputs the same way,
-	 * for example with the same key, or null if that is no longer possible.
-	 */
-	for: (hash: string) => BoundHasher | null | Promise<BoundHasher | null>;
-}
+			/**
+			 * Takes a hash that `hash()` made earlier. Returns a function that hashes inputs the same way,
+			 * for example with the same key, or null if that is no longer possible.
+			 */
+			for: (hash: string) => BoundHasher | null | Promise<BoundHasher | null>;
+	  }
+);
 
 export type NamedCreateHasher = ((context: HasherContext) => Hasher) & {
 	readonly hasherName: string;
@@ -28,7 +38,21 @@ function escapeName(name: string): string {
  * Builds a named hasher. The name is stored with every hash, so `switchHashers` can tell which
  * hasher made it.
  */
-export function hasher({ name, hash: hashInput, for: hasherFor }: HasherParams): NamedCreateHasher {
+export function hasher(params: HasherParams): NamedCreateHasher {
+	if (params.for === undefined) {
+		const { name, hash: hashInput } = params;
+
+		return hasher({
+			name,
+			hash: async (input) => {
+				const hashInputResult = hashInput(input);
+				return { value: hashInputResult instanceof Promise ? await hashInputResult : hashInputResult };
+			},
+			for: () => hashInput,
+		});
+	}
+
+	const { name, hash: hashInput, for: hasherFor } = params;
 	const prefix = `${escapeName(name)}:`;
 	const withPrefix = (hash: string) => `${prefix}${hash}`;
 

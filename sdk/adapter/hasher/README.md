@@ -41,16 +41,43 @@ import { hasher } from "@aikirun/hasher";
 
 const paymentsHasher = hasher({
 	name: "payments",
-	hash: async (input) => ({ value: await hmac(key, input) }),
-	for: async () => (input) => hmac(key, input),
+	hash: (input) => hmac(key, input),
 });
 ```
 
 - `name` identifies your hasher, and is stored with every hash. Keep it once chosen: with a different name, the same input no longer matches the hash Aiki stored for it. Adding a name later has the same effect, so if you might replace your hasher one day, give it a name from the start.
 - `hash()` makes the hash of an input. Equal inputs must get the same hash, so if you turn the input into JSON, sort its object keys first.
-- `for()` takes a hash that `hash()` made earlier, and returns a function that hashes inputs the same way. Aiki calls it when a worker picks up a run, so everything in that run is hashed the same way, even if your key changes before the run finishes. With a single key it always returns the same function. If your key can change, put a key ID in the hash and look the key up here. Return `null` when you no longer have that key.
 
 Use the same hasher in every client: the ones that start workflows, and the ones your workers use.
+
+#### Changing the Key
+
+Don't just swap the key in the hasher above: Aiki would no longer recognise the inputs you hashed with the old one. Build a second hasher with a new name, and follow [Replacing a Hasher](#replacing-a-hasher).
+
+If you change keys often, building a new hasher every time gets tedious. Instead, you can write one hasher that knows both your old and new keys. Its `hash()` hashes the input with each of them, and a second function, `for()`, finds the key that made an earlier hash:
+
+```typescript
+const paymentsHasher = hasher({
+	name: "payments",
+	hash: async (input) => ({
+		value: await hashWithKey("key-2", input),
+		deprecatedValues: [await hashWithKey("key-1", input)],
+	}),
+	for: (hash) => {
+		const keyId = hash.slice(0, hash.indexOf(":"));
+		return hasKey(keyId) ? (input) => hashWithKey(keyId, input) : null;
+	},
+});
+```
+
+`hashWithKey()` and `hasKey()` are your own functions. `hashWithKey()` puts the key's ID at the start of the hash, like `key-2:9f86d081`, and `for()` reads the ID from there.
+
+- `value` is the hash made with your current key. This is the one Aiki stores.
+- `deprecatedValues` are the hashes made with your old keys. Aiki checks these too, so it still recognises an input it stored before you changed keys.
+- `nextValues` is for a key you're about to change to. List the hash made with that key here, in every process, before any of them uses the key for `value`.
+- `for()` takes a hash that `hash()` made earlier, and returns a function that hashes with the same key. Aiki calls it when a worker picks up a run, so the run keeps its key until it finishes, even if you change keys in the meantime. Return `null` if you no longer have that key.
+
+If you use `encryption()` from [`@aikirun/codec`](https://www.npmjs.com/package/@aikirun/codec), you don't need to write any of this. It gives you a hasher that already handles several keys.
 
 ## Replacing a Hasher
 
@@ -84,7 +111,7 @@ Before you drop `billingHasher` in step 3, check that:
 
 - Every run started with it has finished. Those runs can't continue without it.
 - Your app won't call `start()` again with a reference ID from before the switch.
-- Each schedule without a reference ID has been activated at least once since the switch. Otherwise the next activation creates a second schedule.
+- Each schedule has been activated at least once since the switch. Otherwise the next activation creates a second schedule, or throws a conflict if the schedule has a reference ID.
 
 ### If you have no hasher yet
 
