@@ -2,6 +2,12 @@
 	"name": "@aikirun/types",
 	"version": "0.45.1",
 	"description": "Core type definitions for Aiki",
+	"homepage": "https://aiki.run",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aikirun/aiki.git",
+		"directory": "types"
+	},
 	"type": "module",
 	"engines": {
 		"node": ">=22.16"

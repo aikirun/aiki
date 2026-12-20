@@ -2,6 +2,12 @@
 	"name": "@aikirun/workflow",
 	"version": "0.45.1",
 	"description": "Workflow and Task SDK for Aiki - define durable workflows and tasks with automatic retries, deterministic execution, and replay",
+	"homepage": "https://aiki.run",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aikirun/aiki.git",
+		"directory": "sdk/workflow"
+	},
 	"type": "module",
 	"engines": {
 		"node": ">=22.16"

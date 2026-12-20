@@ -2,6 +2,12 @@
 	"name": "@aikirun/worker",
 	"version": "0.45.1",
 	"description": "Worker SDK for Aiki - execute workflows and tasks with durable state management and automatic recovery",
+	"homepage": "https://aiki.run",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aikirun/aiki.git",
+		"directory": "sdk/worker"
+	},
 	"type": "module",
 	"engines": {
 		"node": ">=22.16"

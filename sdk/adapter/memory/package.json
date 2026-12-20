@@ -2,6 +2,12 @@
 	"name": "@aikirun/memory",
 	"version": "0.45.1",
 	"description": "In-memory adapter for Aiki - publisher, subscriber, and timer sorted set backed by in-process data structures",
+	"homepage": "https://aiki.run",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aikirun/aiki.git",
+		"directory": "sdk/adapter/memory"
+	},
 	"type": "module",
 	"engines": {
 		"node": ">=22.16"
