@@ -1,7 +1,18 @@
 {
 	"name": "@aikirun/workflow",
 	"version": "0.45.1",
-	"description": "Workflow and Task SDK for Aiki - define durable workflows and tasks with automatic retries, deterministic execution, and replay",
+	"description": "Durable execution for TypeScript: define workflows and tasks that retry, survive crashes and resume where they left off",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows",
+		"workflow-orchestration",
+		"long-running",
+		"background-jobs"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",

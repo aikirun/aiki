@@ -2,6 +2,15 @@
 	"name": "@aikirun/redis",
 	"version": "0.45.1",
 	"description": "Redis adapter for Aiki - publisher, subscriber, cache, and timer scheduling backed by Redis",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows",
+		"redis"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",

@@ -2,6 +2,16 @@
 	"name": "@aikirun/iam",
 	"version": "0.45.1",
 	"description": "Aiki IAM library \u2014 pluggable identity & access management",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows",
+		"multi-tenancy",
+		"api-keys"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",

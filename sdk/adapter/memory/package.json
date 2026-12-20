@@ -2,6 +2,14 @@
 	"name": "@aikirun/memory",
 	"version": "0.45.1",
 	"description": "In-memory adapter for Aiki - publisher, subscriber, and timer sorted set backed by in-process data structures",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",

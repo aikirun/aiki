@@ -2,6 +2,15 @@
 	"name": "@aikirun/server",
 	"version": "0.45.1",
 	"description": "Aiki server library \u2014 durable execution orchestrator.",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows",
+		"workflow-orchestration"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",

@@ -2,6 +2,14 @@
 	"name": "@aikirun/create",
 	"version": "0.45.1",
 	"description": "Creates the Aiki quick start project.",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows"
+	],
 	"homepage": "https://aiki.run",
 	"repository": {
 		"type": "git",
