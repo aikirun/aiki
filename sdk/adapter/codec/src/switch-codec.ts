@@ -29,7 +29,7 @@ export interface SwitchCodecsParams<Encoded> {
 	deprecated: NamedCreateCodec[];
 }
 
-function codecMembersByName(members: NamedCreateCodec[]): Map<string, NamedCreateCodec> {
+function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, NamedCreateCodec> {
 	const membersByName = new Map<string, NamedCreateCodec>();
 	for (const member of members) {
 		if (membersByName.has(member.codecName)) {
@@ -64,7 +64,7 @@ function codecMembersByName(members: NamedCreateCodec[]): Map<string, NamedCreat
  * member.
  */
 export function switchCodecs<Encoded>({ current, deprecated }: SwitchCodecsParams<Encoded>): NamedCreateCodec<Encoded> {
-	const membersByName = codecMembersByName([current, ...deprecated]);
+	const membersByName = codecMembersByNameOrThrow([current, ...deprecated]);
 	const knownCodecNames = Array.from(membersByName.keys());
 
 	return Object.assign(
