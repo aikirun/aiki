@@ -8,8 +8,7 @@
 		"durable execution",
 		"durable-workflows",
 		"workflow-engine",
-		"workflows",
-		"encryption"
+		"workflows"
 	],
 	"homepage": "https://aiki.run",
 	"repository": {
@@ -36,7 +35,6 @@
 		"build": "tsup"
 	},
 	"dependencies": {
-		"@aikirun/hasher": "workspace:*",
 		"@aikirun/types": "workspace:*"
 	},
 	"devDependencies": {

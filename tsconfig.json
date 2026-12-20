@@ -19,6 +19,7 @@
 			"@aikirun/lib/*": ["./lib/src/*/index.ts", "./lib/src/*.ts"],
 			"@aikirun/http": ["./sdk/adapter/http/src/index.ts"],
 			"@aikirun/codec": ["./sdk/adapter/codec/src/index.ts"],
+			"@aikirun/encryption": ["./sdk/adapter/encryption/src/index.ts"],
 			"@aikirun/hasher": ["./sdk/adapter/hasher/src/index.ts"],
 			"@aikirun/memory": ["./sdk/adapter/memory/src/index.ts"],
 			"@aikirun/redis": ["./sdk/adapter/redis/src/index.ts"],

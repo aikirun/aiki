@@ -149,12 +149,23 @@
       "name": "@aikirun/codec",
       "version": "0.45.1",
       "dependencies": {
-        "@aikirun/hasher": "workspace:*",
         "@aikirun/types": "workspace:*",
       },
       "devDependencies": {
         "@aikirun/lib": "workspace:*",
         "@aikirun/testing": "workspace:*",
+      },
+    },
+    "sdk/adapter/encryption": {
+      "name": "@aikirun/encryption",
+      "version": "0.45.1",
+      "dependencies": {
+        "@aikirun/codec": "workspace:*",
+        "@aikirun/hasher": "workspace:*",
+        "@aikirun/types": "workspace:*",
+      },
+      "devDependencies": {
+        "@aikirun/lib": "workspace:*",
       },
     },
     "sdk/adapter/hasher": {
@@ -343,6 +354,8 @@
     "@aikirun/codec": ["@aikirun/codec@workspace:sdk/adapter/codec"],
 
     "@aikirun/create": ["@aikirun/create@workspace:create"],
+
+    "@aikirun/encryption": ["@aikirun/encryption@workspace:sdk/adapter/encryption"],
 
     "@aikirun/endpoint": ["@aikirun/endpoint@workspace:sdk/endpoint"],
 

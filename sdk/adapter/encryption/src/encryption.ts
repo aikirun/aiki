@@ -1,3 +1,4 @@
+import { type CreateNamedCodec, codec, type EncodedValue, InvalidEncodedValueError } from "@aikirun/codec";
 import { type CreateNamedHasher, hasher } from "@aikirun/hasher";
 import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "@aikirun/lib/bytes";
 import { type AsyncLruCache, createAsyncLruCache } from "@aikirun/lib/cache";
@@ -20,7 +21,6 @@ import {
 	type ResolveEncryptionKey,
 	requireKeyMaterial,
 } from "./key-material";
-import { type CreateNamedCodec, codec, type EncodedValue, InvalidEncodedValueError } from "../codec";
 
 type PlaintextEnvelope = { input: unknown };
 

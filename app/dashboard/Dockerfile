@@ -9,6 +9,7 @@ COPY sdk/client/package.json ./sdk/client/
 COPY sdk/endpoint/package.json ./sdk/endpoint/
 COPY sdk/adapter/http/package.json ./sdk/adapter/http/
 COPY sdk/adapter/codec/package.json ./sdk/adapter/codec/
+COPY sdk/adapter/encryption/package.json ./sdk/adapter/encryption/
 COPY sdk/adapter/hasher/package.json ./sdk/adapter/hasher/
 COPY sdk/adapter/memory/package.json ./sdk/adapter/memory/
 COPY sdk/adapter/redis/package.json ./sdk/adapter/redis/

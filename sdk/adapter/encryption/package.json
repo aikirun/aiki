@@ -1,0 +1,50 @@
+{
+	"name": "@aikirun/encryption",
+	"version": "0.45.1",
+	"description": "Payload encryption with key rotation",
+	"keywords": [
+		"aiki",
+		"durable-execution",
+		"durable execution",
+		"durable-workflows",
+		"workflow-engine",
+		"workflows",
+		"encryption"
+	],
+	"homepage": "https://aiki.run",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/aikirun/aiki.git",
+		"directory": "sdk/adapter/encryption"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=22.16"
+	},
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"import": "./dist/index.js"
+		}
+	},
+	"files": [
+		"dist"
+	],
+	"scripts": {
+		"build": "tsup"
+	},
+	"dependencies": {
+		"@aikirun/codec": "workspace:*",
+		"@aikirun/hasher": "workspace:*",
+		"@aikirun/types": "workspace:*"
+	},
+	"devDependencies": {
+		"@aikirun/lib": "workspace:*"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
+	"license": "Apache-2.0"
+}
