@@ -135,10 +135,14 @@ A workflow that uses the client's codec can't start a child that skips it, becau
 
 ## Encrypt Payloads
 
-`@aikirun/codec` also has a ready-made codec for encryption:
+`@aikirun/encryption` has a ready-made codec for encryption:
+
+```package-install
+@aikirun/encryption
+```
 
 ```typescript
-import { encryption } from "@aikirun/codec";
+import { encryption } from "@aikirun/encryption";
 
 const appEncryption = encryption({
 	name: "app-encryption",

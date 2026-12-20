@@ -30,7 +30,7 @@ const aiki = client({
 
 Don't make this change in one go on a running app. [Replacing a Hasher](#replacing-a-hasher) has the steps.
 
-Each hasher in the switch needs a name. The one from `encryption()` in [`@aikirun/codec`](https://www.npmjs.com/package/@aikirun/codec) already has one. To name your own, build it with `hasher()`.
+Each hasher in the switch needs a name. The one from `encryption()` in [`@aikirun/encryption`](https://www.npmjs.com/package/@aikirun/encryption) already has one. To name your own, build it with `hasher()`.
 
 ### `hasher()`
 
@@ -77,7 +77,7 @@ const paymentsHasher = hasher({
 - `nextValues` is for a key you're about to change to. List the hash made with that key here, in every process, before any of them uses the key for `value`.
 - `for()` takes a hash that `hash()` made earlier, and returns a function that hashes with the same key. Aiki calls it when a worker picks up a run, so the run keeps its key until it finishes, even if you change keys in the meantime. Return `null` if you no longer have that key.
 
-If you use `encryption()` from [`@aikirun/codec`](https://www.npmjs.com/package/@aikirun/codec), you don't need to write any of this. It gives you a hasher that already handles several keys.
+If you use `encryption()` from [`@aikirun/encryption`](https://www.npmjs.com/package/@aikirun/encryption), you don't need to write any of this. It gives you a hasher that already handles several keys.
 
 ## Replacing a Hasher
 

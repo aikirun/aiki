@@ -14,6 +14,7 @@
 		"sdk/endpoint",
 		"sdk/adapter/http",
 		"sdk/adapter/codec",
+		"sdk/adapter/encryption",
 		"sdk/adapter/hasher",
 		"sdk/adapter/memory",
 		"sdk/adapter/redis",

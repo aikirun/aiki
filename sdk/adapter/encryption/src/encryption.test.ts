@@ -1,3 +1,4 @@
+import { type CreateNamedCodec, type EncodedValue, InvalidEncodedValueError } from "@aikirun/codec";
 import type { CreateNamedHasher } from "@aikirun/hasher";
 import { asConfigProvider, type CreatePassiveConfigProvider } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
@@ -7,7 +8,6 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { DecryptionFailedError, type EncryptedValue, type EncryptionConfig, encryption } from "./encryption";
 import { EncryptionKeyNotFoundError, InvalidEncryptionKeyError } from "./key-material";
-import { type CreateNamedCodec, type EncodedValue, InvalidEncodedValueError } from "../codec";
 
 const context = { logger: noopLogger };
 
