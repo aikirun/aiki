@@ -1,3 +1,4 @@
+import type { RequireAtLeastOneProp } from "@aikirun/lib/object";
 import type { Codec, CodecContext } from "@aikirun/types/infra/codec";
 
 import { InvalidEncodedValueError, isEncodedValue, type NamedCreateCodec } from "./codec";
@@ -24,10 +25,17 @@ export class DuplicateCodecNameError extends Error {
 	}
 }
 
-export interface SwitchCodecsParams<Encoded> {
-	current: NamedCreateCodec<Encoded>;
-	deprecated: NamedCreateCodec[];
-}
+export type SwitchCodecsParams<Encoded> = RequireAtLeastOneProp<
+	{
+		/** Encodes all new values. */
+		current: NamedCreateCodec<Encoded>;
+		/** The codec you'll switch to. Its values can already be decoded. */
+		next?: NamedCreateCodec;
+		/** Codecs you've switched away from. Their values can still be decoded. */
+		deprecated?: NamedCreateCodec[];
+	},
+	"next" | "deprecated"
+>;
 
 function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, NamedCreateCodec> {
 	const membersByName = new Map<string, NamedCreateCodec>();
@@ -40,14 +48,14 @@ function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, Nam
 
 	const codecNames = new Set(membersByName.keys());
 	for (const member of members) {
-		for (const deprecatedCodecName of member.deprecatedCodecNames ?? []) {
-			if (codecNames.has(deprecatedCodecName)) {
+		for (const otherCodecName of member.otherCodecNames ?? []) {
+			if (codecNames.has(otherCodecName)) {
 				continue;
 			}
-			if (membersByName.has(deprecatedCodecName)) {
-				throw new DuplicateCodecNameError(deprecatedCodecName);
+			if (membersByName.has(otherCodecName)) {
+				throw new DuplicateCodecNameError(otherCodecName);
 			}
-			membersByName.set(deprecatedCodecName, member);
+			membersByName.set(otherCodecName, member);
 		}
 	}
 
@@ -57,14 +65,19 @@ function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, Nam
 /**
  * Encodes with the current codec. On decode, reads the stored `codecName`(s) and runs only the
  * member that wrote that value. A member that is a switch itself also decodes what its own
- * deprecated codecs wrote, unless another member has that name.
+ * next and deprecated codecs wrote, unless another member has that name.
  * Throws `DuplicateCodecNameError` if any codecs share a name, or if two members that are
- * switches both have a deprecated codec with the same name.
+ * switches both have a next or deprecated codec with the same name.
  * Throws `UnknownCodecNameError` on decode when the payload's `codecName` matches no
  * member.
  */
-export function switchCodecs<Encoded>({ current, deprecated }: SwitchCodecsParams<Encoded>): NamedCreateCodec<Encoded> {
-	const membersByName = codecMembersByNameOrThrow([current, ...deprecated]);
+export function switchCodecs<Encoded>({
+	current,
+	next,
+	deprecated = [],
+}: SwitchCodecsParams<Encoded>): NamedCreateCodec<Encoded> {
+	const otherMembers = next === undefined ? deprecated : [next].concat(deprecated);
+	const membersByName = codecMembersByNameOrThrow([current, ...otherMembers]);
 	const knownCodecNames = Array.from(membersByName.keys());
 
 	return Object.assign(
@@ -72,7 +85,7 @@ export function switchCodecs<Encoded>({ current, deprecated }: SwitchCodecsParam
 			const currentCodec = current(context);
 			const codecsByMember = new Map<NamedCreateCodec, Codec<unknown>>([
 				[current, currentCodec],
-				...deprecated.map((member) => [member, member(context)] as const),
+				...otherMembers.map((member) => [member, member(context)] as const),
 			]);
 
 			return {
@@ -94,7 +107,7 @@ export function switchCodecs<Encoded>({ current, deprecated }: SwitchCodecsParam
 		},
 		{
 			codecName: current.codecName,
-			deprecatedCodecNames: knownCodecNames.filter((codecName) => codecName !== current.codecName),
+			otherCodecNames: knownCodecNames.filter((codecName) => codecName !== current.codecName),
 		}
 	);
 }

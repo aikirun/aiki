@@ -11,7 +11,7 @@ export type NamedCreateCodec<Encoded = unknown> = CreateCodec<Encoded> & {
 	/** The name stored with every value this codec encodes. */
 	readonly codecName: string;
 	/** The names of other codecs whose values this one also decodes. */
-	readonly deprecatedCodecNames?: readonly string[];
+	readonly otherCodecNames?: readonly string[];
 };
 
 export class InvalidEncodedValueError extends Error {
