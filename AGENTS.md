@@ -51,6 +51,7 @@ Each package in the monorepo is a separate Bun workspace. The root `package.json
 | Local end-to-end run    | [local](.agents/skills/LOCAL.md)           |
 | Database and migrations | [db](.agents/skills/DB.md)                 |
 | Reviewing a PR          | [review](.agents/skills/REVIEW.md)         |
+| Writing the changelog   | [changelog](.agents/skills/CHANGELOG.md)   |
 
 ## Naming Conventions
 
