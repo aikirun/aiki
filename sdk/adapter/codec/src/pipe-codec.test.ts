@@ -1,7 +1,7 @@
 import { noopLogger } from "@aikirun/lib/logger";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
-import { codec, type EncodedValue, type NamedCreateCodec } from "./codec";
+import { type CreateNamedCodec, codec, type EncodedValue } from "./codec";
 import { pipeCodecs } from "./pipe-codec";
 
 describe("pipeCodecs", () => {
@@ -52,7 +52,7 @@ describe("pipeCodecs", () => {
 	});
 
 	test("reports the outermost member's output type", () => {
-		expectTypeOf(pipeCodecs(inner, middle, outer)).toEqualTypeOf<NamedCreateCodec<EncodedValue<{ outer: string }>>>();
-		expectTypeOf(pipeCodecs(inner)).toEqualTypeOf<NamedCreateCodec<EncodedValue<{ inner: string }>>>();
+		expectTypeOf(pipeCodecs(inner, middle, outer)).toEqualTypeOf<CreateNamedCodec<EncodedValue<{ outer: string }>>>();
+		expectTypeOf(pipeCodecs(inner)).toEqualTypeOf<CreateNamedCodec<EncodedValue<{ inner: string }>>>();
 	});
 });

@@ -1,4 +1,4 @@
-import { hasher, type NamedCreateHasher } from "@aikirun/hasher";
+import { type CreateNamedHasher, hasher } from "@aikirun/hasher";
 import { base64ToBytes, bytesToBase64, bytesToBase64Url } from "@aikirun/lib/bytes";
 import { type AsyncLruCache, createAsyncLruCache } from "@aikirun/lib/cache";
 import {
@@ -20,7 +20,7 @@ import {
 	type ResolveEncryptionKey,
 	requireKeyMaterial,
 } from "./key-material";
-import { codec, type EncodedValue, InvalidEncodedValueError, type NamedCreateCodec } from "../codec";
+import { type CreateNamedCodec, codec, type EncodedValue, InvalidEncodedValueError } from "../codec";
 
 type PlaintextEnvelope = { input: unknown };
 
@@ -203,8 +203,8 @@ export interface EncryptionParams {
  * Mutating key material in place leaves ciphertext undecryptable and hashes unverifiable.
  */
 export function encryption(params: EncryptionParams): {
-	codec: NamedCreateCodec<EncodedValue<EncryptedValue>>;
-	hasher: NamedCreateHasher;
+	codec: CreateNamedCodec<EncodedValue<EncryptedValue>>;
+	hasher: CreateNamedHasher;
 } {
 	const { name, key: resolveKey, keyCache: keyCacheConfig } = params;
 	const derivedKeyCache = toDerivedKeyCache(keyCacheConfig);
@@ -216,7 +216,7 @@ export function encryption(params: EncryptionParams): {
 			return { aesKey: await deriveAesGcmKey(hkdfKey), hmacKey: await deriveHmacKey(hkdfKey) };
 		});
 
-	const createCodec: NamedCreateCodec<EncodedValue<EncryptedValue>> = Object.assign(
+	const createCodec: CreateNamedCodec<EncodedValue<EncryptedValue>> = Object.assign(
 		(context: CodecContext) => {
 			const configProvider = toConfigProvider(params.config, context);
 
@@ -261,7 +261,7 @@ export function encryption(params: EncryptionParams): {
 		{ codecName: name }
 	);
 
-	const createHasher: NamedCreateHasher = Object.assign(
+	const createHasher: CreateNamedHasher = Object.assign(
 		(context: HasherContext) => {
 			const configProvider = toConfigProvider(params.config, context);
 

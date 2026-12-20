@@ -1,7 +1,7 @@
 import { noopLogger } from "@aikirun/lib/logger";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
-import { codec, type EncodedValue, InvalidEncodedValueError, type NamedCreateCodec } from "./codec";
+import { type CreateNamedCodec, codec, type EncodedValue, InvalidEncodedValueError } from "./codec";
 import { pipeCodecs } from "./pipe-codec";
 import { DuplicateCodecNameError, switchCodecs, UnknownCodecNameError } from "./switch-codec";
 
@@ -108,10 +108,10 @@ describe("switchCodecs", () => {
 
 	test("reports the current member's output type", () => {
 		expectTypeOf(switchCodecs({ current: v2Codec, deprecated: [v1Codec] })).toEqualTypeOf<
-			NamedCreateCodec<EncodedValue<{ v2: string }>>
+			CreateNamedCodec<EncodedValue<{ v2: string }>>
 		>();
 		expectTypeOf(switchCodecs({ current: v2Codec, next: v1Codec })).toEqualTypeOf<
-			NamedCreateCodec<EncodedValue<{ v2: string }>>
+			CreateNamedCodec<EncodedValue<{ v2: string }>>
 		>();
 	});
 
