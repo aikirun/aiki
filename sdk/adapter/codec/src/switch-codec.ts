@@ -29,48 +29,72 @@ export interface SwitchCodecsParams<Encoded> {
 	deprecated: NamedCreateCodec[];
 }
 
+function codecMembersByNameOrThrow(members: NamedCreateCodec[]): Map<string, NamedCreateCodec> {
+	const membersByName = new Map<string, NamedCreateCodec>();
+	for (const member of members) {
+		if (membersByName.has(member.codecName)) {
+			throw new DuplicateCodecNameError(member.codecName);
+		}
+		membersByName.set(member.codecName, member);
+	}
+
+	const codecNames = new Set(membersByName.keys());
+	for (const member of members) {
+		for (const deprecatedCodecName of member.deprecatedCodecNames ?? []) {
+			if (codecNames.has(deprecatedCodecName)) {
+				continue;
+			}
+			if (membersByName.has(deprecatedCodecName)) {
+				throw new DuplicateCodecNameError(deprecatedCodecName);
+			}
+			membersByName.set(deprecatedCodecName, member);
+		}
+	}
+
+	return membersByName;
+}
+
 /**
  * Encodes with the current codec. On decode, reads the stored `codecName`(s) and runs only the
- * member that wrote that value.
- * Throws `DuplicateCodecNameError` if any codecs share a name.
+ * member that wrote that value. A member that is a switch itself also decodes what its own
+ * deprecated codecs wrote, unless another member has that name.
+ * Throws `DuplicateCodecNameError` if any codecs share a name, or if two members that are
+ * switches both have a deprecated codec with the same name.
  * Throws `UnknownCodecNameError` on decode when the payload's `codecName` matches no
  * member.
  */
 export function switchCodecs<Encoded>({ current, deprecated }: SwitchCodecsParams<Encoded>): NamedCreateCodec<Encoded> {
-	const members = [current, ...deprecated];
-	const seenNames = new Set<string>();
-	for (const member of members) {
-		if (seenNames.has(member.codecName)) {
-			throw new DuplicateCodecNameError(member.codecName);
-		}
-		seenNames.add(member.codecName);
-	}
-	const knownCodecNames = members.map((member) => member.codecName);
+	const membersByName = codecMembersByNameOrThrow([current, ...deprecated]);
+	const knownCodecNames = Array.from(membersByName.keys());
 
 	return Object.assign(
 		(context: CodecContext): Codec<Encoded> => {
-			const currentInstance = current(context);
-			const instancesByName = new Map<string, Codec<unknown>>([
-				[current.codecName, currentInstance],
-				...deprecated.map((member) => [member.codecName, member(context)] as const),
+			const currentCodec = current(context);
+			const codecsByMember = new Map<NamedCreateCodec, Codec<unknown>>([
+				[current, currentCodec],
+				...deprecated.map((member) => [member, member(context)] as const),
 			]);
 
 			return {
-				encode: (payload) => currentInstance.encode(payload),
+				encode: (payload) => currentCodec.encode(payload),
 				decode: async (encoded) => {
 					if (!isEncodedValue(encoded)) {
 						throw new InvalidEncodedValueError(current.codecName);
 					}
 
-					const instance = instancesByName.get(encoded.codecName);
-					if (instance === undefined) {
+					const member = membersByName.get(encoded.codecName);
+					const codec = member === undefined ? undefined : codecsByMember.get(member);
+					if (codec === undefined) {
 						throw new UnknownCodecNameError(encoded.codecName, knownCodecNames);
 					}
 
-					return instance.decode(encoded);
+					return codec.decode(encoded);
 				},
 			};
 		},
-		{ codecName: current.codecName }
+		{
+			codecName: current.codecName,
+			deprecatedCodecNames: knownCodecNames.filter((codecName) => codecName !== current.codecName),
+		}
 	);
 }
