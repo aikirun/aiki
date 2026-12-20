@@ -42,7 +42,7 @@ const stacked = pipeCodecs(compress, encrypt, offloadToS3);
 
 ### `switchCodecs()`
 
-Always encodes with the current codec. On decode it reads the stored `codecName` and runs only the member that wrote that value, so you can roll forward while still reading payloads written by deprecated codecs:
+Always encodes with the current codec. On decode it reads the stored `codecName` and runs only the member that wrote that value, so you can move to a new codec and still read payloads written by the old one:
 
 ```typescript
 import { codec, switchCodecs } from "@aikirun/codec";
@@ -50,11 +50,14 @@ import { codec, switchCodecs } from "@aikirun/codec";
 const v1 = codec({ name: "v1", encode, decode });
 const v2 = codec({ name: "v2", encode: encodeV2, decode: decodeV2 });
 
-const migrating = switchCodecs({
-	current: v2,
-	deprecated: [v1],
-});
+// First, in every process: still writes v1, but can already read v2
+switchCodecs({ current: v1, next: v2 });
+
+// Then, when every process runs the version above: writes v2, and still reads v1
+switchCodecs({ current: v2, deprecated: [v1] });
 ```
+
+If you skip the first part, processes that still run the old code can't read v2 payloads during the deploy.
 
 ### `encryption()`
 

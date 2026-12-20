@@ -42,6 +42,22 @@ describe("switchCodecs", () => {
 		).toEqual(payload);
 	});
 
+	test("decodes what the next codec wrote, and still encodes with the current one", async () => {
+		const payload = { name: "alice" };
+		const switchedToNext = switchCodecs({ current: v1Codec, next: v2Codec })({ logger: noopLogger });
+
+		expect(await switchedToNext.encode(payload)).toEqual({
+			codecName: "v1",
+			body: { v1: JSON.stringify(payload) },
+		});
+		expect(
+			await switchedToNext.decode({
+				codecName: "v2",
+				body: { v2: JSON.stringify(payload) },
+			})
+		).toEqual(payload);
+	});
+
 	test("decode rejects a codecName that matches no member", async () => {
 		await expect(
 			switched.decode({
@@ -75,6 +91,15 @@ describe("switchCodecs", () => {
 		expect(() => switchCodecs({ current: v2Codec, deprecated: [v2Codec] })).toThrow(
 			'Codec names must be unique; "v2" appears more than once'
 		);
+		expect(() => switchCodecs({ current: v2Codec, next: v2Codec })).toThrow(DuplicateCodecNameError);
+		expect(() => switchCodecs({ current: v2Codec, next: v1Codec, deprecated: [v1Codec] })).toThrow(
+			new DuplicateCodecNameError("v1")
+		);
+	});
+
+	test("requires another codec beside the current one", () => {
+		// @ts-expect-error neither next nor deprecated is given
+		switchCodecs({ current: v2Codec });
 	});
 
 	test("exposes the current codec name", () => {
@@ -83,6 +108,9 @@ describe("switchCodecs", () => {
 
 	test("reports the current member's output type", () => {
 		expectTypeOf(switchCodecs({ current: v2Codec, deprecated: [v1Codec] })).toEqualTypeOf<
+			NamedCreateCodec<EncodedValue<{ v2: string }>>
+		>();
+		expectTypeOf(switchCodecs({ current: v2Codec, next: v1Codec })).toEqualTypeOf<
 			NamedCreateCodec<EncodedValue<{ v2: string }>>
 		>();
 	});
@@ -117,6 +145,13 @@ describe("switchCodecs", () => {
 
 		test("decodes what the deprecated member of the current switch wrote", async () => {
 			const outerSwitch = switchCodecs({ current: innerSwitch, deprecated: [v3Codec] });
+
+			expect(await outerSwitch(context).decode(encodedByV1)).toEqual(payload);
+		});
+
+		test("decodes what the next member of a nested switch wrote", async () => {
+			const switchWithNextV1 = switchCodecs({ current: v2Codec, next: v1Codec });
+			const outerSwitch = switchCodecs({ current: v3Codec, deprecated: [switchWithNextV1] });
 
 			expect(await outerSwitch(context).decode(encodedByV1)).toEqual(payload);
 		});

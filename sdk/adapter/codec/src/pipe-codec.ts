@@ -41,6 +41,6 @@ export function pipeCodecs(first: NamedCreateCodec, ...rest: NamedCreateCodec[])
 				},
 			};
 		},
-		{ codecName: outermost.codecName, deprecatedCodecNames: outermost.deprecatedCodecNames ?? [] }
+		{ codecName: outermost.codecName, otherCodecNames: outermost.otherCodecNames ?? [] }
 	);
 }
