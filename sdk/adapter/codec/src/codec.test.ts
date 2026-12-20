@@ -1,7 +1,14 @@
 import { noopLogger } from "@aikirun/lib/logger";
-import { describe, expect, test } from "vitest";
+import type { CreateEncryptingCodec } from "@aikirun/types/infra/codec";
+import { describe, expect, expectTypeOf, test } from "vitest";
 
-import { CodecNameMismatchError, codec, InvalidEncodedValueError } from "./codec";
+import {
+	CodecNameMismatchError,
+	type CreateNamedCodec,
+	codec,
+	type EncodedValue,
+	InvalidEncodedValueError,
+} from "./codec";
 
 describe("codec", () => {
 	const created = codec({
@@ -10,6 +17,18 @@ describe("codec", () => {
 		decode: (encoded) => JSON.parse(encoded.wrapped),
 	});
 	const instance = created({ logger: noopLogger });
+	const encryptingCodec = codec({
+		name: "encrypting-codec",
+		encode: (payload) => `encrypted:${JSON.stringify(payload)}`,
+		decode: (encoded) => JSON.parse(encoded.slice("encrypted:".length)),
+		encrypts: true,
+	});
+	const nonEncryptingCodec = codec({
+		name: "non-encrypting-codec",
+		encode: (payload) => JSON.stringify(payload),
+		decode: (encoded) => JSON.parse(encoded),
+		encrypts: false,
+	});
 
 	test("encode wraps the body with the codec name", async () => {
 		const payload = { name: "alice" };
@@ -72,6 +91,23 @@ describe("codec", () => {
 			body: `enc:${JSON.stringify(payload)}`,
 		});
 		expect(await asyncCodec.decode(encoded)).toEqual(payload);
+	});
+
+	test("marks the codec as encrypting when `encrypts` is true", () => {
+		expect(encryptingCodec.encrypts).toBe(true);
+	});
+
+	test("leaves the codec unmarked when `encrypts` is not true", () => {
+		expect(created).not.toHaveProperty("encrypts");
+		expect(nonEncryptingCodec).not.toHaveProperty("encrypts");
+	});
+
+	test("reports the codec as encrypting only when `encrypts` is true", () => {
+		expectTypeOf(encryptingCodec).toEqualTypeOf<
+			CreateNamedCodec<EncodedValue<string>> & CreateEncryptingCodec<EncodedValue<string>>
+		>();
+		expectTypeOf(nonEncryptingCodec).toEqualTypeOf<CreateNamedCodec<EncodedValue<string>>>();
+		expectTypeOf(created).toEqualTypeOf<CreateNamedCodec<EncodedValue<{ wrapped: string }>>>();
 	});
 });
 

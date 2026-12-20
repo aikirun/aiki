@@ -1,10 +1,12 @@
 import type { Serializable } from "@aikirun/lib/serializable";
-import type { Codec, CreateCodec } from "@aikirun/types/infra/codec";
+import type { Codec, CreateCodec, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 
 export type CodecParams<Encoded> = {
 	name: string;
 	encode: (payload: unknown) => Encoded | Promise<Encoded>;
 	decode: (encoded: Encoded) => unknown | Promise<unknown>;
+	/** Set to `true` when `encode` encrypts the payload. An Aiki client created with this codec then needs a hasher too. */
+	encrypts?: boolean;
 };
 
 export type CreateNamedCodec<Encoded = unknown> = CreateCodec<Encoded> & {
@@ -16,6 +18,17 @@ export type CreateNamedCodec<Encoded = unknown> = CreateCodec<Encoded> & {
 
 /** @deprecated Use {@link CreateNamedCodec}. */
 export type NamedCreateCodec<Encoded = unknown> = CreateNamedCodec<Encoded>;
+
+export type CreateCombinedCodec<Writers extends CreateNamedCodec[], Encoded> =
+	Extract<Writers[number], CreateEncryptingCodec<unknown>> extends never
+		? CreateNamedCodec<Encoded>
+		: CreateNamedCodec<Encoded> & CreateEncryptingCodec<Encoded>;
+
+export function isCreateEncryptingCodec(
+	createCodec: CreateNamedCodec
+): createCodec is CreateNamedCodec & CreateEncryptingCodec<unknown> {
+	return "encrypts" in createCodec && createCodec.encrypts === true;
+}
 
 export class InvalidEncodedValueError extends Error {
 	public override readonly name = "InvalidEncodedValueError";
@@ -59,11 +72,17 @@ function isWrittenBy<Encoded>(encoded: EncodedValue, codecName: string): encoded
 	return encoded.codecName === codecName;
 }
 
-export function codec<Encoded = never>({
+export function codec<Encoded = never, Encrypts extends boolean = false>(
+	params: CodecParams<Encoded> & { encrypts?: Encrypts } & Serializable<Encoded, "encoded">
+): Encrypts extends true
+	? CreateNamedCodec<EncodedValue<Encoded>> & CreateEncryptingCodec<EncodedValue<Encoded>>
+	: CreateNamedCodec<EncodedValue<Encoded>>;
+export function codec<Encoded>({
 	name,
 	encode,
 	decode,
-}: CodecParams<Encoded> & Serializable<Encoded, "encoded">): CreateNamedCodec<EncodedValue<Encoded>> {
+	encrypts,
+}: CodecParams<Encoded>): CreateNamedCodec<EncodedValue<Encoded>> {
 	const create: CreateNamedCodec<EncodedValue<Encoded>> = Object.assign(
 		(): Codec<EncodedValue<Encoded>> => ({
 			encode: async (payload) => {
@@ -90,5 +109,5 @@ export function codec<Encoded = never>({
 		{ codecName: name }
 	);
 
-	return create;
+	return encrypts === true ? Object.assign(create, { encrypts: true as const }) : create;
 }

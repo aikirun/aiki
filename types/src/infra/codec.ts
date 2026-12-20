@@ -14,3 +14,9 @@ export type Codec<Encoded> = {
 };
 
 export type CreateCodec<Encoded> = (context: CodecContext) => Codec<Encoded>;
+
+/**
+ * A codec that encrypts. An Aiki client created with one also needs a hasher. Without it, Aiki stores
+ * a plain SHA-256 hash of each input, and a guessable input can be found from its hash.
+ */
+export type CreateEncryptingCodec<Encoded> = CreateCodec<Encoded> & { readonly encrypts: true };

@@ -2,6 +2,7 @@ import type { CreateNamedHasher } from "@aikirun/hasher";
 import { asConfigProvider, type CreatePassiveConfigProvider } from "@aikirun/lib/config";
 import { stableStringify } from "@aikirun/lib/json";
 import { noopLogger } from "@aikirun/lib/logger";
+import type { CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { DecryptionFailedError, type EncryptedValue, type EncryptionConfig, encryption } from "./encryption";
@@ -652,6 +653,8 @@ describe("encryption codec output must survive a JSON round trip", () => {
 			key: () => randomKey(),
 			config: { keyId: "a" },
 		});
-		expectTypeOf(createCodec).toEqualTypeOf<CreateNamedCodec<EncodedValue<EncryptedValue>>>();
+		expectTypeOf(createCodec).toEqualTypeOf<
+			CreateNamedCodec<EncodedValue<EncryptedValue>> & CreateEncryptingCodec<EncodedValue<EncryptedValue>>
+		>();
 	});
 });

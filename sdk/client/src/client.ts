@@ -1,12 +1,17 @@
 import { consoleLogger, type Logger } from "@aikirun/lib/logger";
 import type { Serializable } from "@aikirun/lib/serializable";
 import type { ApiClient, Client, ClientParams, EmbeddedClientParams, RemoteClientParams } from "@aikirun/types/client";
-import type { CallableHasher, Hasher } from "@aikirun/types/infra/hasher";
+import type { CreateCodec, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
+import type { CallableHasher, CreateHasher, Hasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 
 const EMBEDDED_BASE_URL = "aiki://embedded/api";
+
+type HasherRequiredWhenEncrypting<Encoded> =
+	| { codec?: CreateCodec<Encoded> & { readonly encrypts?: never } }
+	| { codec: CreateEncryptingCodec<Encoded>; hasher: CreateHasher };
 
 /**
  * Creates an Aiki client.
@@ -34,10 +39,14 @@ const EMBEDDED_BASE_URL = "aiki://embedded/api";
  * ```
  */
 export function client<Context = null, Encoded = never>(
-	params: RemoteClientParams<Context, Encoded> & Serializable<Encoded, "encoded">
+	params: RemoteClientParams<Context, Encoded> &
+		Serializable<Encoded, "encoded"> &
+		HasherRequiredWhenEncrypting<Encoded>
 ): Client<Context>;
 export function client<Context = null, Encoded = never>(
-	params: EmbeddedClientParams<Context, Encoded> & Serializable<Encoded, "encoded">
+	params: EmbeddedClientParams<Context, Encoded> &
+		Serializable<Encoded, "encoded"> &
+		HasherRequiredWhenEncrypting<Encoded>
 ): Client<Context>;
 export function client<Context = null>(params: ClientParams<Context>): Client<Context> {
 	const logger = params.logger ?? consoleLogger();

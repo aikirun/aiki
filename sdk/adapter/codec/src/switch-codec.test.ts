@@ -1,4 +1,5 @@
 import { noopLogger } from "@aikirun/lib/logger";
+import type { CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
 import { type CreateNamedCodec, codec, type EncodedValue, InvalidEncodedValueError } from "./codec";
@@ -15,6 +16,12 @@ describe("switchCodecs", () => {
 		name: "v1",
 		encode: (payload) => ({ v1: JSON.stringify(payload) }),
 		decode: (encoded) => JSON.parse(encoded.v1),
+	});
+	const encryptingCodec = codec({
+		name: "encrypting",
+		encode: (payload) => ({ encrypted: JSON.stringify(payload) }),
+		decode: (encoded) => JSON.parse(encoded.encrypted),
+		encrypts: true,
 	});
 	const switched = switchCodecs({ current: v2Codec, deprecated: [v1Codec] })({ logger: noopLogger });
 
@@ -112,6 +119,24 @@ describe("switchCodecs", () => {
 		>();
 		expectTypeOf(switchCodecs({ current: v2Codec, next: v1Codec })).toEqualTypeOf<
 			CreateNamedCodec<EncodedValue<{ v2: string }>>
+		>();
+	});
+
+	test("encrypts when the current codec does, whatever the other members do", () => {
+		expect(switchCodecs({ current: encryptingCodec, deprecated: [v1Codec] }).encrypts).toBe(true);
+		expect(switchCodecs({ current: v1Codec, next: encryptingCodec })).not.toHaveProperty("encrypts");
+		expect(switchCodecs({ current: v1Codec, deprecated: [encryptingCodec] })).not.toHaveProperty("encrypts");
+	});
+
+	test("reports the switch as encrypting only when the current codec does", () => {
+		expectTypeOf(switchCodecs({ current: encryptingCodec, deprecated: [v1Codec] })).toEqualTypeOf<
+			CreateNamedCodec<EncodedValue<{ encrypted: string }>> & CreateEncryptingCodec<EncodedValue<{ encrypted: string }>>
+		>();
+		expectTypeOf(switchCodecs({ current: v1Codec, next: encryptingCodec })).toEqualTypeOf<
+			CreateNamedCodec<EncodedValue<{ v1: string }>>
+		>();
+		expectTypeOf(switchCodecs({ current: v1Codec, deprecated: [encryptingCodec] })).toEqualTypeOf<
+			CreateNamedCodec<EncodedValue<{ v1: string }>>
 		>();
 	});
 

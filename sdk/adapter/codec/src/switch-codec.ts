@@ -1,7 +1,13 @@
 import type { RequireAtLeastOneProp } from "@aikirun/lib/object";
 import type { Codec, CodecContext } from "@aikirun/types/infra/codec";
 
-import { type CreateNamedCodec, InvalidEncodedValueError, isEncodedValue } from "./codec";
+import {
+	type CreateCombinedCodec,
+	type CreateNamedCodec,
+	InvalidEncodedValueError,
+	isCreateEncryptingCodec,
+	isEncodedValue,
+} from "./codec";
 
 export class UnknownCodecNameError extends Error {
 	public override readonly name = "UnknownCodecNameError";
@@ -71,6 +77,9 @@ function codecMembersByNameOrThrow(members: CreateNamedCodec[]): Map<string, Cre
  * Throws `UnknownCodecNameError` on decode when the payload's `codecName` matches no
  * member.
  */
+export function switchCodecs<Encoded, Current extends CreateNamedCodec>(
+	params: SwitchCodecsParams<Encoded> & { current: Current }
+): CreateCombinedCodec<[Current], Encoded>;
 export function switchCodecs<Encoded>({
 	current,
 	next,
@@ -80,7 +89,7 @@ export function switchCodecs<Encoded>({
 	const membersByName = codecMembersByNameOrThrow([current, ...otherMembers]);
 	const knownCodecNames = Array.from(membersByName.keys());
 
-	return Object.assign(
+	const switchedCodec = Object.assign(
 		(context: CodecContext): Codec<Encoded> => {
 			const currentCodec = current(context);
 			const codecsByMember = new Map<CreateNamedCodec, Codec<unknown>>([
@@ -110,4 +119,6 @@ export function switchCodecs<Encoded>({
 			otherCodecNames: knownCodecNames.filter((codecName) => codecName !== current.codecName),
 		}
 	);
+
+	return isCreateEncryptingCodec(current) ? Object.assign(switchedCodec, { encrypts: true as const }) : switchedCodec;
 }
