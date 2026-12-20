@@ -204,30 +204,32 @@ Schedules from before the change also keep starting runs without the codec, beca
 
 ### Replace a Codec
 
-`switchCodecs()` writes new values with the `current` codec, and can still read the values that the `deprecated` ones wrote. This moves an app from `gzip` to `brotli`:
+`switchCodecs()` writes new values with the `current` codec, and can also read the values of the other codecs you list. To move an app from `gzip` to `brotli`, deploy it in two parts:
 
 ```typescript
 import { switchCodecs } from "@aikirun/codec";
 
+// First, in every process: still writes gzip, but can already read brotli
+switchCodecs({ current: gzip, next: brotli });
+
+// Then, when every process runs the version above: writes brotli
 switchCodecs({ current: brotli, deprecated: [gzip] });
 ```
 
 Keep `gzip` in the list for as long as the server has values it wrote.
 
-While you deploy this, some processes still run the old code, which can't read `brotli` values. Their workers leave those runs for later, and their `wait()` calls throw. To avoid that, make every process able to read `brotli` before any of them writes it. That takes one deploy before the one above:
-
-```typescript
-// Still writes gzip. brotli is only listed so that it can be read
-switchCodecs({ current: gzip, deprecated: [brotli] });
-```
+If you skip the first part, processes that still run the old code can't read `brotli` values during the deploy. Their workers leave those runs for later, and their `wait()` calls throw.
 
 You can switch to a pipe in the same way. This adds encryption to an app that only compresses:
 
 ```typescript
-switchCodecs({
-	current: pipeCodecs(gzip, appEncryption.codec),
-	deprecated: [gzip],
-});
+const compressAndEncrypt = pipeCodecs(gzip, appEncryption.codec);
+
+// First
+switchCodecs({ current: gzip, next: compressAndEncrypt });
+
+// Then
+switchCodecs({ current: compressAndEncrypt, deprecated: [gzip] });
 ```
 
 If you wrote the old codec without `codec()`, its values have no name, and `switchCodecs()` can't read them. Your new `decode()` then has to recognize them itself.
