@@ -16,6 +16,7 @@ describe("hasSha256Format", () => {
 	});
 
 	test("rejects anything but 64 lowercase hex characters", () => {
+		expect(hasSha256Format("")).toBe(false);
 		expect(hasSha256Format(helloSha256Hash.slice(1))).toBe(false);
 		expect(hasSha256Format(helloSha256Hash.concat("0"))).toBe(false);
 		expect(hasSha256Format(helloSha256Hash.toUpperCase())).toBe(false);
