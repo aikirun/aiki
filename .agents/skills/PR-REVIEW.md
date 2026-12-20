@@ -24,7 +24,8 @@ Most pull requests are now written with AI, and each one tends to add entropy: a
 - One point per comment, each on the lines it is about. A small pull request gets a handful of comments, not a dozen. A point folded into a bigger comment gets missed, so keep it in its own comment and link to it.
 - When a file repeats the code of another file, comment on the original and leave one line on the copy pointing to it.
 - Verify a finding before posting it, by running the code or reading the code it depends on. Don't post a guess.
-- Put anything that isn't about a specific line, such as a needed rebase or an outdated description, in one short summary comment.
+- Keep the summary comment short: a thank-you, the main ask in one sentence, then any point that isn't about a specific line, such as an outdated description.
+- Leave out of the summary what the author already knows, such as that the branch needs a rebase, and what you tested.
 
 ## How to write a comment
 
