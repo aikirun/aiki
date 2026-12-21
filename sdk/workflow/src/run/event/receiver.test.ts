@@ -35,7 +35,6 @@ describe("createEventReceivers", () => {
 							data: asOpaquePayload({ trackingId: "T1" }),
 							clientCodecApplied: false,
 							sentAt: 0,
-							receivedAt: 0,
 						},
 					],
 				},
@@ -58,7 +57,6 @@ describe("createEventReceivers", () => {
 							data: asOpaquePayload({ trackingId: "T1" }),
 							clientCodecApplied: false,
 							sentAt: 1_700_000_000_000,
-							receivedAt: 1_700_000_000_000,
 						},
 					],
 				},
@@ -72,33 +70,6 @@ describe("createEventReceivers", () => {
 				timeout: false,
 				data: { trackingId: "T1" },
 				sentAt: 1_700_000_000_000,
-			});
-		}));
-
-	test("the deprecated wait returns the send time as receivedAt", () =>
-		withFakeClient(async (client) => {
-			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: {
-					orderShipped: [
-						{
-							status: "received",
-							data: asOpaquePayload({ trackingId: "T1" }),
-							clientCodecApplied: false,
-							sentAt: 1_700_000_000_000,
-							receivedAt: 1_700_000_000_000,
-						},
-					],
-				},
-			});
-			const definition = { orderShipped: event<{ trackingId: string }>() };
-			const handle = workflowRunHandle(client, record, { eventsDefinition: definition });
-
-			const receivers = createEventReceivers(handle, definition, client.logger);
-
-			expect(await receivers.orderShipped.wait({ timeout: { seconds: 1 } })).toEqual({
-				timeout: false,
-				data: { trackingId: "T1" },
-				receivedAt: 1_700_000_000_000,
 			});
 		}));
 
@@ -122,9 +93,7 @@ describe("createEventReceivers", () => {
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
 				eventWaits: {
-					orderShipped: [
-						{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0, receivedAt: 0 },
-					],
+					orderShipped: [{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event({ schema: appendBangSchema }) };
@@ -144,9 +113,7 @@ describe("createEventReceivers", () => {
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: false,
 				eventWaits: {
-					orderShipped: [
-						{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0, receivedAt: 0 },
-					],
+					orderShipped: [{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event<{ unmarked: string }>() };
@@ -166,9 +133,7 @@ describe("createEventReceivers", () => {
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: true,
 				eventWaits: {
-					orderShipped: [
-						{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0, receivedAt: 0 },
-					],
+					orderShipped: [{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event<string>() };
@@ -184,9 +149,7 @@ describe("createEventReceivers", () => {
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: false,
 				eventWaits: {
-					orderShipped: [
-						{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0, receivedAt: 0 },
-					],
+					orderShipped: [{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event() };
@@ -269,13 +232,12 @@ describe("createEventReceivers", () => {
 			const record = runningWorkflowRunRecordFactory.build({
 				eventWaits: {
 					orderShipped: [
-						{ status: "received", data: asOpaquePayload("first"), clientCodecApplied: false, sentAt: 0, receivedAt: 0 },
+						{ status: "received", data: asOpaquePayload("first"), clientCodecApplied: false, sentAt: 0 },
 						{
 							status: "received",
 							data: asOpaquePayload("second"),
 							clientCodecApplied: false,
 							sentAt: 0,
-							receivedAt: 0,
 						},
 					],
 				},

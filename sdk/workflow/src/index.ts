@@ -16,8 +16,6 @@ export type {
 	EventReference,
 	EventSendOptions,
 	EventWait,
-	EventWaitOptions,
-	EventWaitResult,
 	ReplayManifest,
 	UnconsumedManifestEntries,
 	WorkflowRunId,
@@ -46,7 +44,7 @@ export type { CreateWorkflowDefinitionCodec } from "./run/codec";
 export type { EventDefinition } from "./run/event/definition";
 export { event } from "./run/event/definition";
 export type { EventMulticaster, EventMulticasters } from "./run/event/multicaster";
-export type { EventReceiver, EventReceivers, EventWaiter, EventWaiters } from "./run/event/receiver";
+export type { EventReceiver, EventReceivers } from "./run/event/receiver";
 export type { EventSender, EventSenders } from "./run/event/sender";
 export type { WorkflowExecutionConfig } from "./run/execution/config";
 export type { ExecuteWorkflowParams } from "./run/execution/workflow-run";
