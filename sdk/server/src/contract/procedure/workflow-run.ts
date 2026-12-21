@@ -5,7 +5,6 @@ import type {
 	WorkflowRunCancelByIdsResponseV1,
 	WorkflowRunClaimReadyRequestV1,
 	WorkflowRunClaimReadyResponseV1,
-	WorkflowRunClaimRefreshRequestV1,
 	WorkflowRunCreateRequestV1,
 	WorkflowRunCreateResponseV1,
 	WorkflowRunGetByIdRequestV1,
@@ -337,14 +336,6 @@ const refreshClaimV1: ContractProcedure<WorkflowRunRefreshClaimRequestV1, void> 
 	)
 	.output(type("undefined"));
 
-const claimRefreshV1: ContractProcedure<WorkflowRunClaimRefreshRequestV1, void> = oc
-	.input(
-		type({
-			id: "string > 0",
-		})
-	)
-	.output(type("undefined"));
-
 const hasTerminatedV1: ContractProcedure<WorkflowRunHasTerminatedRequestV1, WorkflowRunHasTerminatedResponseV1> = oc
 	.input(
 		type({
@@ -372,7 +363,6 @@ export const workflowRunContract = {
 	cancelByIdsV1,
 	claimReadyV1,
 	refreshClaimV1,
-	claimRefreshV1,
 	hasTerminatedV1,
 };
 

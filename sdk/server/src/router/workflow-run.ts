@@ -103,10 +103,6 @@ export function createWorkflowRunRouter(deps: WorkflowRunRouterDeps) {
 			await workflowRunOutboxService.refreshClaim(context, request.id as WorkflowRunId);
 		}),
 
-		claimRefreshV1: os.claimRefreshV1.handler(async ({ input: request, context }) => {
-			await workflowRunOutboxService.refreshClaim(context, request.id as WorkflowRunId);
-		}),
-
 		hasTerminatedV1: os.hasTerminatedV1.handler(async ({ input: request, context }) => {
 			return workflowRunService.hasTerminated(context, request.id);
 		}),

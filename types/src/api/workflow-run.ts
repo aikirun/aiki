@@ -41,8 +41,6 @@ export interface WorkflowRunApi {
 	cancelByIdsV1: (_: WorkflowRunCancelByIdsRequestV1) => Promise<WorkflowRunCancelByIdsResponseV1>;
 	claimReadyV1: (_: WorkflowRunClaimReadyRequestV1) => Promise<WorkflowRunClaimReadyResponseV1>;
 	refreshClaimV1: (_: WorkflowRunRefreshClaimRequestV1) => Promise<void>;
-	/** @deprecated Use `refreshClaimV1`. Kept for workers on an older SDK, and the next release removes it. */
-	claimRefreshV1: (_: WorkflowRunClaimRefreshRequestV1) => Promise<void>;
 	hasTerminatedV1: (_: WorkflowRunHasTerminatedRequestV1) => Promise<WorkflowRunHasTerminatedResponseV1>;
 }
 
@@ -273,9 +271,6 @@ export interface WorkflowRunClaimReadyResponseV1 {
 export interface WorkflowRunRefreshClaimRequestV1 {
 	id: string;
 }
-
-/** @deprecated Use {@link WorkflowRunRefreshClaimRequestV1}. */
-export type WorkflowRunClaimRefreshRequestV1 = WorkflowRunRefreshClaimRequestV1;
 
 export interface WorkflowRunHasTerminatedRequestV1 {
 	id: string;
