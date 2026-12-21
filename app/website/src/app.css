@@ -61,17 +61,118 @@
 }
 
 /*
- * Headings carry the site's display treatment: heavy weight, tight tracking. The page
- * title sits outside .prose, so both are addressed.
+ * Headings follow the homepage: weight 800 only at display size, 700 below it. The page
+ * title sits outside .prose and takes the homepage's section-heading size.
  */
-.prose :is(h1, h2, h3, h4),
-article > h1 {
-	font-weight: 800;
-	letter-spacing: -0.032em;
+.prose :is(h1, h2, h3, h4) {
+	font-weight: 700;
+	letter-spacing: -0.022em;
 }
 
 article > h1 {
+	font-size: clamp(28px, 5.8vw, 40px);
+	line-height: 1.1;
+	font-weight: 800;
 	letter-spacing: -0.038em;
+}
+
+/*
+ * Code blocks are the homepage's dark code panel, in both site themes; the token colours
+ * are in lib/code-theme.ts. A package-manager tab box inside a <Tabs> box would stack two
+ * boxes around one command, so <Tabs> drops its box and keeps only the tab row.
+ */
+.prose figure.shiki {
+	color-scheme: dark;
+	background-color: #16161b;
+	border: 0;
+	box-shadow: none;
+}
+
+.prose figure.shiki .fd-scroll-container {
+	padding-block: 18px;
+}
+
+.prose figure.shiki pre {
+	line-height: 1.8;
+}
+
+.prose figure.shiki button {
+	color: #8b8794;
+}
+
+.prose figure.shiki button:hover {
+	color: #ecebef;
+	background-color: rgba(255, 255, 255, 0.08);
+}
+
+.docs-code-tabs {
+	overflow: hidden;
+	background-color: #16161b;
+	border: 0;
+}
+
+.docs-code-tabs > [role="tablist"] {
+	padding: 4px 12px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.docs-code-tabs [role="tab"] {
+	color: #8b8794;
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.docs-code-tabs [role="tab"]:hover,
+.docs-code-tabs [role="tab"][data-active] {
+	color: #ecebef;
+}
+
+.docs-code-tabs [role="tab"][data-active] > div {
+	background-color: #b78ce0;
+}
+
+.docs-code-tabs figure.shiki {
+	margin: 0;
+	border-radius: 0;
+}
+
+.docs-tabs {
+	overflow: visible;
+	background-color: transparent;
+	border: 0;
+	border-radius: 0;
+}
+
+.docs-tabs > [role="tablist"] {
+	gap: 20px;
+	padding: 0;
+	border-bottom: 1px solid var(--color-fd-border);
+}
+
+.docs-tabs > [role="tabpanel"] {
+	padding: 16px 0 0;
+	background-color: transparent;
+	border-radius: 0;
+}
+
+.docs-tabs > [role="tabpanel"] > figure:only-child {
+	margin: 0;
+}
+
+/*
+ * Inline code sits on a faint tint without the border Fumadocs draws: a paragraph with
+ * several identifiers otherwise reads as a row of boxes.
+ */
+.prose :not(pre) > code {
+	padding: 0.15em 0.35em;
+	border: 0;
+	border-radius: 4px;
+	background-color: rgba(23, 23, 26, 0.055);
+	font-size: 0.875em;
+}
+
+.dark .prose :not(pre) > code {
+	background-color: rgba(255, 255, 255, 0.08);
 }
 
 /*

@@ -33,12 +33,17 @@ export function baseOptions(): BaseLayoutProps {
 			// the router Link the default title is wrapped in: `/` is the static
 			// marketing page, outside the router, so navigating there needs a full
 			// document load — client navigation renders a blank page.
-			// <img> (not inlined SVG): the combo logo defines linearGradients with
-			// fixed ids, so inlining risks duplicate-id collisions; it is already
-			// served from public/. alt provides the accessible name.
+			// The mark and wordmark match the homepage header: the mark as an image,
+			// the name as text in the site's display weight. <img> (not inlined SVG):
+			// the mark defines a linearGradient with a fixed id, so inlining risks
+			// duplicate-id collisions; it is already served from public/. The visible
+			// name is the accessible name, so the image has empty alt text.
 			title: (props) => (
 				<a {...props}>
-					<img src="/assets/aiki-logo-combo.svg" alt="Aiki" className="h-6 w-auto" />
+					<span className="flex items-center gap-2 font-extrabold text-[22px] text-fd-foreground tracking-[-0.04em]">
+						<img src="/assets/aiki-logo-mark.svg" alt="" className="size-7" />
+						aiki
+					</span>
 				</a>
 			),
 		},
