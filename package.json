@@ -65,7 +65,7 @@
 		]
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.8",
+		"@biomejs/biome": "2.6.11",
 		"@types/node": "^22.10.2",
 		"bun-types": "^1.4.4",
 		"husky": "^9.1.7",
