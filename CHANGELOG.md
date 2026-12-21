@@ -2,6 +2,135 @@
 
 All notable changes to Aiki packages are documented here. All `@aikirun/*` packages share the same version number and are released together.
 
+## 0.46.0
+
+Payloads can be encrypted with `encryption()`, a workflow or task can have its own codec, and `switchHashers()` changes the input hasher on a running app. One command creates the quick start project, and the `aiki` binary now serves the dashboard. A crashed worker's run is picked up in half the time. Workflows take events with `receive()`. Four server migrations ship with this release.
+
+### Upgrading
+
+- **Stop the workers and the server before you migrate.** Once the migrations are applied, a 0.45 server can't create runs. A 0.45 worker on the new server can fail a run that finished a sleep before the upgrade, and a 0.46 worker can't keep its claim on a run with a 0.45 server.
+
+  1. Stop the workers, then the server.
+  2. Apply the migrations: `0046` to `0049` on Postgres, `0003` to `0006` on SQLite. IAM has none.
+
+     ```bash
+     npx aiki-server migrate apply
+     # or, with the aiki binary
+     aiki migrate apply --package server
+     ```
+
+  3. Start the new server, then the new workers.
+
+### Breaking Changes
+
+- **`refresh` in the dynamic config helpers returns only the settings you change.** This applies to `dynamicRuntimeConfigProvider` and `dynamicWorkerConfigProvider`. `refresh` no longer receives the current config, and a setting it stops returning goes back to its `initial` or default value.
+
+  ```typescript
+  // Before
+  async refresh(current) {
+    return { ...current, maxConcurrentWorkflowRuns: await configService.workerConcurrency() };
+  }
+
+  // After
+  async refresh() {
+    return { maxConcurrentWorkflowRuns: await configService.workerConcurrency() };
+  }
+  ```
+
+### Deprecations
+
+These keep working in this release, and the next one removes them.
+
+- **`run.events.<name>.wait()` is now `receive()`, and `receivedAt` is now `sentAt`.** The value was always the time the event was sent. The types follow, for example `EventWaiter` is now `EventReceiver`.
+
+  ```typescript
+  // Before
+  const { data, receivedAt } = await run.events.payment.wait();
+
+  // After
+  const { data, sentAt } = await run.events.payment.receive();
+  ```
+
+- **A hasher that is a function.** Return an object instead. The `Hasher` type now describes the object.
+
+  ```typescript
+  // Before
+  hasher: () => Object.assign(async (input) => ({ value: hmac(input) }), { for: async () => hmacAsync })
+
+  // After
+  hasher: () => ({ hash: (input) => ({ value: hmac(input) }), for: () => hmac })
+  ```
+
+- **`nextValue` on a `Hash`.** Use `nextValues`, a list.
+- **`daemons.imminentRecurringRuns.maxOccurrencesPerSchedule`.** Use `maxOccurrencesCaughtUpPerSchedulePerPass`. A custom config provider needs the new name now.
+- **`handler.cache` on `server()`.** The server never used it.
+- **`NamedCreateCodec` in `@aikirun/codec`.** Use `CreateNamedCodec`.
+
+### New Features
+
+- **`encryption()` in the new `@aikirun/encryption` package encrypts payloads.** It uses AES-256-GCM with your own keys, and supports key rotation. It returns a codec, and a hasher that keeps stored input hashes from revealing the input. If your app already has runs or schedules, add the hasher in steps with `switchHashers()`.
+
+  ```typescript
+  const { codec, hasher } = encryption({
+    name: "app-encryption",
+    key: (keyId) => keyStore.get(keyId) ?? null,
+    config: { keyId: "2026-12" },
+  });
+
+  client({ url, codec, hasher });
+  ```
+
+- **A codec that encrypts needs a hasher.** That's the codec from `encryption()`, or one you build with `codec({ ..., encrypts: true })` from `@aikirun/codec`. Without a hasher, TypeScript reports an error for a client's codec, and Aiki refuses to create that client, or to start a workflow or task whose input codec encrypts.
+
+- **`@aikirun/hasher` changes the input hasher on a running app.** A new hasher gives the same input a different hash, so Aiki takes it for a different input. `switchHashers()` makes both hashes match while you move. `"default"` is the hash Aiki uses when you set no hasher.
+
+  ```typescript
+  const paymentsHasher = hasher({ name: "payments", hash: hmac });
+
+  // 1. Deploy everywhere: new hashes still come from the default hasher
+  switchHashers({ current: "default", next: paymentsHasher });
+
+  // 2. Then switch: inputs hashed before still match
+  switchHashers({ current: paymentsHasher, deprecated: ["default"] });
+  ```
+
+- **`switchCodecs()` takes the codec you'll switch to as `next`.** Deploy it everywhere first, so every process can read the new codec before any of them writes with it.
+
+- **A workflow version or a task can have its own codec.** Set one for `input`, `output` or both, for example to keep one workflow's large input in object storage. It encodes before the client's codec, and decodes after it.
+
+  ```typescript
+  export const importCatalogV1 = importCatalog.v("1.0.0", {
+    codec: { input: blobStorage },
+    async handler(run, input: { products: string[] }) { /* ... */ },
+  });
+  ```
+
+- **`npx @aikirun/create@latest` creates the quick start project.** It uses SQLite by default, or Postgres with `--db pg`. Run it with `bunx` to set the project up for Bun.
+
+- **`aiki dashboard start` serves the dashboard from the `aiki` binary.** Open `http://localhost:9851`. Set `AIKI_SERVER_BASE_URL` if the server is not at `http://localhost:9850`.
+
+### Improvements
+
+- **A crashed worker's run is released after 45 seconds instead of 90.** Workers refresh their claim every 15 seconds instead of 30. If you raised `claimRefreshIntervalMs`, raise `claimIdleTimeoutMs` to match.
+- **A run whose workers keep crashing is stalled after 24 hours.** It used to be handed to another worker without end. The limit is `daemons.stallUndeliverableRuns.maxAgeMs`, counted from when the run was queued. You can requeue a stalled run from the dashboard.
+- **`getHandleById()` finds only runs of its own workflow version.** The id of any other run is now not found. It used to return a handle typed with the wrong output and events.
+- **The server warns about runtime config keys it does not use.** A misspelled setting used to be ignored silently.
+- **A daemon interval or shutdown timeout over 24.8 days is refused.** Timers can't wait that long, so it fired after 1 ms.
+- **An unknown run, task or schedule option is refused with a 400.** It used to be stored and ignored.
+- **A rejected API key says `Invalid API key`.** The client used to show `Cannot parse response body`.
+
+### Bug Fixes
+
+- **A cron run in the hour the clocks skip is no longer missed.** In `America/New_York` on 2026-03-08, the 02:30 run of `30 2 * * *` never happened. It now runs at 03:30.
+- **A run no longer sleeps forever when a sleep's duration grows.** Raising a duration in the code of a running workflow made its runs sleep again on every wake. A new duration now applies only to sleeps a run has not started.
+- **A failing client codec no longer fails the run.** Its error could reach a `catch` in the workflow or fail the run for good. The run now stops and is picked up again later, so it continues once the codec works.
+- **A nested `switchCodecs()` decodes the oldest values.** Reusing a switch inside a new one failed with `UnknownCodecNameError` on values written by the inner switch's deprecated codecs.
+- **Workflow output that JSON can't store fails the run.** The run was executed again and again instead.
+- **A run is no longer handed to a second worker just after its claim was refreshed.** The release did not check the claim again, so the work could run twice.
+- **Cancelling or pausing a run while it is being updated works on Postgres.** It could fail with `Workflow run not found` or a deadlock.
+- **Sending an event again with the same reference id no longer wakes the run.** The wake also restarted the timeout of the wait.
+- **A child workflow handle shows the current run after `refresh()`.** Its `run` stayed as it was when the child was created.
+
 ## 0.45.1
 
 The server refuses any config setting that cannot work, not only a NaN. A context function that throws now fails its run like an error from the workflow handler.
