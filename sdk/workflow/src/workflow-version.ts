@@ -12,6 +12,7 @@ import { getRetryParams } from "@aikirun/lib/retry";
 import { createSerializableError } from "@aikirun/lib/serializable";
 import type { WorkflowRunStateAwaitingRetryRequest } from "@aikirun/types/api/workflow-run";
 import type { Client } from "@aikirun/types/client";
+import { isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { SchemaValidationError } from "@aikirun/types/validator";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
@@ -26,6 +27,7 @@ import type {
 } from "@aikirun/types/workflow/run";
 import {
 	ChildWorkflowRunClientCodecSkippedError,
+	ClientHasherMissingError,
 	NonDeterminismError,
 	WorkflowRunFailedError,
 	WorkflowRunRevisionConflictError,
@@ -221,6 +223,12 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	): Promise<WorkflowRunHandle<Output, Context, TEvents>> {
 		let input = args[0];
 		const { hasher: clientHasher, codec: clientCodec } = client[INTERNAL];
+
+		const createInputCodec = this[INTERNAL].codec?.input;
+		if (createInputCodec !== undefined && isCreateEncryptingCodec(createInputCodec) && clientHasher === undefined) {
+			throw new ClientHasherMissingError({ type: "workflow", name: this.name, versionId: this.versionId });
+		}
+
 		const definitionCodec = instantiateWorkflowDefinitionCodec(this[INTERNAL].codec, client.logger);
 		const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 			definitionCodec: definitionCodec?.input,
@@ -281,6 +289,15 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			[INTERNAL]: { handle: parentRunHandle, hasher: parentRunHasher, replayManifest: parentRunReplayManifest },
 		} = parentRun;
 		const { client } = parentRunHandle[INTERNAL];
+
+		const createInputCodec = this[INTERNAL].codec?.input;
+		if (
+			createInputCodec !== undefined &&
+			isCreateEncryptingCodec(createInputCodec) &&
+			client[INTERNAL].hasher === undefined
+		) {
+			throw new ClientHasherMissingError({ type: "workflow", name: this.name, versionId: this.versionId });
+		}
 
 		const inputRaw = args[0];
 		const inputSchema = this.params.schema?.input;

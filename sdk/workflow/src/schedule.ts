@@ -2,8 +2,10 @@ import type { DurationObject } from "@aikirun/lib/duration";
 import { toMilliseconds } from "@aikirun/lib/duration";
 import { type ObjectBuilder, objectOverrider, type PathFromObject, type TypeOfValueAtPath } from "@aikirun/lib/object";
 import type { Client } from "@aikirun/types/client";
+import { isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import type { ScheduleActivateOptions, ScheduleId, ScheduleOverlapPolicy, ScheduleSpec } from "@aikirun/types/schedule";
 import { INTERNAL } from "@aikirun/types/symbols";
+import { ClientHasherMissingError } from "@aikirun/types/workflow/run";
 
 import { instantiateCodec, resolveWorkflowInputCodec } from "./run/codec";
 import type { EventsDefinition } from "./run/event/definition";
@@ -76,6 +78,12 @@ async function activateWithOptions<Input, Output, Context, TEvents extends Event
 ): Promise<ScheduleHandle> {
 	const workflowRunInput = args[0];
 	const { hasher: clientHasher, codec: clientCodec } = client[INTERNAL];
+
+	const createInputCodec = workflow[INTERNAL].codec?.input;
+	if (createInputCodec !== undefined && isCreateEncryptingCodec(createInputCodec) && clientHasher === undefined) {
+		throw new ClientHasherMissingError({ type: "workflow", name: workflow.name, versionId: workflow.versionId });
+	}
+
 	const workflowRunOptions = workflow[INTERNAL].runOptions();
 	const { codec, clientCodecApplied, definitionInputCodecApplied } = resolveWorkflowInputCodec({
 		definitionCodec: instantiateCodec(workflow[INTERNAL].codec?.input, client.logger),

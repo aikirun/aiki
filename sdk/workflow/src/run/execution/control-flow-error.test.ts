@@ -1,6 +1,7 @@
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -12,7 +13,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
-import type { TaskId } from "@aikirun/types/workflow/task";
+import type { TaskId, TaskName } from "@aikirun/types/workflow/task";
 import { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 import { describe, expect, test } from "vitest";
 
@@ -28,6 +29,7 @@ describe("isControlFlowError", () => {
 		WorkflowRunNotExecutableError: new WorkflowRunNotExecutableError(runId, "paused"),
 		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [] }),
 		ClientCodecMissingError: new ClientCodecMissingError(runId),
+		ClientHasherMissingError: new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName }),
 		WorkflowDefinitionCodecMissingError: new WorkflowDefinitionCodecMissingError(runId, "input"),
 		TaskDefinitionOutputCodecMissingError: new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),
 		CodecInitFailedError: new CodecInitFailedError(new Error("No keyring available")),

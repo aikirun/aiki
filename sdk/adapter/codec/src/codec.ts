@@ -24,12 +24,6 @@ export type CreateCombinedCodec<Writers extends CreateNamedCodec[], Encoded> =
 		? CreateNamedCodec<Encoded>
 		: CreateNamedCodec<Encoded> & CreateEncryptingCodec<Encoded>;
 
-export function isCreateEncryptingCodec(
-	createCodec: CreateNamedCodec
-): createCodec is CreateNamedCodec & CreateEncryptingCodec<unknown> {
-	return "encrypts" in createCodec && createCodec.encrypts === true;
-}
-
 export class InvalidEncodedValueError extends Error {
 	public override readonly name = "InvalidEncodedValueError";
 	public readonly codecName: string;

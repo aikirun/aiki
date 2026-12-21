@@ -20,3 +20,9 @@ export type CreateCodec<Encoded> = (context: CodecContext) => Codec<Encoded>;
  * a plain SHA-256 hash of each input, and a guessable input can be found from its hash.
  */
 export type CreateEncryptingCodec<Encoded> = CreateCodec<Encoded> & { readonly encrypts: true };
+
+export function isCreateEncryptingCodec<TCreateCodec extends CreateCodec<unknown>>(
+	createCodec: TCreateCodec
+): createCodec is TCreateCodec & CreateEncryptingCodec<unknown> {
+	return "encrypts" in createCodec && createCodec.encrypts === true;
+}

@@ -113,7 +113,7 @@ const importCatalogV1 = importCatalog.v("1.0.0", {
 
 If the client has a codec too, it runs after this one. Here it would encode `{ key }`.
 
-If this codec encrypts, give your clients a [hasher](./hashers.md) that uses a secret key. TypeScript can't ask for it here, because the client doesn't see this codec.
+If this codec encrypts, give your clients a [hasher](./hashers.md) that uses a secret key. Without one, Aiki refuses to start the workflow or task. See [When a Codec Is Missing or Fails](#when-a-codec-is-missing-or-fails).
 
 ### Leave a Workflow Out
 
@@ -252,6 +252,8 @@ If you wrote the old codec without `codec()`, its values have no name, and `swit
 
 If the codec throws, or the worker doesn't have the codec a run needs, the run doesn't fail. The worker logs the error and leaves the run to be [picked up again later](../architecture/workflow-run-claims.md). It continues once a worker can read and write its payloads.
 
+The same happens if a run starts a task or child workflow whose input codec encrypts, and the worker's client has no hasher. The run continues once a worker whose client has a hasher picks it up.
+
 If the codec fails on a task's output, the task runs again, so [make your tasks idempotent](../core-concepts/tasks.md#task-best-practices).
 
 After 24 hours, a run that no worker could continue becomes [stalled](../architecture/stalled-runs.md). Fix the codec, then requeue the run from the dashboard.
@@ -265,6 +267,7 @@ Starting a workflow or waiting for its result can throw one of these errors, and
 | `CodecEncodeFailedError` | `encode()` threw, so nothing was sent to the server |
 | `CodecDecodeFailedError` | `decode()` threw |
 | `ClientCodecMissingError` | The run's output is encoded, but this client has no codec |
+| `ClientHasherMissingError` | The workflow's input codec encrypts, but this client has no hasher |
 
 In the first two, `cause` is the error that your codec threw.
 
