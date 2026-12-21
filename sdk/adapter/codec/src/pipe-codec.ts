@@ -1,6 +1,6 @@
-import type { Codec, CodecContext } from "@aikirun/types/infra/codec";
+import { type Codec, type CodecContext, isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 
-import { type CreateCombinedCodec, type CreateNamedCodec, isCreateEncryptingCodec } from "./codec";
+import type { CreateCombinedCodec, CreateNamedCodec } from "./codec";
 
 type EncodedOf<TCreateCodec extends CreateNamedCodec> =
 	TCreateCodec extends CreateNamedCodec<infer Encoded> ? Encoded : never;

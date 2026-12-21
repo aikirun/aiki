@@ -12,10 +12,11 @@ import type { RetryStrategy } from "@aikirun/lib/retry";
 import { getRetryParams } from "@aikirun/lib/retry";
 import type { Serializable, SerializableError } from "@aikirun/lib/serializable";
 import { createSerializableError } from "@aikirun/lib/serializable";
-import type { CreateCodec } from "@aikirun/types/infra/codec";
+import { type CreateCodec, isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { UnconsumedManifestEntries, WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
+	ClientHasherMissingError,
 	NonDeterminismError,
 	WorkflowRunFailedError,
 	WorkflowRunSuspendedError,
@@ -184,6 +185,12 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			logger,
 			[INTERNAL]: { handle, hasher, replayManifest },
 		} = run;
+
+		const { hasher: clientHasher } = handle[INTERNAL].client[INTERNAL];
+		const createInputCodec = this.params.codec?.input;
+		if (createInputCodec !== undefined && isCreateEncryptingCodec(createInputCodec) && clientHasher === undefined) {
+			throw new ClientHasherMissingError({ type: "task", name: this.name });
+		}
 
 		const inputRaw = args[0];
 		const inputSchema = this.params.schema?.input;

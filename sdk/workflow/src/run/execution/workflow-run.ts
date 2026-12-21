@@ -8,6 +8,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -158,6 +159,11 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 		if (isControlFlowError(err)) {
 			if (err instanceof ClientCodecMissingError) {
 				logger.error("The workflow run expects a client codec, but none present", { err });
+				return false;
+			}
+
+			if (err instanceof ClientHasherMissingError) {
+				logger.error("A codec that encrypts needs a client hasher, but none present", { err });
 				return false;
 			}
 

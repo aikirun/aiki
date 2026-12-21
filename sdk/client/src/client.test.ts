@@ -2,6 +2,7 @@ import { noopLogger } from "@aikirun/lib/logger";
 import type { Codec, CreateCodec, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import type { Hasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
+import { ClientHasherMissingError } from "@aikirun/types/workflow/run";
 import { describe, expect, test, vi } from "vitest";
 
 import { client } from "./client";
@@ -64,10 +65,15 @@ describe("client with a codec that encrypts", () => {
 	);
 
 	test("requires a hasher", () => {
-		// @ts-expect-error hasher is missing
-		client({ handler, logger: noopLogger, codec: encryptingCodec });
-		// @ts-expect-error hasher is missing
-		client({ url: "http://localhost:9850", logger: noopLogger, codec: encryptingCodec });
+		const createEmbeddedClient = () =>
+			// @ts-expect-error hasher is missing
+			client({ handler, logger: noopLogger, codec: encryptingCodec });
+		const createRemoteClient = () =>
+			// @ts-expect-error hasher is missing
+			client({ url: "http://localhost:9850", logger: noopLogger, codec: encryptingCodec });
+
+		expect(createEmbeddedClient).toThrow(new ClientHasherMissingError({ type: "client" }));
+		expect(createRemoteClient).toThrow(new ClientHasherMissingError({ type: "client" }));
 	});
 
 	test("accepts it with a hasher", () => {

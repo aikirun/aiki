@@ -1,9 +1,10 @@
 import { consoleLogger, type Logger } from "@aikirun/lib/logger";
 import type { Serializable } from "@aikirun/lib/serializable";
 import type { ApiClient, Client, ClientParams, EmbeddedClientParams, RemoteClientParams } from "@aikirun/types/client";
-import type { CreateCodec, CreateEncryptingCodec } from "@aikirun/types/infra/codec";
+import { type CreateCodec, type CreateEncryptingCodec, isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import type { CallableHasher, CreateHasher, Hasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
+import { ClientHasherMissingError } from "@aikirun/types/workflow/run";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 
@@ -49,6 +50,10 @@ export function client<Context = null, Encoded = never>(
 		HasherRequiredWhenEncrypting<Encoded>
 ): Client<Context>;
 export function client<Context = null>(params: ClientParams<Context>): Client<Context> {
+	if (params.codec !== undefined && isCreateEncryptingCodec(params.codec) && params.hasher === undefined) {
+		throw new ClientHasherMissingError({ type: "client" });
+	}
+
 	const logger = params.logger ?? consoleLogger();
 	const hasher = params.hasher ? toHasher(params.hasher({ logger }), logger) : undefined;
 	const codec = params.codec?.({ logger });

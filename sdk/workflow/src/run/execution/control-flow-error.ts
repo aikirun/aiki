@@ -1,5 +1,6 @@
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -26,6 +27,7 @@ export function isControlFlowError(err: unknown) {
 		err instanceof WorkflowRunNotExecutableError ||
 		err instanceof NonDeterminismError ||
 		err instanceof ClientCodecMissingError ||
+		err instanceof ClientHasherMissingError ||
 		err instanceof WorkflowDefinitionCodecMissingError ||
 		err instanceof TaskDefinitionOutputCodecMissingError ||
 		err instanceof CodecInitFailedError ||

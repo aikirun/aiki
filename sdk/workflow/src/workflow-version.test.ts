@@ -18,6 +18,7 @@ import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -30,7 +31,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
-import { TaskDefinitionOutputCodecMissingError, type TaskId } from "@aikirun/types/workflow/task";
+import { TaskDefinitionOutputCodecMissingError, type TaskId, type TaskName } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, test } from "vitest";
 
@@ -884,6 +885,7 @@ describe("workflow version execution", () => {
 			NonDeterminismError: (id, attempts) =>
 				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [] }),
 			ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
+			ClientHasherMissingError: () => new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName }),
 			WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
 			TaskDefinitionOutputCodecMissingError: () => new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),
 			CodecInitFailedError: () => new CodecInitFailedError(new Error("No keyring available")),
@@ -1223,6 +1225,69 @@ describe("creating a workflow run", () => {
 				});
 
 				await expect(workflowVersion.start(client, "world")).rejects.toBeInstanceOf(SchemaValidationError);
+			}));
+
+		test("throws ClientHasherMissingError and does not create a run when the input codec encrypts and the client has no hasher", () =>
+			withFakeClient(async (client) => {
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, name: string) {
+						return name;
+					},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "world",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+
+				const starting = workflowVersion.start(client, "world");
+				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
+				await expect(starting).rejects.toMatchObject({
+					neededBy: { type: "workflow", name: "greet", versionId: "1.0.0" },
+				});
+			}));
+
+		test("starts the run when the input codec encrypts and the client has a hasher", () =>
+			withFakeClient(async (client) => {
+				client[INTERNAL].hasher = { hash: async () => ({ value: "client-hash" }), for: async () => null };
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, name: string) {
+						return name;
+					},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "world",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+				const newRunRecord = runningWorkflowRunRecordFactory.build();
+
+				client.api.workflowRun.createV1.once(
+					{
+						name: "greet",
+						versionId: "1.0.0",
+						input: asOpaquePayload({ encrypted: "ciphertext" }),
+						clientHasherApplied: true,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: true,
+						inputHash: { value: "client-hash" },
+						options: {},
+					},
+					{ id: newRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: newRunRecord.id }, { run: newRunRecord });
+
+				const handle = await workflowVersion.start(client, "world");
+
+				expect(handle.run.id).toBe(newRunRecord.id);
 			}));
 
 		test("passes the definition retry strategy as start options", () =>
@@ -1702,6 +1767,75 @@ describe("creating a workflow run", () => {
 						clientHasherApplied: false,
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
+						inputHash: { value: inputHash },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						options: {},
+					},
+					{ id: childRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: childRunRecord.id }, { run: childRunRecord });
+
+				const childHandle = await childWorkflow.startAsChild(parentRun, "payload");
+
+				expect(childHandle.run.id).toBe(childRunRecord.id);
+			}));
+
+		test("throws ClientHasherMissingError and does not create the child run when its input codec encrypts and the client has no hasher", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "payload",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+				const parentRun = createTestWorkflowRun(client, runningWorkflowRunRecordFactory.build());
+
+				const starting = childWorkflow.startAsChild(parentRun, "payload");
+				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
+				await expect(starting).rejects.toMatchObject({
+					neededBy: { type: "workflow", name: "child-workflow", versionId: "1.0.0" },
+				});
+			}));
+
+		test("creates the child run when its input codec encrypts and the client has a hasher, even if the parent run's own input hash is the plain one", () =>
+			withFakeClient(async (client) => {
+				client[INTERNAL].hasher = { hash: async () => ({ value: "client-hash" }), for: async () => null };
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "payload",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientHasherApplied: false });
+				// createTestWorkflowRun gives the run the plain hasher, the one a run with clientHasherApplied false uses
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const childRunRecord = runningWorkflowRunRecordFactory.build();
+				const inputHash = hashInput("payload");
+
+				client.api.workflowRun.createV1.once(
+					{
+						name: "child-workflow",
+						versionId: "1.0.0",
+						input: asOpaquePayload({ encrypted: "ciphertext" }),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: true,
 						inputHash: { value: inputHash },
 						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
 						options: {},

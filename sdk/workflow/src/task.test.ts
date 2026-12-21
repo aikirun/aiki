@@ -21,6 +21,7 @@ import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -33,7 +34,12 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
-import { TaskDefinitionOutputCodecMissingError, TaskFailedError, type TaskId } from "@aikirun/types/workflow/task";
+import {
+	TaskDefinitionOutputCodecMissingError,
+	TaskFailedError,
+	type TaskId,
+	type TaskName,
+} from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, expectTypeOf, test } from "vitest";
 
@@ -490,6 +496,91 @@ describe("task", () => {
 				const starting = sendEmail.start(run, "info@aiki.run");
 				await expect(starting).rejects.toBeInstanceOf(CodecInitFailedError);
 				await expect(starting).rejects.toMatchObject({ cause: initError });
+			}));
+
+		test("throws ClientHasherMissingError and does not create the task when its input codec encrypts and the client has no hasher", () =>
+			withFakeClient(async (client) => {
+				const runRecord = runningWorkflowRunRecordFactory.build();
+				const run = createTestWorkflowRun(client, runRecord);
+
+				const sendEmail = task({
+					name: "send-email",
+					handler: async (to: string): Promise<string> => `Sent to ${to}`,
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "info@aiki.run",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+
+				const starting = sendEmail.start(run, "info@aiki.run");
+				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
+				await expect(starting).rejects.toMatchObject({ neededBy: { type: "task", name: "send-email" } });
+			}));
+
+		test("starts the task when its input codec encrypts and the client has a hasher, even if the run's own input hash is the plain one", () =>
+			withFakeClient(async (client) => {
+				client[INTERNAL].hasher = { hash: async () => ({ value: "client-hash" }), for: async () => null };
+				const runRecord = runningWorkflowRunRecordFactory.build({ clientHasherApplied: false });
+				// createTestWorkflowRun gives the run the plain hasher, the one a run with clientHasherApplied false uses
+				const run = createTestWorkflowRun(client, runRecord);
+
+				const sendEmail = task({
+					name: "send-email",
+					handler: async (to: string): Promise<string> => `Sent to ${to}`,
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => "info@aiki.run",
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+
+				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
+				const completedTaskInfo = completedTaskInfoFactory.build({
+					id: runningTaskInfo.id,
+					name: sendEmail.name,
+					state: { output: asOpaquePayload("Sent to info@aiki.run"), definitionOutputCodecApplied: false },
+				});
+
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: asOpaquePayload({ encrypted: "ciphertext" }),
+							inputHash: hashInput("info@aiki.run"),
+							taskName: sendEmail.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 1,
+						},
+						{ taskInfo: runningTaskInfo }
+					)
+					.once(
+						{
+							id: runningTaskInfo.id,
+							attempts: 1,
+							state: {
+								status: "completed",
+								output: asOpaquePayload("Sent to info@aiki.run"),
+								definitionOutputCodecApplied: false,
+							},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 2,
+						},
+						{ taskInfo: completedTaskInfo }
+					);
+
+				expect(await sendEmail.start(run, "info@aiki.run")).toBe("Sent to info@aiki.run");
 			}));
 
 		test("reports a failure to encode the input with the task definition codec as CodecEncodeFailedError, caused by the codec's error", () =>
@@ -2665,6 +2756,7 @@ describe("a control-flow error the task handler throws itself", () => {
 		WorkflowRunNotExecutableError: (id) => new WorkflowRunNotExecutableError(id, "paused"),
 		NonDeterminismError: (id) => new NonDeterminismError(id, 1, { taskIds: [], childWorkflowRunIds: [] }),
 		ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
+		ClientHasherMissingError: () => new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName }),
 		WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
 		TaskDefinitionOutputCodecMissingError: () => new TaskDefinitionOutputCodecMissingError("task-1" as TaskId),
 		CodecInitFailedError: () => new CodecInitFailedError(new Error("No keyring available")),

@@ -9,7 +9,7 @@ import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { Client } from "@aikirun/types/client";
 import type { ScheduleId } from "@aikirun/types/schedule";
 import { INTERNAL } from "@aikirun/types/symbols";
-import { CodecInitFailedError } from "@aikirun/types/workflow/run";
+import { ClientHasherMissingError, CodecInitFailedError } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
 import { schedule } from "./schedule";
@@ -341,6 +341,66 @@ describe("schedule", () => {
 				);
 				await expect(activating).rejects.toBeInstanceOf(CodecInitFailedError);
 				await expect(activating).rejects.toMatchObject({ cause: initError });
+			}));
+
+		test("throws ClientHasherMissingError and does not activate the schedule when the workflow's input codec encrypts and the client has no hasher", () =>
+			withFakeClient(async (client) => {
+				const workflowWithCodec = workflow({ name: "sync-inventory-codec" }).v("1.0.0", {
+					handler: async (_run, _input: { warehouseId: string }) => {},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => workflowRunInput,
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+
+				const activating = schedule({ type: "interval", every: { seconds: 1 } }).activate(
+					client,
+					workflowWithCodec,
+					workflowRunInput
+				);
+				await expect(activating).rejects.toBeInstanceOf(ClientHasherMissingError);
+				await expect(activating).rejects.toMatchObject({
+					neededBy: { type: "workflow", name: "sync-inventory-codec", versionId: "1.0.0" },
+				});
+			}));
+
+		test("activates the schedule when the workflow's input codec encrypts and the client has a hasher", () =>
+			withFakeClient(async (client) => {
+				client[INTERNAL].hasher = { hash: async () => ({ value: "client-hash" }), for: async () => null };
+				const workflowWithCodec = workflow({ name: "sync-inventory-codec" }).v("1.0.0", {
+					handler: async (_run, _input: { warehouseId: string }) => {},
+					codec: {
+						input: Object.assign(
+							() => ({
+								encode: async () => ({ encrypted: "ciphertext" }),
+								decode: async () => workflowRunInput,
+							}),
+							{ encrypts: true as const }
+						),
+					},
+				});
+				client.api.schedule.activateV1.once(
+					intervalScheduleActivateRequestFactory.build({
+						workflowName: workflowWithCodec.name,
+						workflowVersionId: workflowWithCodec.versionId,
+						workflowRunInput: asOpaquePayload({ encrypted: "ciphertext" }),
+						workflowRunInputHash: { value: "client-hash" },
+						clientHasherApplied: true,
+						definitionInputCodecApplied: true,
+					}),
+					{ schedule: intervalScheduleFactory.build() }
+				);
+
+				await schedule({ type: "interval", every: { seconds: 1 } }).activate(
+					client,
+					workflowWithCodec,
+					workflowRunInput
+				);
 			}));
 	});
 

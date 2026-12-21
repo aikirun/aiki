@@ -21,6 +21,7 @@ import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
 	ClientCodecMissingError,
+	ClientHasherMissingError,
 	CodecDecodeFailedError,
 	CodecEncodeFailedError,
 	CodecInitFailedError,
@@ -32,7 +33,7 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
-import { TaskDefinitionOutputCodecMissingError, type TaskId } from "@aikirun/types/workflow/task";
+import { TaskDefinitionOutputCodecMissingError, type TaskId, type TaskName } from "@aikirun/types/workflow/task";
 import { describe, expect, test, vi } from "vitest";
 
 import type { ControlFlowError } from "./control-flow-error";
@@ -61,13 +62,14 @@ function fakeWorkflowVersion(
 
 describe("executeWorkflowRun", () => {
 	describe("error classification", () => {
-		// ClientCodecMissingError, WorkflowDefinitionCodecMissingError, TaskDefinitionOutputCodecMissingError,
-		// CodecInitFailedError, CodecEncodeFailedError, CodecDecodeFailedError and
-		// WorkflowRunStateUnknownError return false, and have their own tests below.
+		// ClientCodecMissingError, ClientHasherMissingError, WorkflowDefinitionCodecMissingError,
+		// TaskDefinitionOutputCodecMissingError, CodecInitFailedError, CodecEncodeFailedError,
+		// CodecDecodeFailedError and WorkflowRunStateUnknownError return false, and have their own tests below.
 		const createControlFlowErrorByName: {
 			[Member in Exclude<
 				ControlFlowError,
 				| ClientCodecMissingError
+				| ClientHasherMissingError
 				| WorkflowDefinitionCodecMissingError
 				| TaskDefinitionOutputCodecMissingError
 				| CodecInitFailedError
@@ -199,6 +201,24 @@ describe("executeWorkflowRun", () => {
 				const workflowRun = runningWorkflowRunRecordFactory.build();
 				const workflowVersion = fakeWorkflowVersion(async () => {
 					throw new CodecDecodeFailedError(new Error("No codec named aes-v1"));
+				});
+
+				const result = await executeWorkflowRun({
+					client,
+					workflowRun,
+					workflowVersion,
+					logger: client.logger,
+					configProvider,
+				});
+
+				expect(result).toBe(false);
+			}));
+
+		test("returns false when the handler throws ClientHasherMissingError, so the run is redelivered", () =>
+			withFakeClient(async (client) => {
+				const workflowRun = runningWorkflowRunRecordFactory.build();
+				const workflowVersion = fakeWorkflowVersion(async () => {
+					throw new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName });
 				});
 
 				const result = await executeWorkflowRun({

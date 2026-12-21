@@ -95,6 +95,41 @@ export class ClientCodecMissingError extends Error {
 }
 
 /**
+ * A codec encrypts, but the client has no hasher. Without one, Aiki would store a plain SHA-256 hash
+ * of each input, and a guessable input can be found from its hash.
+ *
+ * `neededBy` names what needs the hasher:
+ * - `client`: the client's codec encrypts. Creating the client throws.
+ * - `workflow`: the workflow's input codec encrypts. Starting the workflow or activating a schedule
+ *   for it throws. Starting it as a child workflow stops the parent run, which waits until a worker
+ *   whose client has a hasher picks it up.
+ * - `task`: the task's input codec encrypts. Starting the task stops the run in the same way.
+ */
+export class ClientHasherMissingError extends Error {
+	public override readonly name = "ClientHasherMissingError";
+	public readonly neededBy:
+		| { type: "client" }
+		| { type: "workflow"; name: WorkflowName; versionId: WorkflowVersionId }
+		| { type: "task"; name: TaskName };
+
+	constructor(
+		neededBy:
+			| { type: "client" }
+			| { type: "workflow"; name: WorkflowName; versionId: WorkflowVersionId }
+			| { type: "task"; name: TaskName }
+	) {
+		super(
+			neededBy.type === "client"
+				? "The client's codec encrypts, but the client has no hasher"
+				: neededBy.type === "workflow"
+					? `The input codec of workflow "${neededBy.name}:${neededBy.versionId}" encrypts, but the client has no hasher`
+					: `The input codec of task "${neededBy.name}" encrypts, but the client has no hasher`
+		);
+		this.neededBy = neededBy;
+	}
+}
+
+/**
  * A stored run declares that the workflow definition's codec was applied to its input or
  * output, but the definition has no codec for that slot.
  */
