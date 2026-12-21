@@ -58,17 +58,7 @@ export type PageProcessingConfig = typeof pageProcessingConfigSchema.infer;
 
 export type ServerRuntimeConfig = typeof serverRuntimeConfigSchema.infer;
 
-export interface DeprecatedServerRuntimeConfig {
-	daemons?: {
-		imminentRecurringRuns?: {
-			/**
-			 * @deprecated Use `maxOccurrencesCaughtUpPerSchedulePerPass`, which wins when both are set.
-			 * This name will be removed in the next release.
-			 */
-			maxOccurrencesPerSchedule?: number;
-		};
-	};
-}
+export type DeprecatedServerRuntimeConfig = Record<never, never>;
 
 export type ServerRuntimeConfigOverrides = DeepPartial<ServerRuntimeConfig> & DeprecatedServerRuntimeConfig;
 
