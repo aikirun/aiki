@@ -1,6 +1,6 @@
 import { hashInput, hasSha256Format } from "@aikirun/lib/crypto";
 import type { RequireAtLeastOneProp } from "@aikirun/lib/object";
-import type { Hash, Hasher, HasherContext } from "@aikirun/types/infra/hasher";
+import type { CreateHasher, Hash, Hasher } from "@aikirun/types/infra/hasher";
 
 import type { CreateNamedHasher } from "./hasher";
 
@@ -54,11 +54,7 @@ function allValuesOf(hash: Hash): string[] {
  * still recognised. The `for()` method finds the member that made a hash, or returns null.
  * Throws `DuplicateHasherNameError` if any members share a name.
  */
-export function switchHashers({
-	current,
-	next,
-	deprecated = [],
-}: SwitchHashersParams): (context: HasherContext) => Hasher {
+export function switchHashers({ current, next, deprecated = [] }: SwitchHashersParams): CreateHasher {
 	assertUniqueNames([current].concat(next ?? [], deprecated));
 
 	return (context) => {

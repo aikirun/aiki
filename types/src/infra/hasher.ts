@@ -32,12 +32,6 @@ export interface Hasher {
 	for(hash: string): BoundHasher | null | Promise<BoundHasher | null>;
 }
 
-/** @deprecated Return an object with `hash()` and `for()` instead. Still accepted, until the next release removes it. */
-export interface CallableHasher {
-	(input: unknown): Promise<Hash>;
-	for(hash: string): Promise<BoundHasher | null>;
-}
-
 export type BoundHasher = (input: unknown) => string | Promise<string>;
 
-export type CreateHasher = (context: HasherContext) => Hasher | CallableHasher;
+export type CreateHasher = (context: HasherContext) => Hasher;
