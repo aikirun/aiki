@@ -1,10 +1,12 @@
 # Releasing Aiki
 
-1. `bun run bump <version>` — sets the lockstep version across every package,
+1. Add the release's section to the top of `CHANGELOG.md`, following
+   [`.agents/skills/CHANGELOG.md`](../.agents/skills/CHANGELOG.md).
+2. `bun run bump <version>` — sets the lockstep version across every package,
    and stamps `deploy/docker-compose.yml` image pins plus the docs' `--branch`
    pins.
-2. Commit the bump and get it onto `main`.
-3. Run the release: `gh workflow run release.yml`, or the **Run workflow**
+3. Commit the changelog and the bump together, and get them onto `main`.
+4. Run the release: `gh workflow run release.yml`, or the **Run workflow**
    button on the Release workflow in the Actions tab. There is no version input
    — it comes from the committed `types/package.json`.
 
