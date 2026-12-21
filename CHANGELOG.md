@@ -19,7 +19,7 @@ Sleeps are now checked on replay the way tasks are, matched by their duration, a
      aiki migrate apply --package server
      ```
 
-     The migration won't apply while an unfinished run has a sleep from before 0.46.0 that was never picked up again. Go back to 0.46.0 until those runs have been picked up.
+     The migration won't apply while an unfinished run has a sleep from before 0.46.0 that was never picked up again. Go back to 0.46.0 until those runs have been picked up: requeue the stalled ones and resume the paused ones, or cancel them.
 
   3. Start the new server, then the new workers.
 
