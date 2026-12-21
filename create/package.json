@@ -1,6 +1,6 @@
 {
 	"name": "@aikirun/create",
-	"version": "0.46.0",
+	"version": "0.47.0",
 	"description": "Creates the Aiki quick start project.",
 	"keywords": [
 		"aiki",

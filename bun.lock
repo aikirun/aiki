@@ -18,7 +18,7 @@
     },
     "app/dashboard": {
       "name": "@aikirun/app-dashboard",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/lib": "workspace:*",
         "@aikirun/types": "workspace:*",
@@ -45,7 +45,7 @@
     },
     "app/server": {
       "name": "@aikirun/app-server",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/iam": "workspace:*",
         "@aikirun/lib": "workspace:*",
@@ -62,7 +62,7 @@
     },
     "app/website": {
       "name": "@aikirun/app-website",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@react-router/node": "^8.5.2",
         "@react-router/serve": "^8.5.2",
@@ -89,7 +89,7 @@
     },
     "cli": {
       "name": "@aikirun/cli",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/app-server": "workspace:*",
         "@aikirun/iam": "workspace:*",
@@ -106,7 +106,7 @@
     },
     "create": {
       "name": "@aikirun/create",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "bin": {
         "create-aiki": "./dist/index.js",
       },
@@ -122,7 +122,7 @@
     },
     "examples": {
       "name": "@aikirun/examples",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/memory": "workspace:*",
         "@aikirun/redis": "workspace:*",
@@ -136,7 +136,7 @@
     },
     "lib": {
       "name": "@aikirun/lib",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "devDependencies": {
         "arktype": "^2.2.10",
         "cac": "^6.7.14",
@@ -147,7 +147,7 @@
     },
     "sdk/adapter/codec": {
       "name": "@aikirun/codec",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
       },
@@ -158,7 +158,7 @@
     },
     "sdk/adapter/encryption": {
       "name": "@aikirun/encryption",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/codec": "workspace:*",
         "@aikirun/hasher": "workspace:*",
@@ -170,7 +170,7 @@
     },
     "sdk/adapter/hasher": {
       "name": "@aikirun/hasher",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
       },
@@ -180,7 +180,7 @@
     },
     "sdk/adapter/http": {
       "name": "@aikirun/http",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
       },
@@ -190,7 +190,7 @@
     },
     "sdk/adapter/memory": {
       "name": "@aikirun/memory",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
       },
@@ -201,7 +201,7 @@
     },
     "sdk/adapter/redis": {
       "name": "@aikirun/redis",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "ioredis": "^5.4.1",
@@ -213,7 +213,7 @@
     },
     "sdk/client": {
       "name": "@aikirun/client",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "@orpc/client": "^1.16.3",
@@ -224,7 +224,7 @@
     },
     "sdk/endpoint": {
       "name": "@aikirun/endpoint",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "@aikirun/workflow": "workspace:*",
@@ -235,7 +235,7 @@
     },
     "sdk/iam": {
       "name": "@aikirun/iam",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "bin": {
         "aiki-iam": "./dist/bin.js",
       },
@@ -266,7 +266,7 @@
     },
     "sdk/server": {
       "name": "@aikirun/server",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "bin": {
         "aiki-server": "./dist/bin.js",
       },
@@ -299,7 +299,7 @@
     },
     "sdk/worker": {
       "name": "@aikirun/worker",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "@aikirun/workflow": "workspace:*",
@@ -311,7 +311,7 @@
     },
     "sdk/workflow": {
       "name": "@aikirun/workflow",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "@standard-schema/spec": "^1.1.0",
@@ -323,7 +323,7 @@
     },
     "testing": {
       "name": "@aikirun/testing",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "dependencies": {
         "@aikirun/types": "workspace:*",
         "fishery": "^2.4.0",
@@ -331,7 +331,7 @@
     },
     "types": {
       "name": "@aikirun/types",
-      "version": "0.46.0",
+      "version": "0.47.0",
       "devDependencies": {
         "@aikirun/lib": "workspace:*",
       },
@@ -687,19 +687,19 @@
 
     "@rollup/rollup-win32-x64-msvc": ["@rollup/rollup-win32-x64-msvc@4.71.1", "", { "os": "win32", "cpu": "x64" }, "sha512-YYcodNoko0rmfbnCZIy5m9TXIHNy1c5AxtQBANLZqvUQCVY5EmV4rZNQes15IIk/xJg9ISV0FVie4IzdWTOe8Q=="],
 
-    "@shikijs/core": ["@shikijs/core@4.6.2", "", { "dependencies": { "@shikijs/primitive": "4.6.2", "@shikijs/types": "4.6.2", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5", "hast-util-to-html": "^9.0.6" } }, "sha512-aIK0Gcv4wavgrUWv9eJNLD4LD4njEMHyMVuThPBrF5RFUQqNC0qrUCBS6cYyNhpAKa+MmJIRmOYjbG8DOlHpnw=="],
+    "@shikijs/core": ["@shikijs/core@4.7.0", "", { "dependencies": { "@shikijs/primitive": "4.7.0", "@shikijs/types": "4.7.0", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5", "hast-util-to-html": "^9.0.6" } }, "sha512-LY5M40iN+rAtwBhXewR1b+GegZRdk1wz58uGd8vP1cWcP1IBrCLKA9VcbKIBquiC1lwll18crWKNZkz64ZkEUQ=="],
 
-    "@shikijs/engine-javascript": ["@shikijs/engine-javascript@4.6.2", "", { "dependencies": { "@shikijs/types": "4.6.2", "@shikijs/vscode-textmate": "^10.1.0", "oniguruma-to-es": "^4.3.6" } }, "sha512-Y3dDtYpstlQCOVl2jN0muPdUztRHaLfIlvWJhnFpGnRRXvqUyWXQFJ4LYYYAeALyAeYcVh7Gos0xmrER68Y15Q=="],
+    "@shikijs/engine-javascript": ["@shikijs/engine-javascript@4.7.0", "", { "dependencies": { "@shikijs/types": "4.7.0", "@shikijs/vscode-textmate": "^10.1.0", "oniguruma-to-es": "^4.3.6" } }, "sha512-FTtzvVU53h7uD1p+Tf4YUtFntBhUs0PstVkliFLwaJBahymgY/zNrFvM+myYLhWgfQjJC4qbRxqxX1AOY7gs9w=="],
 
-    "@shikijs/engine-oniguruma": ["@shikijs/engine-oniguruma@4.6.2", "", { "dependencies": { "@shikijs/types": "4.6.2", "@shikijs/vscode-textmate": "^10.1.0" } }, "sha512-jISmFiLMvyWTtEgWzw8MDyYC4PqD65M3VbCkK+w6O4ONSREbM6Kqv0rjpWFEtv7Hyu5gpxhDABopUXFBAC5IMw=="],
+    "@shikijs/engine-oniguruma": ["@shikijs/engine-oniguruma@4.7.0", "", { "dependencies": { "@shikijs/types": "4.7.0", "@shikijs/vscode-textmate": "^10.1.0" } }, "sha512-OFd7gZPL9q4LNJSVnLV8KsXtY73yRr4uaEdVA0mrkT0ZYldeLddm/pZJ5vX+W9cSSvSokmzcrayMrKvvfacvpA=="],
 
-    "@shikijs/langs": ["@shikijs/langs@4.6.2", "", { "dependencies": { "@shikijs/types": "4.6.2" } }, "sha512-6oD2NFlFHN3op7t7i+/1OJuFUfPomd7kYujKsmfTZHIzkT7hlcRjTBnNKvErWwCSym9CXYgviVwPX0qfNNiX4Q=="],
+    "@shikijs/langs": ["@shikijs/langs@4.7.0", "", { "dependencies": { "@shikijs/types": "4.7.0" } }, "sha512-MS2xZT7AIt7rT2CWCPEcamTnEt/rhOWs/gXUG2ZGJaZ3zJ1pJ5WkCj9t3AahePrgqoWa3Zrz2ck3GQTaBddkXw=="],
 
-    "@shikijs/primitive": ["@shikijs/primitive@4.6.2", "", { "dependencies": { "@shikijs/types": "4.6.2", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-Q/fvCknSwFaOPqomnjzKIWu0sK5FxH1RGDCpPFW0mgK9Mhvy4ZDrMGVBAS9Bo8fX1hAcAs3DY9CwXxIQmojN1A=="],
+    "@shikijs/primitive": ["@shikijs/primitive@4.7.0", "", { "dependencies": { "@shikijs/types": "4.7.0", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-hB1iE4ewiu/2J7TPnXoFq0p2gShaFwmD8o66or4OqO5Z6Fl7L9815o6OJcyTRXom8Pz51a4VMEuVeBCkOpUyDg=="],
 
-    "@shikijs/themes": ["@shikijs/themes@4.6.2", "", { "dependencies": { "@shikijs/types": "4.6.2" } }, "sha512-XRPGjV21IKOTTV8IkK5odxmxRBKyDaxKu3RSEbXjvfrQPbxP/UD9cwTHiuEM53OMVbsaB+AsssXLp7HSH16e4w=="],
+    "@shikijs/themes": ["@shikijs/themes@4.7.0", "", { "dependencies": { "@shikijs/types": "4.7.0" } }, "sha512-p9h0dbowWetA6MU+hmGD6MaP+cXxdeVYC6W/jXoyir6DNcd4kVg0RGiA0+fEcNeqpQMONCs0UoKhvuYCldZ4mA=="],
 
-    "@shikijs/types": ["@shikijs/types@4.6.2", "", { "dependencies": { "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-L3ljQcDJRvB7LR98L1zNoXLtuXmBi1tInkCVxvdLPjaO5fMhmJ8IFeWqlYhzzF/VOVAzyELSlfxRclejbFpX7g=="],
+    "@shikijs/types": ["@shikijs/types@4.7.0", "", { "dependencies": { "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-h5pChQb6WeJnEC6GmHArQdMTO95AO15pvBwz98Aafru6wcuik3AEC65VyIdImVEO628ctOyMQFdBkL+eHsicOg=="],
 
     "@shikijs/vscode-textmate": ["@shikijs/vscode-textmate@10.1.0", "", {}, "sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ=="],
 
@@ -1563,7 +1563,7 @@
 
     "setprototypeof": ["setprototypeof@1.2.0", "", {}, "sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw=="],
 
-    "shiki": ["shiki@4.6.2", "", { "dependencies": { "@shikijs/core": "4.6.2", "@shikijs/engine-javascript": "4.6.2", "@shikijs/engine-oniguruma": "4.6.2", "@shikijs/langs": "4.6.2", "@shikijs/themes": "4.6.2", "@shikijs/types": "4.6.2", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-ti3J7Z+mrvRh563Z4FZeC5HLTKGCECDlMcVhtMuOGgEOcY24OGqMIavgUAMFURjqc9OiU1v5MLz+9LLXi/cnZw=="],
+    "shiki": ["shiki@4.7.0", "", { "dependencies": { "@shikijs/core": "4.7.0", "@shikijs/engine-javascript": "4.7.0", "@shikijs/engine-oniguruma": "4.7.0", "@shikijs/langs": "4.7.0", "@shikijs/themes": "4.7.0", "@shikijs/types": "4.7.0", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-qdBKhmB4e61aXnz7u+FG/JwE4qOhv6O+ebisrIxCyu0eCaH3yZGmm20lgUltIOeY+JKUPNXNs5vic2kyLwfexA=="],
 
     "side-channel": ["side-channel@1.1.1", "", { "dependencies": { "es-errors": "^1.3.0", "object-inspect": "^1.13.4", "side-channel-list": "^1.0.1", "side-channel-map": "^1.0.1", "side-channel-weakmap": "^1.0.2" } }, "sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ=="],
 
