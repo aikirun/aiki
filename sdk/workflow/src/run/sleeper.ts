@@ -16,20 +16,14 @@ import type { WorkflowRunHandle } from "./handle/workflow-run";
 const MAX_SLEEP_YEARS = 10;
 const MAX_SLEEP_MS = MAX_SLEEP_YEARS * 365 * 24 * 60 * 60 * 1_000;
 
-export interface Sleeper {
-	(duration: DurationObject): Promise<SleepResult>;
-	/** @deprecated The name is ignored, and the next release removes this form. Use `sleep(duration)`. */
-	(name: string, duration: DurationObject): Promise<SleepResult>;
-}
-
 export function createSleeper(
 	handle: WorkflowRunHandle<unknown, unknown>,
 	replayManifest: ReplayManifest,
 	logger: Logger
-): Sleeper {
-	return (...args: [DurationObject] | [string, DurationObject]): Promise<SleepResult> =>
+) {
+	return (duration: DurationObject): Promise<SleepResult> =>
 		handle[INTERNAL].executeIfAllowed(async () => {
-			const durationValidation = validateSleepDuration(args.length === 1 ? args[0] : args[1]);
+			const durationValidation = validateSleepDuration(duration);
 			if (!durationValidation.valid) {
 				logger.error("Invalid sleep duration", { "aiki.reason": durationValidation.reason });
 				await handle[INTERNAL].transitionStateOptimistic({
