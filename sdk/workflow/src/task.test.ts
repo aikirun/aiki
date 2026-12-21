@@ -96,7 +96,7 @@ describe("task", () => {
 					});
 
 					const input = "info@aiki.run";
-					const inputHash = await hashInput(input);
+					const inputHash = hashInput(input);
 					const output = "Sent to info@aiki.run";
 
 					const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
@@ -213,7 +213,7 @@ describe("task", () => {
 					handler: async (to: string): Promise<string> => `Sent to ${to}`,
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -288,7 +288,7 @@ describe("task", () => {
 					},
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -368,7 +368,7 @@ describe("task", () => {
 					},
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -414,7 +414,7 @@ describe("task", () => {
 				const input = { to: "info@aiki.run" };
 				const output = "previously-sent";
 				const storedOutput = asOpaquePayload({ client: { def: output } });
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -458,7 +458,7 @@ describe("task", () => {
 		test("throws TaskDefinitionOutputCodecMissingError when replaying a completed task that expects a missing output codec", () =>
 			withFakeClient(async (client) => {
 				const input = { to: "info@aiki.run" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -627,7 +627,7 @@ describe("task", () => {
 					},
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				client.api.task.transitionStateV1.once(
 					{
@@ -652,7 +652,7 @@ describe("task", () => {
 			withFakeClient(async (client) => {
 				const decodeError = new Error("cannot decode output");
 				const input = { to: "info@aiki.run" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -700,7 +700,7 @@ describe("task", () => {
 					},
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -760,7 +760,7 @@ describe("task", () => {
 					},
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -806,7 +806,7 @@ describe("task", () => {
 				const input = { to: "info@aiki.run" };
 				const output = "previously-sent";
 				const storedOutput = asOpaquePayload({ client: output });
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -851,7 +851,7 @@ describe("task", () => {
 				const input = { to: "info@aiki.run" };
 				const output = "previously-sent";
 				const storedOutput = asOpaquePayload({ def: output });
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -914,7 +914,7 @@ describe("task", () => {
 			withFakeClient(async (client) => {
 				const initError = new Error("output factory failed");
 				const input = "info@aiki.run";
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: "send-email", attempts: 1 });
 				const runRecord = runningWorkflowRunRecordFactory.build({
@@ -947,7 +947,7 @@ describe("task", () => {
 				const initError = new Error("output factory failed");
 				const input = { to: "info@aiki.run" };
 				const storedOutput = asOpaquePayload({ def: "previously-sent" });
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -1009,7 +1009,7 @@ describe("task", () => {
 					handler: async (to: string): Promise<string> => `Sent to ${to}`,
 				});
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: sendEmail.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -1050,7 +1050,7 @@ describe("task", () => {
 			withFakeClient(async (client) => {
 				const input = { to: "info@aiki.run" };
 				const output = "previously-sent";
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "send-email", referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: "send-email",
@@ -1098,7 +1098,7 @@ describe("task", () => {
 				const input = { cardId: "card-1" };
 				const output = "charged";
 				const retry = { type: "fixed", maxAttempts: 3, delayMs: 60_000 } as const;
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "charge-card", referenceId: inputHash });
 				const awaitingRetryTaskInfo = awaitingRetryTaskInfoFactory.build({
 					name: "charge-card",
@@ -1179,7 +1179,7 @@ describe("task", () => {
 				const output = "charged";
 				const storedOutput = asOpaquePayload({ client: { def: output } });
 				const retry = { type: "fixed", maxAttempts: 3, delayMs: 60_000 } as const;
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: "charge-card", referenceId: inputHash });
 				const awaitingRetryTaskInfo = awaitingRetryTaskInfoFactory.build({
 					name: "charge-card",
@@ -1276,7 +1276,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const output = "charged";
 
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
@@ -1332,7 +1332,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1383,7 +1383,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1437,7 +1437,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				const awaitingRetryTaskInfo = awaitingRetryTaskInfoFactory.build({
 					name: chargeCard.name,
@@ -1503,7 +1503,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				// The clock cannot be pinned in unit tests (files run concurrently), so "not due"
 				// is a deadline a day out — far beyond the lifetime of a test run.
@@ -1535,7 +1535,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				// The max inline wait admits every remaining wait, so the branch is decided by
 				// configuration; the deadline sits a few milliseconds out only to keep the
@@ -1602,7 +1602,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name, attempts: 1 });
 				const recordWithTask = { ...runRecord, tasks: { [address]: [runningTaskInfo] } };
@@ -1659,7 +1659,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				const runningTaskInfo = runningTaskInfoFactory.build({
 					name: chargeCard.name,
@@ -1717,7 +1717,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1765,7 +1765,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1819,7 +1819,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 				const completedTaskInfo = completedTaskInfoFactory.build({
 					id: runningTaskInfo.id,
@@ -1879,7 +1879,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1948,7 +1948,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -1998,7 +1998,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
 
 				client.api.task.transitionStateV1
@@ -2049,7 +2049,7 @@ describe("task", () => {
 				const input = { to: "info@aiki.run" };
 				const output = "previously-sent";
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: sendEmail.name, referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: sendEmail.name,
@@ -2086,7 +2086,7 @@ describe("task", () => {
 				});
 
 				const input = { to: "info@aiki.run" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: sendEmail.name, referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: sendEmail.name,
@@ -2124,7 +2124,7 @@ describe("task", () => {
 				const input = { to: "info@aiki.run" };
 				const recordedOutput = "recorded!";
 
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: sendEmail.name, referenceId: inputHash });
 				const recordedTask = completedTaskInfoFactory.build({
 					name: sendEmail.name,
@@ -2208,7 +2208,7 @@ describe("task", () => {
 						{
 							type: "create",
 							input: asOpaquePayload(input),
-							inputHash: await hashInput(input),
+							inputHash: hashInput(input),
 							taskName: sendEmail.name,
 							options: { retry },
 							workflowRunId: runRecord.id,
@@ -2290,7 +2290,7 @@ describe("task", () => {
 						{
 							type: "create",
 							input: asOpaquePayload(input),
-							inputHash: await hashInput(input),
+							inputHash: hashInput(input),
 							taskName: sendEmail.name,
 							options: { retry },
 							workflowRunId: runRecord.id,
@@ -2353,7 +2353,7 @@ describe("task", () => {
 						{
 							type: "create",
 							input: asOpaquePayload(input),
-							inputHash: await hashInput(input),
+							inputHash: hashInput(input),
 							taskName: sendEmail.name,
 							options: { retry },
 							workflowRunId: runRecord.id,
@@ -2405,7 +2405,7 @@ describe("task", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				const failedTask = failedTaskInfoFactory.build({ name: chargeCard.name });
 				const runRecord = runningWorkflowRunRecordFactory.build({
@@ -2479,7 +2479,7 @@ describe("task", () => {
 				});
 
 				const input = { to: "info@aiki.run" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const output = "sent";
 				const retry = { type: "fixed", maxAttempts: 3, delayMs: 1 } as const;
 
@@ -2548,7 +2548,7 @@ describe("a task handler that uses the workflow run", () => {
 					{
 						type: "create",
 						input: undefined,
-						inputHash: await hashInput(undefined),
+						inputHash: hashInput(undefined),
 						taskName: chargeCard.name,
 						options: { retry },
 						workflowRunId: runRecord.id,
@@ -2615,7 +2615,7 @@ describe("a task handler that uses the workflow run", () => {
 					{
 						type: "create",
 						input: undefined,
-						inputHash: await hashInput(undefined),
+						inputHash: hashInput(undefined),
 						taskName: chargeCard.name,
 						options: {},
 						workflowRunId: runRecord.id,
@@ -2684,7 +2684,7 @@ describe("a task handler that uses the workflow run", () => {
 				name: reserveStock.name,
 				state: { output: asOpaquePayload("reserved") },
 			});
-			const inputHash = await hashInput(undefined);
+			const inputHash = hashInput(undefined);
 
 			client.api.task.transitionStateV1
 				.once(
@@ -2784,7 +2784,7 @@ describe("a control-flow error the task handler throws itself", () => {
 						{
 							type: "create",
 							input: undefined,
-							inputHash: await hashInput(undefined),
+							inputHash: hashInput(undefined),
 							taskName: chargeCard.name,
 							options: {},
 							workflowRunId: runRecord.id,
@@ -2871,7 +2871,7 @@ describe("task output on the first run", () => {
 					{
 						type: "create",
 						input: asOpaquePayload(input),
-						inputHash: await hashInput(input),
+						inputHash: hashInput(input),
 						taskName: syncInventory.name,
 						options: {},
 						workflowRunId: runRecord.id,
@@ -2921,7 +2921,7 @@ describe("task output on the first run", () => {
 					{
 						type: "create",
 						input: asOpaquePayload(input),
-						inputHash: await hashInput(input),
+						inputHash: hashInput(input),
 						taskName: countStock.name,
 						options: { retry },
 						workflowRunId: runRecord.id,
@@ -2977,7 +2977,7 @@ describe("task output on the first run", () => {
 					{
 						type: "create",
 						input: undefined,
-						inputHash: await hashInput(undefined),
+						inputHash: hashInput(undefined),
 						taskName: ping.name,
 						options: {},
 						workflowRunId: runRecord.id,

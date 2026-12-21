@@ -300,7 +300,7 @@ describe("executeWorkflowRun", () => {
 				});
 
 				const input = { cardId: "card-1" };
-				const inputHash = await hashInput(input);
+				const inputHash = hashInput(input);
 				const address = getCompositeId({ name: chargeCard.name, referenceId: inputHash });
 				// The clock cannot be pinned in unit tests (files run concurrently), so "not due"
 				// is a deadline a day out — far beyond the lifetime of a test run.
@@ -374,7 +374,7 @@ describe("executeWorkflowRun", () => {
 						{
 							type: "create",
 							input: undefined,
-							inputHash: await hashInput(undefined),
+							inputHash: hashInput(undefined),
 							taskName: chargeCard.name,
 							options: {},
 							workflowRunId: workflowRun.id,
@@ -457,7 +457,7 @@ describe("executeWorkflowRun", () => {
 						{
 							type: "create",
 							input: undefined,
-							inputHash: await hashInput(undefined),
+							inputHash: hashInput(undefined),
 							taskName: chargeCard.name,
 							options: { retry },
 							workflowRunId: workflowRun.id,
@@ -516,7 +516,7 @@ describe("executeWorkflowRun", () => {
 						}
 					},
 				});
-				const chargeCardAddress = getCompositeId({ name: chargeCard.name, referenceId: await hashInput(undefined) });
+				const chargeCardAddress = getCompositeId({ name: chargeCard.name, referenceId: hashInput(undefined) });
 				const workflowRun = runningWorkflowRunRecordFactory.build({
 					clientCodecApplied: true,
 					tasks: {
@@ -1359,7 +1359,7 @@ describe("executeWorkflowRun", () => {
 			};
 			const workflowRun = runningWorkflowRunRecordFactory.build({ clientHasherApplied: false });
 			const workflowVersion = fakeWorkflowVersion(async (run) => {
-				expect(await run[INTERNAL].hasher({ orderId: "order-1" })).toBe(await hashInput({ orderId: "order-1" }));
+				expect(await run[INTERNAL].hasher({ orderId: "order-1" })).toBe(hashInput({ orderId: "order-1" }));
 			});
 
 			expect(

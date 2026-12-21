@@ -20,7 +20,7 @@ const syncInventoryWorkflow = workflow({ name: "sync-inventory" }).v<{ warehouse
 });
 
 const workflowRunInput = { warehouseId: "wh-1" };
-const workflowRunInputHash = await hashInput(workflowRunInput);
+const workflowRunInputHash = hashInput(workflowRunInput);
 
 const intervalScheduleActivateRequest = intervalScheduleActivateRequestFactory.params({
 	workflowName: syncInventoryWorkflow.name,

@@ -322,7 +322,7 @@ describe("getByReferenceWithWorkflowAndState", () => {
 				name: runUnderV2.workflowName,
 				versionId: "v3",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,

@@ -97,7 +97,7 @@ describe("TaskStateMachine transitionState", () => {
 					sequence: 1,
 					taskName: "charge-card",
 					input: asOpaquePayload(input),
-					inputHash: await hashInput(input),
+					inputHash: hashInput(input),
 					options: { retry },
 				})
 			);
@@ -130,7 +130,7 @@ describe("TaskStateMachine transitionState", () => {
 					sequence: 1,
 					taskName: "charge-card",
 					input: asOpaquePayload(input),
-					inputHash: await hashInput(input),
+					inputHash: hashInput(input),
 					options: { retry: { type: "fixed", maxAttempts: 2, delayMs: MAX_TIMESTAMP_MS - now + 1 } },
 				})
 			);

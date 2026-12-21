@@ -36,7 +36,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -61,7 +61,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -81,7 +81,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -103,7 +103,7 @@ describe("ScheduleService activateSchedule", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -127,7 +127,7 @@ describe("ScheduleService activateSchedule", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -162,7 +162,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
 				workflowRunInputHash: {
-					value: await hashInput(workflowRunInput),
+					value: hashInput(workflowRunInput),
 					deprecatedValues: [previousHash],
 				},
 				clientHasherApplied: false,
@@ -180,7 +180,7 @@ describe("ScheduleService activateSchedule", () => {
 			const workflowRunInput = { region: "eu-west" };
 			const spec = { type: "interval" as const, everyMs: 60_000 };
 			const previousHash = "previous-hash";
-			const currentHash = await hashInput(workflowRunInput);
+			const currentHash = hashInput(workflowRunInput);
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
 				workflowName: "send-invoices",
@@ -231,7 +231,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -265,7 +265,7 @@ describe("ScheduleService activateSchedule", () => {
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
 				workflowRunInputHash: {
-					value: await hashInput(workflowRunInput),
+					value: hashInput(workflowRunInput),
 					deprecatedValues: [previousHash],
 				},
 				clientHasherApplied: false,
@@ -284,7 +284,7 @@ describe("ScheduleService activateSchedule", () => {
 			const workflowRunInput = { region: "eu-west" };
 			const spec = { type: "interval" as const, everyMs: 60_000 };
 			const previousHash = "previous-hash";
-			const currentHash = await hashInput(workflowRunInput);
+			const currentHash = hashInput(workflowRunInput);
 			const options = { reference: { id: "invoices-eu-west" } };
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
@@ -561,7 +561,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: encodedInput,
-				workflowRunInputHash: { value: await hashInput({ region: "eu-west" }) },
+				workflowRunInputHash: { value: hashInput({ region: "eu-west" }) },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -586,7 +586,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
-				workflowRunInputHash: { value: await hashInput({ region: "eu-west" }) },
+				workflowRunInputHash: { value: hashInput({ region: "eu-west" }) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				spec,
@@ -607,7 +607,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 			const scheduleService = createScheduleService({ repos });
 			const workflowRunInput = { region: "eu-west" };
 			const previousHash = "previous-hash";
-			const currentHash = await hashInput(workflowRunInput);
+			const currentHash = hashInput(workflowRunInput);
 			const encodedInput = asOpaquePayload({ encoded: "eu-west" });
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
@@ -646,7 +646,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });
 			const workflowRunInput = { region: "eu-west" };
-			const workflowRunInputHash = { value: await hashInput(workflowRunInput) };
+			const workflowRunInputHash = { value: hashInput(workflowRunInput) };
 			const encodedInput = asOpaquePayload({ encoded: "eu-west" });
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
@@ -687,7 +687,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });
 			const workflowRunInput = { region: "eu-west" };
-			const workflowRunInputHash = { value: await hashInput(workflowRunInput) };
+			const workflowRunInputHash = { value: hashInput(workflowRunInput) };
 			const encodedInput = asOpaquePayload({ def: workflowRunInput });
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, {
@@ -725,7 +725,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 	test("leaves the stored input untouched when the hashes and declaration are unchanged", () =>
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });
-			const workflowRunInputHash = { value: await hashInput({ region: "eu-west" }) };
+			const workflowRunInputHash = { value: hashInput({ region: "eu-west" }) };
 			// A codec may encode the same input differently each time; the stored bytes still decode.
 			const firstEncoding = asOpaquePayload({ encoded: "eu-west", nonce: 1 });
 			const secondEncoding = asOpaquePayload({ encoded: "eu-west", nonce: 2 });
@@ -761,7 +761,7 @@ describe("ScheduleService activateSchedule recording the client codec", () => {
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });
 			const workflowRunInput = { region: "eu-west" };
-			const workflowRunInputHash = { value: await hashInput(workflowRunInput) };
+			const workflowRunInputHash = { value: hashInput(workflowRunInput) };
 			const encodedInput = asOpaquePayload({ encoded: "eu-west" });
 
 			const { schedule: unreferenced } = await scheduleService.activateSchedule(context.namespaceId, {
@@ -828,7 +828,7 @@ describe("ScheduleService activateSchedule recording the client hasher", () => {
 	test("rewrites the stored payload when only the hasher declaration changes", () =>
 		withHarness(async ({ context, repos }) => {
 			const scheduleService = createScheduleService({ repos });
-			const workflowRunInputHash = { value: await hashInput(workflowRunInput) };
+			const workflowRunInputHash = { value: hashInput(workflowRunInput) };
 			const firstInput = asOpaquePayload({ region: "eu-west", sent: 1 });
 			const secondInput = asOpaquePayload({ region: "eu-west", sent: 2 });
 
@@ -890,7 +890,7 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: behindInput,
-				workflowRunInputHash: { value: await hashInput(workflowRunInput), nextValues: [announcedHash] },
+				workflowRunInputHash: { value: hashInput(workflowRunInput), nextValues: [announcedHash] },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -922,7 +922,7 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 				workflowVersionId: "v1",
 				workflowRunInput: behindInput,
 				workflowRunInputHash: {
-					value: await hashInput(workflowRunInput),
+					value: hashInput(workflowRunInput),
 					nextValues: ["another-announced-hash", announcedHash],
 				},
 				clientHasherApplied: false,
@@ -955,7 +955,7 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: behindInput,
-				workflowRunInputHash: { value: await hashInput(workflowRunInput), nextValue: announcedHash },
+				workflowRunInputHash: { value: hashInput(workflowRunInput), nextValue: announcedHash },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -988,7 +988,7 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: behindInput,
-				workflowRunInputHash: { value: await hashInput(workflowRunInput), nextValues: [announcedHash] },
+				workflowRunInputHash: { value: hashInput(workflowRunInput), nextValues: [announcedHash] },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -1019,7 +1019,7 @@ describe("ScheduleService activateSchedule under an announced key", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: behindInput,
-				workflowRunInputHash: { value: await hashInput(workflowRunInput), nextValues: [announcedHash] },
+				workflowRunInputHash: { value: hashInput(workflowRunInput), nextValues: [announcedHash] },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -1051,7 +1051,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1080,7 +1080,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1107,7 +1107,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1135,7 +1135,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1172,7 +1172,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1218,7 +1218,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1248,7 +1248,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1275,7 +1275,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1309,7 +1309,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1359,7 +1359,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1391,7 +1391,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1422,7 +1422,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				workflowName: "archive-orders",
 				workflowVersionId: "v2",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1448,7 +1448,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				workflowName: "archive-orders",
 				workflowVersionId: "v2",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1472,7 +1472,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1505,7 +1505,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1534,7 +1534,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1564,7 +1564,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				workflowName: "send-invoices",
 				workflowVersionId: "v1",
 				workflowRunInput: asOpaquePayload(workflowRunInput),
-				workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+				workflowRunInputHash: { value: hashInput(workflowRunInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1595,7 +1595,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					workflowName: "send-invoices",
 					workflowVersionId: "v1",
 					workflowRunInput: asOpaquePayload(workflowRunInput),
-					workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+					workflowRunInputHash: { value: hashInput(workflowRunInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1725,7 +1725,7 @@ describe("ScheduleService status transitions", () => {
 			workflowName: "send-invoices",
 			workflowVersionId: "v1",
 			workflowRunInput: asOpaquePayload(workflowRunInput),
-			workflowRunInputHash: { value: await hashInput(workflowRunInput) },
+			workflowRunInputHash: { value: hashInput(workflowRunInput) },
 			clientHasherApplied: false,
 			clientCodecApplied: false,
 			definitionInputCodecApplied: false,

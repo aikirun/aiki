@@ -62,7 +62,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			const { service } = createService(repos);
 
 			const input = { orderId: "order-1" };
-			const inputHash = await hashInput(input);
+			const inputHash = hashInput(input);
 			const runId = await service.createWorkflowRun(context, {
 				name: "checkout",
 				versionId: "v1",
@@ -114,7 +114,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				name: "checkout",
 				versionId: "v1",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: true,
 				definitionInputCodecApplied: true,
@@ -138,7 +138,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				name: "checkout",
 				versionId: "v1",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 			});
@@ -160,7 +160,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				name: "checkout",
 				versionId: "v1",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -202,7 +202,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				name: "checkout",
 				versionId: "v1",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -827,7 +827,7 @@ describe("WorkflowRunService cancelByIds", () => {
 				sequence: 1,
 				taskName: "charge-card",
 				input: asOpaquePayload(taskInput),
-				inputHash: await hashInput(taskInput),
+				inputHash: hashInput(taskInput),
 			});
 
 			expect(await repos.task.listByWorkflowRunIdsAndStatuses(runId, ["discarded"])).toEqual([]);
@@ -861,7 +861,7 @@ describe("WorkflowRunService cancelByIds", () => {
 					name: parent.workflowName,
 					versionId: parent.workflowVersionId,
 					input: asOpaquePayload(childInput),
-					inputHash: { value: await hashInput(childInput) },
+					inputHash: { value: hashInput(childInput) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -882,7 +882,7 @@ describe("WorkflowRunService cancelByIds", () => {
 				name: parent.workflowName,
 				versionId: parent.workflowVersionId,
 				input: asOpaquePayload(childInput),
-				inputHash: { value: await hashInput(childInput) },
+				inputHash: { value: hashInput(childInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -972,7 +972,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 		withHarness(async ({ context, repos }) => {
 			const { service } = createService(repos);
 			const input = { orderId: "order-1" };
-			const inputHash = await hashInput(input);
+			const inputHash = hashInput(input);
 			const request = {
 				name: "checkout",
 				versionId: "v1",
@@ -994,7 +994,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 			const { service } = createService(repos);
 			const input = { orderId: "order-1" };
 			const previousHash = "previous-hash";
-			const currentHash = await hashInput(input);
+			const currentHash = hashInput(input);
 			const options = { reference: { id: "order-ref-1" } };
 
 			const runId = await service.createWorkflowRun(context, {
@@ -1049,7 +1049,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
-				inputHash: { value: await hashInput(input), nextValues: [announcedHash] },
+				inputHash: { value: hashInput(input), nextValues: [announcedHash] },
 				options,
 			});
 
@@ -1081,7 +1081,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
-				inputHash: { value: await hashInput(input), nextValue: announcedHash },
+				inputHash: { value: hashInput(input), nextValue: announcedHash },
 				options,
 			});
 
@@ -1113,7 +1113,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					options,
 				})
 			).rejects.toThrow(WorkflowRunReferenceConflictError);
@@ -1130,7 +1130,7 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					options: { reference: { id: "order-ref-1" } },
 				};
 				// The workflow already exists. With a new one, the second create would wait for the
@@ -1178,7 +1178,7 @@ describe("WorkflowRunService createWorkflowRun delay", () => {
 					name: "checkout",
 					versionId: "v1",
 					input: asOpaquePayload(input),
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1205,7 +1205,7 @@ describe("WorkflowRunService createWorkflowRun delay", () => {
 					name: "checkout",
 					versionId: "v1",
 					input: asOpaquePayload(input),
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1231,7 +1231,7 @@ describe("WorkflowRunService createWorkflowRun retry delay", () => {
 					name: "checkout",
 					versionId: "v1",
 					input: asOpaquePayload(input),
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1255,7 +1255,7 @@ describe("WorkflowRunService createWorkflowRun retry delay", () => {
 					name: "checkout",
 					versionId: "v1",
 					input: asOpaquePayload(input),
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1279,7 +1279,7 @@ describe("WorkflowRunService createWorkflowRun retry delay", () => {
 					name: "checkout",
 					versionId: "v1",
 					input: asOpaquePayload(input),
-					inputHash: { value: await hashInput(input) },
+					inputHash: { value: hashInput(input) },
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
@@ -1305,7 +1305,7 @@ describe("WorkflowRunService imminent run timers", () => {
 			);
 
 			const input = { orderId: "order-1" };
-			const inputHash = await hashInput(input);
+			const inputHash = hashInput(input);
 			const createdAtMs = Date.now();
 			const runId = await withFakeClock(createdAtMs, () =>
 				service.createWorkflowRun(context, {
@@ -1333,7 +1333,7 @@ describe("WorkflowRunService imminent run timers", () => {
 			);
 
 			const input = { orderId: "order-1" };
-			const inputHash = await hashInput(input);
+			const inputHash = hashInput(input);
 			const createdAtMs = Date.now();
 			const runId = await withFakeClock(createdAtMs, () =>
 				service.createWorkflowRun(context, {
@@ -1366,7 +1366,7 @@ describe("WorkflowRunService imminent run timers", () => {
 				name: "checkout",
 				versionId: "v1",
 				input: asOpaquePayload(input),
-				inputHash: { value: await hashInput(input) },
+				inputHash: { value: hashInput(input) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
@@ -1385,7 +1385,7 @@ describe("WorkflowRunService imminent run timers", () => {
 			);
 
 			const input = { orderId: "order-1" };
-			const inputHash = await hashInput(input);
+			const inputHash = hashInput(input);
 			const request = {
 				name: "checkout",
 				versionId: "v1",
@@ -1419,7 +1419,7 @@ describe("WorkflowRunService imminent run timers", () => {
 			);
 
 			const childInput = { orderId: "order-9" };
-			const childInputHash = await hashInput(childInput);
+			const childInputHash = hashInput(childInput);
 			const childCreatedAtMs = Date.now();
 			const childRunId = await withFakeClock(childCreatedAtMs, () =>
 				service.createWorkflowRun(context, {
@@ -1475,7 +1475,7 @@ describe("WorkflowRunService imminent run timers", () => {
 				name: parent.workflowName,
 				versionId: parent.workflowVersionId,
 				input: asOpaquePayload(childInput),
-				inputHash: { value: await hashInput(childInput) },
+				inputHash: { value: hashInput(childInput) },
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,

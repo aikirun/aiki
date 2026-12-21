@@ -53,8 +53,8 @@ describe("createCancelChildRunsV1", () => {
 
 			const parentRunId = "parent-run-1";
 			const nonTerminalChildRunIds = ["child-run-1", "child-run-2"];
-			const parentRunIdInputHash = await hashInput(parentRunId);
-			const nonTerminalChildRunIdsInputHash = await hashInput(nonTerminalChildRunIds);
+			const parentRunIdInputHash = hashInput(parentRunId);
+			const nonTerminalChildRunIdsInputHash = hashInput(nonTerminalChildRunIds);
 
 			const runningListNonTerminalChildrenTask = runningTaskInfoFactory.build({
 				name: LIST_NON_TERMINAL_CHILDREN_TASK_NAME,
@@ -174,7 +174,7 @@ describe("createCancelChildRunsV1", () => {
 			const canceChildRunsV1 = createCancelChildRunsV1(client.api);
 
 			const parentRunId = "parent-run-1";
-			const parentRunIdInputHash = await hashInput(parentRunId);
+			const parentRunIdInputHash = hashInput(parentRunId);
 
 			const runningListNonTerminalChildrenTask = runningTaskInfoFactory.build({
 				name: LIST_NON_TERMINAL_CHILDREN_TASK_NAME,

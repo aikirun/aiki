@@ -53,7 +53,7 @@ export async function seedScheduledRun(
 	const services = createServices(repos);
 
 	const input = { orderId: "order-7" };
-	const inputHash = await hashInput(input);
+	const inputHash = hashInput(input);
 	const runId = await services.workflowRun.createWorkflowRun(namespaceRequestContext, {
 		name: seededWorkflow.name,
 		versionId: seededWorkflow.versionId,

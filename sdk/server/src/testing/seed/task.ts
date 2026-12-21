@@ -39,7 +39,7 @@ export async function seedRunningTaskOnRun(
 		sequence: taskSequence,
 		taskName: params.taskName,
 		input: asOpaquePayload(params.input),
-		inputHash: await hashInput(params.input),
+		inputHash: hashInput(params.input),
 	});
 
 	return { taskInfo, taskInput: params.input, latestTaskSequence: taskSequence };

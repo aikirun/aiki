@@ -641,7 +641,7 @@ describe("workflow version execution", () => {
 				const run = createTestWorkflowRun(client, runRecord);
 
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
-				const inputHash = await hashInput(undefined);
+				const inputHash = hashInput(undefined);
 
 				client.api.task.transitionStateV1
 					.once(
@@ -717,7 +717,7 @@ describe("workflow version execution", () => {
 				const run = createTestWorkflowRun(client, runRecord);
 
 				const runningTaskInfo = runningTaskInfoFactory.build({ name: chargeCard.name });
-				const inputHash = await hashInput(undefined);
+				const inputHash = hashInput(undefined);
 
 				client.api.task.transitionStateV1
 					.once(
@@ -1010,7 +1010,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1048,7 +1048,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1186,7 +1186,7 @@ describe("creating a workflow run", () => {
 					schema: { input: toUpperCase },
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("WORLD");
+				const inputHash = hashInput("WORLD");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1299,7 +1299,7 @@ describe("creating a workflow run", () => {
 					retry: { type: "fixed", maxAttempts: 3, delayMs: 100 },
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1342,7 +1342,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1389,7 +1389,7 @@ describe("creating a workflow run", () => {
 					retry: { type: "fixed", maxAttempts: 3, delayMs: 100 },
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1420,7 +1420,7 @@ describe("creating a workflow run", () => {
 					retry: { type: "fixed", maxAttempts: 3, delayMs: 100 },
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1450,7 +1450,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1530,7 +1530,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1570,7 +1570,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1677,7 +1677,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1723,7 +1723,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("world");
+				const inputHash = hashInput("world");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1757,7 +1757,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1882,7 +1882,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1926,7 +1926,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -1976,7 +1976,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2127,7 +2127,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const address = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
@@ -2170,7 +2170,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: false });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: false });
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2211,7 +2211,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: false });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2252,7 +2252,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: false });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2354,7 +2354,7 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.rejectsOnce(
 					{
@@ -2385,7 +2385,7 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.rejectsOnce(
 					{
@@ -2416,7 +2416,7 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.rejectsOnce(
 					{
@@ -2452,7 +2452,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2484,7 +2484,7 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const rejection = { code: "BAD_REQUEST", status: 400 };
 
 				client.api.workflowRun.createV1.rejectsOnce(
@@ -2515,7 +2515,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ options: { pool: "eu-west" } });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2548,7 +2548,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ options: { pool: "eu-west" } });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2581,7 +2581,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ options: { priority: 2 } });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2614,7 +2614,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({ options: { priority: 7 } });
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 
 				client.api.workflowRun.createV1.once(
 					{
@@ -2645,7 +2645,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const address = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
@@ -2691,7 +2691,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const address = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
@@ -2736,7 +2736,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const address = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
@@ -2781,7 +2781,7 @@ describe("creating a workflow run", () => {
 					},
 				});
 
-				const inputHash = await hashInput("payload");
+				const inputHash = hashInput("payload");
 				const address = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
@@ -2876,7 +2876,7 @@ describe("creating a workflow run", () => {
 				const parentRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
-				const inputHash = await hashInput("PAYLOAD");
+				const inputHash = hashInput("PAYLOAD");
 
 				client.api.workflowRun.createV1.once(
 					{

@@ -48,7 +48,7 @@ export async function seedActiveSchedule(deps: SeedScheduleDeps, overrides?: See
 		workflowVersionId: overrides?.workflowVersionId ?? seededSchedule.workflowVersionId,
 		spec: overrides?.spec ?? seededSchedule.spec,
 		workflowRunInput: asOpaquePayload(seededSchedule.workflowRunInput),
-		workflowRunInputHash: { value: await hashInput(seededSchedule.workflowRunInput) },
+		workflowRunInputHash: { value: hashInput(seededSchedule.workflowRunInput) },
 		clientHasherApplied: false,
 		clientCodecApplied: false,
 		definitionInputCodecApplied: false,
