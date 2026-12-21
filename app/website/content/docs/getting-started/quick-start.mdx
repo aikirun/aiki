@@ -71,9 +71,14 @@ The [workflow](../core-concepts/workflows.md) runs the tasks in order:
 </Tab>
 </Tabs>
 
-- The [server](../architecture/server.md) keeps track of every workflow and hands it to a worker. The app reads the database's location from `.env` and passes it to the server.
-- `runtime.start()` starts the server's background work, such as ending the wait after 14 days. With `inMemoryTimerPriorityQueue()`, a workflow moves on the moment it can, for example as soon as the payment arrives, instead of a few seconds later.
-- `serve(...)`, from the `srvx` package, puts the server on http://localhost:9850, so the scripts and the dashboard can reach it. `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
+- The [server](../architecture/server.md) keeps track of every workflow and hands it to a worker.
+- `runtime.start()` starts the server's background loops. If no payment arrives within 14 days, one of them wakes the workflow so it can downgrade the user. With `inMemoryTimerPriorityQueue()`, a workflow moves on the moment it can, for example as soon as the payment arrives, instead of a few seconds later.
+
+Aiki doesn't open a port itself, so the app uses [srvx](https://srvx.h3.dev), a separate HTTP server library. Any HTTP server that works with web-standard `Request` and `Response` would do. `srvx.serve(...)` puts the server on http://localhost:9850, so the scripts and the dashboard can reach it:
+
+<include>../../../../../create/template/src/app.sqlite.ts#serve</include>
+
+- `hostname: "127.0.0.1"` lets only programs on your machine connect, because the server in this guide runs without authentication.
 - `withDashboardCorsHeaders(...)`, from `src/cors.ts`, adds CORS headers to the server's responses. The dashboard in step 6 is served on another port, and without them your browser blocks the dashboard's calls to the server.
 
 Then the worker:

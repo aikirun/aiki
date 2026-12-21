@@ -2,7 +2,7 @@ import { client } from "@aikirun/client";
 import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
 import { database, server } from "@aikirun/server";
 import { worker } from "@aikirun/worker";
-import { serve } from "srvx";
+import * as srvx from "srvx";
 
 import { withDashboardCorsHeaders } from "./cors";
 import { trialV1 } from "./workflows/subscription-trial";
@@ -18,12 +18,15 @@ const aikiServer = server({
   timerPriorityQueue: inMemoryTimerPriorityQueue(),
 });
 const runtimeHandle = aikiServer.runtime.start(); // [!docs hide-binding]
-serve({
+// #endregion server
+
+// #region serve
+srvx.serve({
   port: 9850,
   hostname: "127.0.0.1",
   fetch: withDashboardCorsHeaders(aikiServer.handler),
 });
-// #endregion server
+// #endregion serve
 
 // #region worker
 const aikiClient = client({ handler: aikiServer.handler });
