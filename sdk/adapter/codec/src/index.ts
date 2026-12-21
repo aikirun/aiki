@@ -5,7 +5,6 @@ export {
 	codec,
 	type EncodedValue,
 	InvalidEncodedValueError,
-	type NamedCreateCodec,
 } from "./codec";
 export { pipeCodecs } from "./pipe-codec";
 export {
