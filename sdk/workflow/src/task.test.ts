@@ -519,7 +519,7 @@ describe("task", () => {
 
 				const starting = sendEmail.start(run, "info@aiki.run");
 				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
-				await expect(starting).rejects.toMatchObject({ definition: { type: "task", name: "send-email" } });
+				await expect(starting).rejects.toMatchObject({ neededBy: { type: "task", name: "send-email" } });
 			}));
 
 		test("starts the task when its input codec encrypts and the client has a hasher, even if the run's own input hash is the plain one", () =>

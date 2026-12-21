@@ -160,9 +160,9 @@ const aikiClient = client({
 
 New values are encrypted with the key in `config.keyId`, using AES-256-GCM. Each value stores the ID of its key, and `key()` is called with that ID when the value is read. The server never gets the keys themselves.
 
-The `hasher` is there because Aiki's default input hashes can be used to [guess an input](./hashers.md). This one makes them with your key. If you leave it out, TypeScript reports an error. If your app already has runs or schedules, don't add it in one go: [add it in steps](./hashers.md#add-a-hasher).
+The `hasher` is there because Aiki's default input hashes can be used to [guess an input](./hashers.md). This one makes them with your key. If you leave it out, TypeScript reports an error, and creating the client throws `ClientHasherMissingError`. If your app already has runs or schedules, don't add it in one go: [add it in steps](./hashers.md#add-a-hasher).
 
-If you encrypt with a codec of your own, build it with `codec()` and set `encrypts: true`. TypeScript then asks for a hasher in the same way. [Write a Hasher](./hashers.md#write-a-hasher) shows one that uses a secret key.
+If you encrypt with a codec of your own, build it with `codec()` and set `encrypts: true`. The client then asks for a hasher in the same way. [Write a Hasher](./hashers.md#write-a-hasher) shows one that uses a secret key.
 
 Don't change the `name` later. It is stored with every value, and a codec with another name can't read them.
 

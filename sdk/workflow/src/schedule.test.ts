@@ -365,7 +365,7 @@ describe("schedule", () => {
 				);
 				await expect(activating).rejects.toBeInstanceOf(ClientHasherMissingError);
 				await expect(activating).rejects.toMatchObject({
-					definition: { type: "workflow", name: "sync-inventory-codec", versionId: "1.0.0" },
+					neededBy: { type: "workflow", name: "sync-inventory-codec", versionId: "1.0.0" },
 				});
 			}));
 

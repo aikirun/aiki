@@ -95,30 +95,37 @@ export class ClientCodecMissingError extends Error {
 }
 
 /**
- * The input codec of a workflow or task encrypts, but the client has no hasher. Without one, Aiki
- * would store a plain SHA-256 hash of the input, and a guessable input can be found from its hash.
+ * A codec encrypts, but the client has no hasher. Without one, Aiki would store a plain SHA-256 hash
+ * of each input, and a guessable input can be found from its hash.
  *
- * Starting the workflow or activating a schedule for it throws this error to the caller. Inside a
- * run, starting a child workflow or a task throws it too, and the run waits until a worker whose
- * client has a hasher picks it up.
+ * `neededBy` names what needs the hasher:
+ * - `client`: the client's codec encrypts. Creating the client throws.
+ * - `workflow`: the workflow's input codec encrypts. Starting the workflow or activating a schedule
+ *   for it throws. Starting it as a child workflow stops the parent run, which waits until a worker
+ *   whose client has a hasher picks it up.
+ * - `task`: the task's input codec encrypts. Starting the task stops the run in the same way.
  */
 export class ClientHasherMissingError extends Error {
 	public override readonly name = "ClientHasherMissingError";
-	public readonly definition:
+	public readonly neededBy:
+		| { type: "client" }
 		| { type: "workflow"; name: WorkflowName; versionId: WorkflowVersionId }
 		| { type: "task"; name: TaskName };
 
 	constructor(
-		definition:
+		neededBy:
+			| { type: "client" }
 			| { type: "workflow"; name: WorkflowName; versionId: WorkflowVersionId }
 			| { type: "task"; name: TaskName }
 	) {
 		super(
-			definition.type === "workflow"
-				? `The input codec of workflow "${definition.name}:${definition.versionId}" encrypts, but the client has no hasher`
-				: `The input codec of task "${definition.name}" encrypts, but the client has no hasher`
+			neededBy.type === "client"
+				? "The client's codec encrypts, but the client has no hasher"
+				: neededBy.type === "workflow"
+					? `The input codec of workflow "${neededBy.name}:${neededBy.versionId}" encrypts, but the client has no hasher`
+					: `The input codec of task "${neededBy.name}" encrypts, but the client has no hasher`
 		);
-		this.definition = definition;
+		this.neededBy = neededBy;
 	}
 }
 

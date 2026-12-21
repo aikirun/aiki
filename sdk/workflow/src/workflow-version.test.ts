@@ -1247,7 +1247,7 @@ describe("creating a workflow run", () => {
 				const starting = workflowVersion.start(client, "world");
 				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
 				await expect(starting).rejects.toMatchObject({
-					definition: { type: "workflow", name: "greet", versionId: "1.0.0" },
+					neededBy: { type: "workflow", name: "greet", versionId: "1.0.0" },
 				});
 			}));
 
@@ -1801,7 +1801,7 @@ describe("creating a workflow run", () => {
 				const starting = childWorkflow.startAsChild(parentRun, "payload");
 				await expect(starting).rejects.toBeInstanceOf(ClientHasherMissingError);
 				await expect(starting).rejects.toMatchObject({
-					definition: { type: "workflow", name: "child-workflow", versionId: "1.0.0" },
+					neededBy: { type: "workflow", name: "child-workflow", versionId: "1.0.0" },
 				});
 			}));
 
