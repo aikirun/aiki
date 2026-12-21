@@ -1,6 +1,6 @@
 {
 	"name": "@aikirun/workflow",
-	"version": "0.46.0",
+	"version": "0.47.0",
 	"description": "Durable execution for TypeScript: define workflows and tasks that retry, survive crashes and resume where they left off",
 	"keywords": [
 		"aiki",

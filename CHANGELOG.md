@@ -2,6 +2,41 @@
 
 All notable changes to Aiki packages are documented here. All `@aikirun/*` packages share the same version number and are released together.
 
+## 0.47.0
+
+Sleeps are now checked on replay the way tasks are, matched by their duration, and `run.sleep()` takes just a duration. Everything 0.46.0 deprecated is removed. One server migration ships with this release.
+
+### Upgrading
+
+- **Stop the workers and the server before you migrate.** A 0.46.0 worker on the new server sleeps again every time its run is picked up, and a 0.47.0 worker can't put a run to sleep on a 0.46.0 server.
+
+  1. Stop the workers, then the server.
+  2. Apply the migrations: `0050` on Postgres, `0007` on SQLite. IAM has none.
+
+     ```bash
+     npx aiki-server migrate apply
+     # or, with the aiki binary
+     aiki migrate apply --package server
+     ```
+
+     The migration won't apply while an unfinished run has a sleep from before 0.46.0 that was never picked up again. Go back to 0.46.0 until those runs have been picked up.
+
+  3. Start the new server, then the new workers.
+
+### Breaking Changes
+
+- **Sleeps are checked on replay, like tasks.** Changing the duration of a sleep a run has recorded fails the run with `NonDeterminismError`, and so can moving, adding or removing one.
+- **A run's `sleeps` are grouped by duration in milliseconds instead of by name.** Its sleeping state no longer has `sleepName`.
+- **Everything 0.46.0 deprecated is removed.** That's event `wait()` and `receivedAt`, hashers that are functions, `nextValue`, `handler.cache`, `maxOccurrencesPerSchedule` and `NamedCreateCodec`. 0.46.0's Deprecations say what to use instead.
+
+### Deprecations
+
+- **`run.sleep(name, duration)` is now `run.sleep(duration)`.** The name is ignored, and the next release removes this form.
+
+### Web UI
+
+- **The run page shows each sleep by its duration.**
+
 ## 0.46.0
 
 Payloads can be encrypted with `encryption()`, a workflow or task can have its own codec, and `switchHashers()` changes the input hasher on a running app. One command creates the quick start project, and the `aiki` binary now serves the dashboard. A crashed worker's run is picked up in half the time. Workflows take events with `receive()`. Four server migrations ship with this release.

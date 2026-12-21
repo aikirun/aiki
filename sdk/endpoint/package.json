@@ -1,6 +1,6 @@
 {
 	"name": "@aikirun/endpoint",
-	"version": "0.46.0",
+	"version": "0.47.0",
 	"description": "Push-based HTTP endpoint for Aiki - execute workflows from serverless environments",
 	"keywords": [
 		"aiki",
