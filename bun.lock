@@ -97,7 +97,7 @@
         "cac": "^6.7.14",
         "dotenv": "^16.4.5",
         "drizzle-orm": "^0.45.1",
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
       "devDependencies": {
         "@aikirun/app-dashboard": "workspace:*",
@@ -115,7 +115,7 @@
         "@types/bun": "^1.4.5",
         "@types/node": "^22.10.2",
         "cac": "^6.7.14",
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
         "srvx": "^1.0.9",
         "tsx": "^4.23.15",
       },
@@ -142,7 +142,7 @@
         "cac": "^6.7.14",
         "dotenv": "^16.4.5",
         "drizzle-orm": "^0.45.1",
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
     },
     "sdk/adapter/codec": {
@@ -255,10 +255,10 @@
         "@aikirun/server": "workspace:*",
         "@orpc/client": "^1.16.3",
         "drizzle-kit": "^0.31.8",
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
       "peerDependencies": {
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
       "optionalPeers": [
         "postgres",
@@ -288,10 +288,10 @@
         "@orpc/client": "^1.16.3",
         "drizzle-kit": "^0.31.8",
         "fishery": "^2.4.0",
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
       "peerDependencies": {
-        "postgres": "^3.4.8",
+        "postgres": "^4.3.0",
       },
       "optionalPeers": [
         "postgres",
@@ -1443,7 +1443,7 @@
 
     "postcss-value-parser": ["postcss-value-parser@4.2.0", "", {}, "sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ=="],
 
-    "postgres": ["postgres@3.4.11", "", {}, "sha512-Nq+91BoO4YpEuINyPO+Vq61gyZSqLnhYxxlmTM4yFnJNljC8awbwLlIfUyWlLFLb05Vkx3pPfv6FSvCu/CA2CA=="],
+    "postgres": ["postgres@4.3.0", "", {}, "sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w=="],
 
     "process-warning": ["process-warning@5.1.1", "", {}, "sha512-oCkNVj4OKnKEcocVBcDfiIugN1/cE6rgfT3nCtzeqZPA8+rIxMaQ0xXzIkGP8Gj2qUaP1UR7uhJ1VD8lUCpzCg=="],
 
