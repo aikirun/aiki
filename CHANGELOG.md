@@ -21,6 +21,8 @@ Payloads can be encrypted with `encryption()`, a workflow or task can have its o
 
   3. Start the new server, then the new workers.
 
+- **Stay on 0.46.0 until the runs that slept before it have been picked up again.** 0.46.0 saves how long each sleep asked for, but a sleep from before 0.46.0 only gets this when a worker picks up its run again. The next release's migration needs it for every run that hasn't finished, and won't apply without it.
+
 ### Breaking Changes
 
 - **`refresh` in the dynamic config helpers returns only the settings you change.** This applies to `dynamicRuntimeConfigProvider` and `dynamicWorkerConfigProvider`. `refresh` no longer receives the current config, and a setting it stops returning goes back to its `initial` or default value.
