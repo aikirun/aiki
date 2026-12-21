@@ -146,7 +146,7 @@ import { encryption } from "@aikirun/encryption";
 
 const appEncryption = encryption({
 	name: "app-encryption",
-	// Your function. It must return a 32-byte key, or null for an unknown keyId
+	// Your function. It must return 32 random bytes from your secret store, or null for an unknown keyId
 	key: async (keyId) => loadKey(keyId),
 	config: { keyId: "2026-12" },
 });

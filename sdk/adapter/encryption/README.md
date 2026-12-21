@@ -1,6 +1,6 @@
 # @aikirun/encryption
 
-Payload encryption for Aiki clients.
+Payload encryption for Aiki clients, using AES-256-GCM.
 
 ## Installation
 
@@ -10,89 +10,25 @@ npm install @aikirun/encryption
 
 ## Quick Start
 
-### `encryption()`
-
-Encrypts payloads with AES-256-GCM, so the server only ever stores ciphertext.
-
 ```typescript
 import { client } from "@aikirun/client";
 import { encryption } from "@aikirun/encryption";
 
-const keys = new Map<string, Uint8Array>([["2025-01", key2025_01]]);
-
-const { codec, hasher } = encryption({
+const appEncryption = encryption({
 	name: "app-encryption",
-	key: (keyId) => keys.get(keyId) ?? null,
-	config: { keyId: "2025-01" },
+	// Your function. It must return 32 random bytes from your secret store, or null for an unknown keyId
+	key: async (keyId) => loadKey(keyId),
+	config: { keyId: "2026-12" },
 });
 
-const aiki = client({ url: "http://localhost:9876", codec, hasher });
+const aikiClient = client({
+	url: "http://localhost:9850",
+	codec: appEncryption.codec,
+	hasher: appEncryption.hasher,
+});
 ```
 
-- `key()` looks up a key by its ID. A key is 32 random bytes, kept in your secret store. Return `null` for an ID you don't have. The lookup can be async, for example, a call to your KMS.
-- `config.keyId` is the ID of the key that encrypts new values. Each encrypted value records that ID, so it can still be decrypted after you move to a newer key.
-- `name` is stored with every encrypted value and every hash. Keep it once chosen: with a different name, the same input gets a different hash, so Aiki would treat it as a different input. If you later replace this codec, keep it as a `deprecated` member of `switchCodecs()` so the values it wrote still decode.
-
-Pass both `codec` and `hasher` to every client: the ones that start workflows or send events, and the ones your workers use. If you create a client with `codec` but no `hasher`, TypeScript reports an error.
-
-The hasher matters because Aiki stores a hash of each workflow and task input on the server. It uses the hash to recognise an input it has seen before, such as when a task is replayed, or when you start a workflow with a reference ID you've used before. By default the hash is plain SHA-256, which anyone can compute, so a guessable input like an email address can be found by hashing guesses. `hasher` computes it with your key instead, so the stored hashes don't reveal inputs.
-
-#### Adding the Hasher to an Existing App
-
-If your app already has runs or schedules, don't add `hasher` in one go. The same input would get a different hash, so Aiki would take it for a different input. Starting a workflow again with the same reference ID and input would fail instead of returning the existing run. Activating a schedule that has no reference ID would create a second schedule.
-
-Add it in steps instead, with `switchHashers()` from [`@aikirun/hasher`](https://www.npmjs.com/package/@aikirun/hasher). `"default"` stands for the plain SHA-256 hash:
-
-1. Announce the hasher in every process that uses this client: your app servers and your workers.
-
-   ```typescript
-   hasher: switchHashers({ current: "default", next: hasher })
-   ```
-
-2. Once every process has the announcement, switch:
-
-   ```typescript
-   hasher: switchHashers({ current: hasher, deprecated: ["default"] })
-   ```
-
-3. Activate each of your schedules once, so Aiki stores their new hashes.
-
-4. When your app will no longer call `start()` with a reference ID from before step 2, pass `hasher` on its own.
-
-Don't stop at step 2. While `"default"` is listed, your app still sends the plain hash of every workflow input to the server, and that's the guessable hash you're moving away from.
-
-Runs already in progress finish normally at every step.
-
-#### Key Rotation
-
-You encrypt with "2025-01" today:
-
-```typescript
-config: { keyId: "2025-01" }
-```
-
-To move to the new key ID "2025-02":
-
-1. Add "2025-02" to your key store, so the `key` function returns it in every process that uses this client: your app servers and your workers.
-2. Announce it in every process:
-
-   ```typescript
-   config: { keyId: "2025-01", nextKeyId: "2025-02" }
-   ```
-   
-3. Once every process has the announcement, switch:
-
-   ```typescript
-   config: { keyId: "2025-02", previousKeyIds: ["2025-01"] }
-   ```
-
-	New values are now encrypted with "2025-02". Values encrypted with "2025-01" still decrypt as long as the `key` function returns it, so keep it in your key store.
-	
-4. Keep "2025-01" in `previousKeyIds` for as long as inputs from before the switch should count as the same input.
-
-Why these steps: Aiki recognises an input by its hash, and the same input hashed with another key gets another hash. While a key is listed in `nextKeyId` or `previousKeyIds`, the hasher also makes hashes with it, so Aiki still recognises inputs hashed with that key. Announcing first lets every process recognise "2025-02" before any process starts using it.
-
-Once "2025-01" is dropped from `previousKeyIds`, Aiki can't tell that an input hashed with it is the same as that input hashed with "2025-02", so it treats them as different inputs. Calling `activate()` for a schedule you haven't activated since the switch then creates a new schedule, and starting a workflow with a reference ID used before the switch gets the conflict policy's answer, as it would for a different input.
+Give the `codec` and the `hasher` to every client: the ones that start workflows or send events, and the ones your workers use. On an app that's already running, see [Change Codecs on a Running App](https://aiki.run/docs/guides/codecs#change-codecs-on-a-running-app) and [Add a Hasher](https://aiki.run/docs/guides/hashers#add-a-hasher) first.
 
 ## Documentation
 

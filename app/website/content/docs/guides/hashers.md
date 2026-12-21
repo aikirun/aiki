@@ -140,6 +140,8 @@ switchHashers({ current: paymentsHasher, next: payments2027Hasher });
 switchHashers({ current: payments2027Hasher, deprecated: [paymentsHasher] });
 ```
 
+Don't change the key of a hasher in place. With the same name, Aiki can't tell the old hashes from the new ones, and runs in progress can no longer find the tasks they've finished.
+
 Before you remove `paymentsHasher`, make sure that:
 
 - Every run that was started with it has finished. Those runs can't continue without it.
