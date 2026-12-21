@@ -223,7 +223,7 @@ You choose where each component runs: everything in one process, or a central se
 
 - **Runtime**: Node.js 22.16+ or Bun 1.4+
 - **Modules**: ESM only (`import`/`export`); CommonJS is not supported
-- **Database**: SQLite or PostgreSQL 14+ (MySQL coming soon)
+- **Database**: SQLite or PostgreSQL 14+
 
 See [Installation](https://aiki.run/docs/installation) to set Aiki up in your project.
 
