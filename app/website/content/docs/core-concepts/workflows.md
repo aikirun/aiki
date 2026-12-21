@@ -35,6 +35,12 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 });
 ```
 
+## How a Workflow Runs
+
+A run's handler can execute more than once. When a run resumes, for example after a sleep or after its worker failed, a worker executes the handler again from the top. This is **replay**. Each task, sleep, event or child workflow that finished in an earlier execution returns its recorded result at once, so the handler reaches the point where the run stopped without doing that work twice.
+
+Because the handler runs again, it has to take the same path each time. Work with side effects, and anything whose result can change between runs, goes in a [task](./tasks.md). See [Determinism](../guides/determinism.md).
+
 ## Inputs and Outputs
 
 Aiki stores workflow inputs and outputs, task inputs and outputs, and event data as JSON. So they must be plain JSON data: strings, numbers, booleans, `null`, arrays, and plain objects.
