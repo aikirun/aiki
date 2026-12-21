@@ -7,7 +7,7 @@ Sleeps pause workflow execution for a specified duration. Unlike regular `setTim
 
 ## Using Sleeps
 
-Call `run.sleep()` with a name and duration:
+Call `run.sleep()` with a duration:
 
 ```typescript
 const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
@@ -15,7 +15,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 		await processOrder.start(run, input);
 
 		// Wait 24 hours before sending follow-up
-		await run.sleep("wait-for-followup", { hours: 24 });
+		await run.sleep({ hours: 24 });
 
 		await sendFollowUpEmail.start(run, { orderId: input.orderId });
 	},
@@ -27,10 +27,10 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 A duration is an object naming its units:
 
 ```typescript
-await run.sleep("reminder", { days: 7 });
-await run.sleep("cooldown", { hours: 1, minutes: 30 });
-await run.sleep("delay", { seconds: 30 });
-await run.sleep("short-delay", { milliseconds: 5000 });
+await run.sleep({ days: 7 });
+await run.sleep({ hours: 1, minutes: 30 });
+await run.sleep({ seconds: 30 });
+await run.sleep({ milliseconds: 5000 });
 ```
 
 Available fields: `days`, `hours`, `minutes`, `seconds`, `milliseconds`. Set at least one.
@@ -59,7 +59,7 @@ await handle.wakeup();
 Inside the workflow, check if the sleep was cancelled:
 
 ```typescript
-const result = await run.sleep("wait-for-payment", { hours: 48 });
+const result = await run.sleep({ hours: 48 });
 
 if (result.cancelled) {
 	// Woken early - payment received
@@ -70,29 +70,23 @@ if (result.cancelled) {
 }
 ```
 
-## Sleep Names
+## Sleeps on Replay
 
-Sleeps require names so Aiki can identify them during replay. When a workflow resumes after sleeping, it replays from the beginning - the name tells Aiki which sleep already completed.
-
-```typescript
-// Different conceptual sleeps need different names
-await run.sleep("initial-delay", { minutes: 5 });
-await run.sleep("cooldown-period", { hours: 1 });
-```
-
-You can use the same name multiple times (like in a loop). Aiki tracks each call in sequence:
+When a workflow resumes after sleeping, it replays from the beginning. Aiki matches each `run.sleep()` call to a sleep the run recorded, by its duration. A call takes the next recorded sleep with the same duration, so the calls in a loop each find their own:
 
 ```typescript
-// This loop sleeps 3 times total (30 seconds each iteration, 90 seconds total)
+// This loop sleeps 3 times (30 seconds each, 90 seconds total)
 for (let i = 0; i < 3; i++) {
-	await run.sleep("retry-delay", { seconds: 30 }); // Sleeps 30s
-	await retryOperation.start(run, input);          // Then retries
+	await run.sleep({ seconds: 30 });
+	await retryOperation.start(run, input);
 }
 ```
 
-During replay, the 1st `"retry-delay"` call matches the 1st recorded sleep, the 2nd call matches the 2nd recorded sleep, and so on. This ensures the workflow resumes at the correct loop iteration.
+During replay, the 1st call takes the 1st recorded 30-second sleep, the 2nd call takes the 2nd, and so on. This way the workflow resumes at the correct loop iteration.
+
+A call whose duration matches no recorded sleep, while recorded sleeps or tasks are still waiting to be replayed, fails the run with a non-determinism error. So changing the duration of a sleep that running workflows have already recorded is unsafe. See [Refactoring Workflows](../guides/refactoring-workflows.md#changing-sleep-durations).
 
 ## Next Steps
 
 - **[Workflows](./workflows.md)** - Workflow orchestration
-- **[Refactoring Workflows](../guides/refactoring-workflows.md)** - How sleep duration changes are handled
+- **[Refactoring Workflows](../guides/refactoring-workflows.md)** - Which sleep changes are safe while runs are in flight

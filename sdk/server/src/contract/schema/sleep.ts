@@ -2,7 +2,7 @@ import { type } from "arktype";
 
 export const sleepSchema = type({
 	id: "string > 0",
-	"durationMs?": "number.integer > 0",
+	durationMs: "number.integer > 0",
 }).and(
 	type({
 		status: "'sleeping'",

@@ -11,7 +11,7 @@ import { workflow } from "@aikirun/workflow";
 
 export const childWorkflowV1 = workflow({ name: "cascade-child" }).v("1.0.0", {
 	async handler(run) {
-		await run.sleep("child-work", { seconds: 120 });
+		await run.sleep({ seconds: 120 });
 		return { level: "child" };
 	},
 });

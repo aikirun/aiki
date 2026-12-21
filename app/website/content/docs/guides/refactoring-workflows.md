@@ -31,7 +31,9 @@ In other words: a new task can only execute when all previously-recorded entries
 
 This rule governs **child-workflow starts** too. They are recorded in the manifest alongside tasks and addressed the same way, so everything this guide says about tasks applies equally to starting a child workflow.
 
-**The event-wait and sleep operations are not themselves manifest entries.** Each has its own per-name queue, and encountering a new event wait or sleep *suspends* the workflow rather than executing work — so the wait or sleep on its own never trips the check, even when task entries remain unconsumed. Event *data* is a different matter: once it flows into a task's input it becomes part of that task's address, so any divergence in how it's used is caught at that task. See [Adding Event Waits](#adding-event-waits).
+It governs **sleeps** as well. A sleep is recorded in the manifest, and its address is its duration. A sleep call takes the next recorded sleep with the same duration. If there is none while entries remain unconsumed, the run fails, as it would at a task.
+
+**Event waits are not manifest entries.** Each event has its own per-name queue, and encountering a new event wait *suspends* the workflow rather than executing work — so the wait on its own never trips the check, even when task entries remain unconsumed. Event *data* is a different matter: once it flows into a task's input it becomes part of that task's address, so any divergence in how it's used is caught at that task. See [Adding Event Waits](#adding-event-waits).
 
 ## Safe Refactoring Operations
 
@@ -160,52 +162,48 @@ The wait itself never trips the divergence check — it performs no work, it jus
 
 The event's *data*, though, is not outside determinism. The moment you feed `approval` into a task's input, it becomes part of that task's address. If that task was already recorded under a different input, its address changes and you get a non-determinism error at that task — the same as any other [input change](#changing-task-inputs). So adding an event wait is safe only when it doesn't alter a downstream task's input.
 
-### Reordering Different-Named Sleeps
+### Reordering Sleeps
 
-Sleeps with different names can be reordered. Each sleep name has its own queue, so the order doesn't matter:
+You can change the order of sleeps that are all in the manifest. A sleep is identified by its duration, not its position:
 
 ```typescript
-// Original workflow - total sleep: 1 hour 5 minutes
 async handler(run, input) {
-	await run.sleep("initial-delay", { minutes: 5 });
-	await run.sleep("cooldown-period", { hours: 1 });
-	await processOrder.start(run, input);
+	// Both sleeps finish before the workflow suspends
+	await run.sleep({ minutes: 5 });
+	await run.sleep({ hours: 1 });
+	await run.events.goAhead.receive(); // Workflow suspends here
+	// ...
 }
 
-// Refactored - reordered sleeps (still 1 hour 5 minutes total)
+// Refactored — swapped order
 async handler(run, input) {
-	await run.sleep("cooldown-period", { hours: 1 }); // Reads from cooldown-period queue
-	await run.sleep("initial-delay", { minutes: 5 }); // Reads from initial-delay queue
-	await processOrder.start(run, input);
+	await run.sleep({ hours: 1 });   // In manifest → returns at once
+	await run.sleep({ minutes: 5 }); // In manifest → returns at once
+	await run.events.goAhead.receive();
+	// ...
 }
 ```
 
-### Changing Sleep Durations
-
-A new duration applies only to sleeps a run has not started yet. A sleep the run has already recorded keeps the wake time it was given, whether it is still sleeping or already done:
+**Reordering is only safe when every sleep involved is already in the manifest.** A sleep the run has not reached yet cannot move ahead of one it recorded:
 
 ```typescript
-// Original: workflow is sleeping for 1 hour
 async handler(run, input) {
+	await run.sleep({ minutes: 5 }); // Workflow is sleeping here
+	await run.sleep({ hours: 1 });
 	await processOrder.start(run, input);
-	await run.sleep("wait-for-fulfillment", { hours: 1 });
-	await sendShippingUpdate.start(run, input);
 }
 
-// Code refactored while sleeping. The workflow still wakes after 1 hour,
-// and the recorded sleep lets it continue.
+// Refactored while sleeping — swapped order
 async handler(run, input) {
-	await processOrder.start(run, input);  // Returns cached
-	await run.sleep("wait-for-fulfillment", { hours: 1, minutes: 30 }); // Recorded, continues
-	await sendShippingUpdate.start(run, input);
+	await run.sleep({ hours: 1 });   // No recorded 1-hour sleep, the 5-minute sleep is unconsumed → NON-DETERMINISM ERROR
+	await run.sleep({ minutes: 5 });
+	await processOrder.start(run, input);
 }
 ```
-
-Runs that reach this sleep after the deploy sleep for 1 hour 30 minutes. A shorter duration works the same way: a run already sleeping wakes at its original time.
 
 ## Unsafe Operations (Non-Determinism Errors)
 
-The following changes cause a non-determinism error on replay. When the runtime encounters a task with no remaining memoized result — a new address, or one whose recorded results are all consumed — while unconsumed entries remain from the previous execution, it errors immediately, before the new task executes. This prevents silent data corruption.
+The following changes cause a non-determinism error on replay. When the runtime encounters a task or sleep with no remaining recorded entry — a new address, or one whose recorded entries are all consumed — while unconsumed entries remain from the previous execution, it errors immediately, before the new task executes or the new sleep starts. This prevents silent data corruption.
 
 ### Inserting Tasks
 
@@ -257,6 +255,28 @@ const processOrder = task({ name: "process-order", ... });
 const processOrder = task({ name: "handle-order", ... });
 // "process-order" entry unconsumed, "handle-order" is a new address → error
 ```
+
+### Changing Sleep Durations
+
+A sleep's address is its duration, so changing the duration of a sleep a run has recorded is like changing a task's input. On replay, the call asks for a duration the run has no record of, while the recorded sleep is still unconsumed:
+
+```typescript
+// Original: workflow is sleeping for 1 hour
+async handler(run, input) {
+	await processOrder.start(run, input);
+	await run.sleep({ hours: 1 });
+	await sendShippingUpdate.start(run, input);
+}
+
+// Refactored while sleeping — NON-DETERMINISM ERROR
+async handler(run, input) {
+	await processOrder.start(run, input);       // Returns cached result
+	await run.sleep({ hours: 1, minutes: 30 }); // No recorded 1h30m sleep, the 1-hour sleep is unconsumed → error
+	await sendShippingUpdate.start(run, input);
+}
+```
+
+Runs that have not reached the sleep yet are not affected: they record the new duration. To change the duration for runs that have already recorded the sleep, create a new workflow version.
 
 ## What to Watch Out For
 
@@ -349,85 +369,9 @@ async handler(run, input) {
 
 For non-premium runs, `applyDiscount` was never recorded. It's a new address encountered while `processOrder` is still unconsumed — the runtime errors. For premium runs, `applyDiscount` already exists in the manifest and replays normally.
 
-### Same-Named Sleeps
-
-Sleeps with the same name share a queue. Reordering, removing, or adding same-named sleeps while a workflow is in flight causes queue mismatch.
-
-**Always use different names for different sleeps:**
-
-```typescript
-// DON'T use the same name for different sleeps
-async handler(run, input) {
-	await run.sleep("delay", { minutes: 5 });
-	await run.sleep("delay", { hours: 1 });
-}
-
-// DO use different names
-async handler(run, input) {
-	await run.sleep("initial-delay", { minutes: 5 });
-	await run.sleep("cooldown", { hours: 1 });
-}
-```
-
-With different names, each sleep has its own queue and can be safely reordered, removed, or added.
-
-#### Why This Matters: Reordering
-
-```typescript
-// Original workflow
-async handler(run, input) {
-	await run.sleep("delay", { minutes: 5 }); // Workflow is sleeping here
-	await run.sleep("delay", { hours: 1 });
-	await processOrder.start(run, input);
-}
-```
-
-1. Workflow is sleeping on the first sleep (5 min)
-2. Developer swaps the order:
-
-```typescript
-// Refactored while workflow was sleeping
-async handler(run, input) {
-	await run.sleep("delay", { hours: 1 });
-	await run.sleep("delay", { minutes: 5 });
-	await processOrder.start(run, input);
-}
-```
-
-3. After 5 minutes, workflow wakes and replays
-4. First `"delay"` call asks for 1 hour, reads the first recorded sleep (5 min, done) and continues
-5. Second `"delay"` call finds no recorded sleep and sleeps 5 minutes
-6. `processOrder` runs after 10 minutes instead of 65!
-
-#### Why This Matters: Removing
-
-```typescript
-// Original workflow
-async handler(run, input) {
-	await run.sleep("delay", { minutes: 5 }); // Workflow is sleeping here
-	await run.sleep("delay", { hours: 1 });
-	await processOrder.start(run, input);
-}
-```
-
-1. Workflow is sleeping on the first sleep (5 min)
-2. Developer removes the first sleep:
-
-```typescript
-// Refactored - removed first sleep
-async handler(run, input) {
-	await run.sleep("delay", { hours: 1 }); // Reads 5min from queue!
-	await processOrder.start(run, input);
-}
-```
-
-3. After 5 minutes, workflow wakes and replays
-4. Remaining sleep reads first from queue - gets the 5 min sleep, done, and continues
-5. `processOrder` runs after 5 minutes - the 1 hour wait never happens!
-
 ### Same-Named Events
 
-Events have the same queue-based behavior as sleeps, but with an important difference: events come from external systems, so the order is inherently unpredictable.
+Events with the same name share a queue, and each wait takes the next event in it. But events come from external systems, so the order is inherently unpredictable.
 
 Two different external processes might trigger the same event type simultaneously. Your workflow code should never rely on the order of same-named events:
 
@@ -457,13 +401,15 @@ This is a design principle, not just a refactoring concern. Even without any cod
 
 4. **Keep task inputs stable** - Changing inputs produces a new address and causes non-determinism errors
 
-5. **Append, don't insert** - New tasks are safe only after all previous tasks have been consumed
+5. **Keep sleep durations stable** - A sleep's duration is its address, so changing a recorded one causes non-determinism errors
 
-6. **Prefer determinism** - While Aiki is flexible, deterministic workflows are still easier to reason about
+6. **Append, don't insert** - New tasks are safe only after all previous tasks have been consumed
+
+7. **Prefer determinism** - While Aiki is flexible, deterministic workflows are still easier to reason about
 
 ## Summary
 
-Aiki's content-addressable design enforces determinism while allowing structural flexibility that positional replay systems cannot. All safety depends on one rule: a new task can only execute when no unconsumed manifest entries remain. This makes reordering safe (same entries consumed in different order), appending safe (all entries consumed before the new task), and removal safe (fewer entries consumed, nothing new executed). Inserting tasks before unconsumed entries, changing task inputs, and renaming tasks all trigger non-determinism errors — the runtime catches these before any new task executes.
+Aiki's content-addressable design enforces determinism while allowing structural flexibility that positional replay systems cannot. All safety depends on one rule: a new task can only execute when no unconsumed manifest entries remain. This makes reordering safe (same entries consumed in different order), appending safe (all entries consumed before the new task), and removal safe (fewer entries consumed, nothing new executed). Inserting tasks before unconsumed entries, changing task inputs, renaming tasks, and changing the duration of a recorded sleep all trigger non-determinism errors — the runtime catches these before any new task executes.
 
 When in doubt, create a new workflow version.
 

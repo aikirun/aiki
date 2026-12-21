@@ -112,7 +112,7 @@ const seedRunByStatus: Record<WorkflowRunStatus, RunSeed> = {
 	queued: (deps) => seedQueuedRun(deps),
 	running: (deps) => seedClaimedRun(deps),
 	paused: (deps) => seedPausedRun(deps),
-	sleeping: (deps) => seedSleepingRun(deps, { sleepName: "cooldown", durationMs: 60_000 }),
+	sleeping: (deps) => seedSleepingRun(deps, { durationMs: 60_000 }),
 	awaiting_event: (deps) => seedAwaitingEventRun(deps, { eventName: "orderShipped" }),
 	awaiting_retry: (deps) => seedAwaitingRetryRun(deps, { nextAttemptAt: 4_000_000 }),
 	awaiting_task_retry: (deps) => seedAwaitingTaskRetryRun(deps, { nextAttemptAt: 4_000_000 }),
@@ -151,14 +151,14 @@ describe("getByIdWithState", () => {
 		withHarness(async ({ context, db, repos, publisher }) => {
 			const { runId, wakeupAt } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 90_000 }
+				{ durationMs: 90_000 }
 			);
 			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
 			await clearSleepingStateDuration(db, runId);
 
 			const row = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });
 
-			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
+			expect(row?.state).toEqual({ status: "sleeping", durationMs: 90_000, wakeupAt });
 		}));
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
@@ -235,14 +235,14 @@ describe("getByIdWithWorkflowAndState", () => {
 		withHarness(async ({ context, db, repos, publisher }) => {
 			const { runId, wakeupAt } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 90_000 }
+				{ durationMs: 90_000 }
 			);
 			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
 			await clearSleepingStateDuration(db, runId);
 
 			const row = await repos.workflowRun.getByIdWithWorkflowAndState({ namespaceId: context.namespaceId, id: runId });
 
-			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
+			expect(row?.state).toEqual({ status: "sleeping", durationMs: 90_000, wakeupAt });
 		}));
 
 	test("finds the run only under its own workflow name and version", () =>
@@ -292,7 +292,7 @@ describe("getByReferenceWithWorkflowAndState", () => {
 			const referenceId = "order-7-ref";
 			const { runId, wakeupAt, workflowName, workflowVersionId, workflowSource } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 90_000 },
+				{ durationMs: 90_000 },
 				{ options: { reference: { id: referenceId } } }
 			);
 			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
@@ -306,7 +306,7 @@ describe("getByReferenceWithWorkflowAndState", () => {
 				referenceId,
 			});
 
-			expect(row?.state).toEqual({ status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt });
+			expect(row?.state).toEqual({ status: "sleeping", durationMs: 90_000, wakeupAt });
 		}));
 
 	test("matches the reference under the requested workflow version only", () =>
@@ -585,7 +585,7 @@ describe("update", () => {
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ sleepName: "cooldown", durationMs: 60_000 }
+					{ durationMs: 60_000 }
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 				const timeoutAt = 1_000_000 as TimestampMs;
@@ -612,7 +612,7 @@ describe("update", () => {
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ sleepName: "cooldown", durationMs: 60_000 }
+					{ durationMs: 60_000 }
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 				await repos.workflowRun.incrementSignalSequence({
@@ -781,7 +781,7 @@ describe("update", () => {
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ sleepName: "cooldown", durationMs: 60_000 }
+					{ durationMs: 60_000 }
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 				const nextAttemptAt = 4_000_000 as TimestampMs;
@@ -799,7 +799,7 @@ describe("update", () => {
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ sleepName: "cooldown", durationMs: 60_000 }
+					{ durationMs: 60_000 }
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 
@@ -839,7 +839,7 @@ describe("incrementSignalSequence", () => {
 		withHarness(async ({ context, db, repos, publisher }) => {
 			const { runId, wakeupAt, revisionWhenAsleep } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 90_000 }
+				{ durationMs: 90_000 }
 			);
 			// The seed mints the sleeping transition under a frozen clock, so its id's time is the clock read wakeupAt came from.
 			await clearSleepingStateDuration(db, runId);
@@ -851,7 +851,7 @@ describe("incrementSignalSequence", () => {
 				})
 			).toEqual({
 				run: { status: "sleeping", revision: revisionWhenAsleep, signalSequence: 1 },
-				state: { status: "sleeping", sleepName: "cooldown", durationMs: 90_000, wakeupAt },
+				state: { status: "sleeping", durationMs: 90_000, wakeupAt },
 			});
 		}));
 
@@ -970,10 +970,7 @@ describe("listDueByIdsAndStatus", () => {
 			},
 			sleeping: {
 				status: "sleeping",
-				seedRun: (deps) =>
-					withFakeClock(suspendedAt, () =>
-						seedSleepingRun(deps, { sleepName: "cooldown", durationMs: dueAt - suspendedAt })
-					),
+				seedRun: (deps) => withFakeClock(suspendedAt, () => seedSleepingRun(deps, { durationMs: dueAt - suspendedAt })),
 			},
 			awaiting_retry: {
 				status: "awaiting_retry",
@@ -1684,7 +1681,7 @@ describe("bulkTransitionToQueued", () => {
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenAsleep } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 60_000 }
+				{ durationMs: 60_000 }
 			);
 
 			const queuedRuns = await repos.workflowRun.bulkTransitionToQueued(daemonContextFactory.build(), "sleeping", [
@@ -1703,7 +1700,7 @@ describe("bulkTransitionToQueued", () => {
 		withHarness(async ({ context, db, repos, publisher }) => {
 			const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cooldown", durationMs: 60_000 }
+				{ durationMs: 60_000 }
 			);
 			expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 
@@ -2018,7 +2015,7 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, wakeupAt } = await seedSleepingRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ sleepName: "cooldown", durationMs: 60_000 }
+					{ durationMs: 60_000 }
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 

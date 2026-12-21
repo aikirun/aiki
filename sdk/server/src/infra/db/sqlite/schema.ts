@@ -325,10 +325,10 @@ export const sleep = sqliteTable(
 		id: text("id").primaryKey(),
 		workflowRunId: text("workflow_run_id").notNull(),
 
-		name: text("name").notNull(),
+		name: text("name"),
 		status: text("status", { enum: SLEEP_STATUSES }).notNull(),
 
-		durationMs: integer("duration_ms"),
+		durationMs: integer("duration_ms").notNull(),
 		wakeupAt: timestampMs("wakeup_at").notNull(),
 		completedAt: timestampMs("completed_at"),
 		cancelledAt: timestampMs("cancelled_at"),

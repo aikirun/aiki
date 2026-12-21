@@ -403,7 +403,7 @@ describe("processImminentRecurringRuns", () => {
 			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "cool-down", durationMs: ONE_HOUR_MS },
+				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
 				expectedRevision: revisionWhenClaimed,
 			});
 			return { runId };
@@ -712,7 +712,7 @@ describe("processImminentRecurringRuns", () => {
 			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "cool-down", durationMs: ONE_HOUR_MS },
+				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
 				expectedRevision: revisionWhenClaimed,
 			});
 
@@ -721,7 +721,6 @@ describe("processImminentRecurringRuns", () => {
 			expect(await repos.sleep.listByWorkflowRunId(runId as WorkflowRunId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
-					name: "cool-down",
 					status: "cancelled",
 					cancelledAt: secondOccurrence,
 					completedAt: null,

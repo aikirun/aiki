@@ -409,20 +409,20 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+					state: { status: "sleeping", durationMs: 60_000 },
 					expectedRevision: revisionWhenClaimed,
 				})
 			);
 
 			expect(result).toEqual({
 				revision: revisionWhenClaimed + 1,
-				state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
+				state: { status: "sleeping", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
 				attempts: attemptsWhenClaimed,
 			});
 
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
 			expect(sleeps).toEqual([
-				expect.objectContaining({ workflowRunId: runId, name: "nap", status: "sleeping", durationMs: 60_000 }),
+				expect.objectContaining({ workflowRunId: runId, name: null, status: "sleeping", durationMs: 60_000 }),
 			]);
 
 			const run = await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId });
@@ -434,7 +434,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 						revision: result.revision,
 						attempts: result.attempts,
 					}),
-					state: { status: "sleeping", sleepName: "nap", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
+					state: { status: "sleeping", durationMs: 60_000, wakeupAt: sleepStartedAt + 60_000 },
 				})
 			);
 		}));
@@ -451,7 +451,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			const sleeping = await stateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+				state: { status: "sleeping", durationMs: 60_000 },
 				expectedRevision: revisionWhenClaimed,
 			});
 
@@ -471,9 +471,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			});
 
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
-			expect(sleeps).toEqual([
-				expect.objectContaining({ name: "nap", status: "cancelled", cancelledAt: earlyWakeupAt }),
-			]);
+			expect(sleeps).toEqual([expect.objectContaining({ status: "cancelled", cancelledAt: earlyWakeupAt })]);
 		}));
 
 	test("an early wakeup cancels only the active sleep, not prior finalized sleeps", () =>
@@ -488,7 +486,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			await stateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "nap", durationMs: 0 },
+				state: { status: "sleeping", durationMs: 0 },
 				expectedRevision: revisionWhenClaimed,
 			});
 
@@ -510,7 +508,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			await stateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+				state: { status: "sleeping", durationMs: 60_000 },
 				expectedRevision: reclaimed.revisionWhenClaimed,
 			});
 
@@ -526,13 +524,11 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
 			expect(sleeps).toEqual([
 				expect.objectContaining({
-					name: "nap",
 					status: "completed",
 					completedAt: firstSleepCompletedAt,
 					cancelledAt: null,
 				}),
 				expect.objectContaining({
-					name: "nap",
 					status: "cancelled",
 					completedAt: null,
 					cancelledAt: secondEarlyWakeupAt,
@@ -552,7 +548,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			await stateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "nap", durationMs: 60_000 },
+				state: { status: "sleeping", durationMs: 60_000 },
 				expectedRevision: revisionWhenClaimed,
 			});
 
@@ -569,7 +565,7 @@ describe("WorkflowRunStateMachine sleep lifecycle", () => {
 			// leaves that scan, so nothing ever revisits its sleep row: the cancel must finalize the
 			// sleep here, or the row stays active forever.
 			const sleeps = await repos.sleep.listByWorkflowRunId(runId);
-			expect(sleeps).toEqual([expect.objectContaining({ name: "nap", status: "cancelled", cancelledAt: cancelledAt })]);
+			expect(sleeps).toEqual([expect.objectContaining({ status: "cancelled", cancelledAt: cancelledAt })]);
 		}));
 });
 
@@ -1254,7 +1250,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "sleeping", sleepName: "restock-window", durationMs: 5_000 },
+					state: { status: "sleeping", durationMs: 5_000 },
 					expectedRevision: revisionWhenClaimed,
 				})
 			);
@@ -1485,7 +1481,7 @@ describe("WorkflowRunStateMachine outbox row", () => {
 					createStateMachine(repos).transitionState(context, {
 						type: "optimistic",
 						id: runId,
-						state: { status: "sleeping", sleepName: "cool-down", durationMs: 60_000 },
+						state: { status: "sleeping", durationMs: 60_000 },
 						expectedRevision: revisionWhenClaimed,
 					}),
 			};
@@ -1661,7 +1657,7 @@ describe("WorkflowRunStateMachine due times", () => {
 		scheduled: async ({ context, repos, publisher }) => {
 			const { runId, wakeupAt } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cool-down", durationMs: ONE_HOUR_MS }
+				{ durationMs: ONE_HOUR_MS }
 			);
 			return {
 				runId,
@@ -1705,7 +1701,7 @@ describe("WorkflowRunStateMachine due times", () => {
 					createStateMachine(repos).transitionState(context, {
 						type: "optimistic",
 						id: runId,
-						state: { status: "sleeping", sleepName: "cool-down", durationMs: ONE_HOUR_MS },
+						state: { status: "sleeping", durationMs: ONE_HOUR_MS },
 						expectedRevision: revisionWhenClaimed,
 					}),
 				dueTimesAfter: (movedAt) => ({ ...NO_DUE_TIMES, wakeupAt: movedAt + ONE_HOUR_MS }),
@@ -1801,7 +1797,7 @@ describe("WorkflowRunStateMachine due times", () => {
 		cancelled: async ({ context, repos, publisher }) => {
 			const { runId, wakeupAt } = await seedSleepingRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ sleepName: "cool-down", durationMs: ONE_HOUR_MS }
+				{ durationMs: ONE_HOUR_MS }
 			);
 			return {
 				runId,
@@ -1912,14 +1908,14 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 				stateMachine.transitionState(context, {
 					type: "optimistic",
 					id: runId,
-					state: { status: "sleeping", sleepName: "cool-down", durationMs: ONE_HOUR_MS },
+					state: { status: "sleeping", durationMs: ONE_HOUR_MS },
 					expectedRevision: revisionWhenClaimed,
 				})
 			).rejects.toThrow("transition append failed");
 			expect(writtenBeforeFailure).toEqual({
 				run: { id: runId, status: "sleeping", revision: revisionWhenClaimed + 1 },
 				outboxRow: null,
-				sleeps: [expect.objectContaining({ workflowRunId: runId, name: "cool-down", status: "sleeping" })],
+				sleeps: [expect.objectContaining({ workflowRunId: runId, status: "sleeping" })],
 			});
 
 			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual(
@@ -2084,7 +2080,7 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 			const sleepRequest: WorkflowRunTransitionStateRequestV1 = {
 				type: "optimistic",
 				id: runId,
-				state: { status: "sleeping", sleepName: "cool-down", durationMs: ONE_HOUR_MS },
+				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
 				expectedRevision: revisionWhenClaimed,
 			};
 

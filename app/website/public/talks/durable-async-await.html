@@ -383,7 +383,7 @@ await db.saveReply(textId);</code></pre>
   <pre data-mark="4"><code class="ts">export const textMessageV1 = workflow({ name: "text-message" }).v("1.0.0", {
   async handler(run, input: Text) {
     const waitMs = await msUntilWorkingHours.start(run, input.timeZone);
-    await run.sleep("until-working-hours", { milliseconds: waitMs });
+    await run.sleep({ milliseconds: waitMs });
     await sendText.start(run, { to: input.to, message: input.message });
   },
 });</code></pre>
@@ -440,7 +440,7 @@ await handle.cancel("The sender took it back"); // or drop it</code></pre>
   events: { reply: event() },
   async handler(run, input: TextWithFollowUp) {
     const waitMs = await msUntilWorkingHours.start(run, input.timeZone);
-    await run.sleep("until-working-hours", { milliseconds: waitMs });
+    await run.sleep({ milliseconds: waitMs });
     await sendText.start(run, { to: input.to, message: input.message });
 
     const reply = await run.events.reply.receive({ timeout: { hours: 24 } });

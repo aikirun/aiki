@@ -920,7 +920,7 @@ describe("recoverOverdueOutboxEntries", () => {
 				const { runId, wakeupAt } = await withFakeClock(EPOCH_MS, () =>
 					seedSleepingRun(
 						{ daemonContext: context, namespaceRequestContext, publisher, repos },
-						{ sleepName: "wait", durationMs: sleepDurationMs }
+						{ durationMs: sleepDurationMs }
 					)
 				);
 

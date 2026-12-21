@@ -294,10 +294,7 @@ describe("processDueTimers", () => {
 		},
 		sleep: async ({ context, repos, publisher }) => {
 			const { runId } = await withFakeClock(EPOCH_MS, () =>
-				seedSleepingRun(
-					{ daemonContext: context, namespaceRequestContext, repos, publisher },
-					{ sleepName: "cool-down", durationMs: 1 }
-				)
+				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 1 })
 			);
 			return {
 				runId,

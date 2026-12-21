@@ -72,11 +72,7 @@ export class NonDeterminismError extends Error {
 	public readonly attempts: number;
 	public readonly unconsumedManifestEntries: UnconsumedManifestEntries;
 
-	constructor(
-		id: WorkflowRunId,
-		attempts: number,
-		unconsumedManifestEntries: { taskIds: string[]; childWorkflowRunIds: string[] }
-	) {
+	constructor(id: WorkflowRunId, attempts: number, unconsumedManifestEntries: UnconsumedManifestEntries) {
 		super(`Replay divergence for Workflow run ${id}`);
 		this.id = id;
 		this.attempts = attempts;

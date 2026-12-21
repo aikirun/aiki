@@ -1,5 +1,6 @@
 import {
 	childWorkflowRunInfoFactory,
+	completedSleepFactory,
 	runningWorkflowRunRecordFactory,
 } from "@aikirun/testing/data-factory/workflow/run";
 import { completedTaskInfoFactory } from "@aikirun/testing/data-factory/workflow/task";
@@ -143,6 +144,71 @@ describe("createReplayManifest", () => {
 		});
 	});
 
+	describe("consumeNextSleep", () => {
+		test("returns the sleeps of a duration in order", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: {
+						"60000": [
+							completedSleepFactory.build({ id: "s1", durationMs: 60_000 }),
+							completedSleepFactory.build({ id: "s2", durationMs: 60_000 }),
+						],
+					},
+				})
+			);
+
+			expect(manifest.consumeNextSleep(60_000)?.id).toBe("s1");
+			expect(manifest.consumeNextSleep(60_000)?.id).toBe("s2");
+		});
+
+		test("returns the complete sleep", () => {
+			const sleep = completedSleepFactory.build({ id: "s1", durationMs: 60_000 });
+			const manifest = createReplayManifest(runningWorkflowRunRecordFactory.build({ sleeps: { "60000": [sleep] } }));
+
+			expect(manifest.consumeNextSleep(60_000)).toEqual(sleep);
+		});
+
+		test("returns undefined once a duration is exhausted", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: { "60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })] },
+				})
+			);
+
+			manifest.consumeNextSleep(60_000);
+			expect(manifest.consumeNextSleep(60_000)).toBeUndefined();
+		});
+
+		test("returns undefined for a duration with no sleeps", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: { "60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })] },
+				})
+			);
+
+			expect(manifest.consumeNextSleep(90_000)).toBeUndefined();
+		});
+
+		test("tracks a separate cursor per duration", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: {
+						"60000": [
+							completedSleepFactory.build({ id: "a1", durationMs: 60_000 }),
+							completedSleepFactory.build({ id: "a2", durationMs: 60_000 }),
+						],
+						"90000": [completedSleepFactory.build({ id: "b1", durationMs: 90_000 })],
+					},
+				})
+			);
+
+			expect(manifest.consumeNextSleep(60_000)?.id).toBe("a1");
+			expect(manifest.consumeNextSleep(90_000)?.id).toBe("b1");
+			expect(manifest.consumeNextSleep(60_000)?.id).toBe("a2");
+			expect(manifest.consumeNextSleep(90_000)).toBeUndefined();
+		});
+	});
+
 	describe("hasUnconsumedEntries", () => {
 		test("is false for an empty manifest", () => {
 			const manifest = createReplayManifest(runningWorkflowRunRecordFactory.build());
@@ -174,6 +240,18 @@ describe("createReplayManifest", () => {
 			expect(manifest.hasUnconsumedEntries()).toBe(false);
 		});
 
+		test("is true while sleeps remain and false once consumed", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: { "60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })] },
+				})
+			);
+
+			expect(manifest.hasUnconsumedEntries()).toBe(true);
+			manifest.consumeNextSleep(60_000);
+			expect(manifest.hasUnconsumedEntries()).toBe(false);
+		});
+
 		test("stays true until both tasks and child runs are consumed", () => {
 			const manifest = createReplayManifest(
 				runningWorkflowRunRecordFactory.build({
@@ -191,7 +269,7 @@ describe("createReplayManifest", () => {
 	});
 
 	describe("getUnconsumedEntries", () => {
-		test("lists all task and child run ids initially", () => {
+		test("lists all task, child run and sleep ids initially", () => {
 			const manifest = createReplayManifest(
 				runningWorkflowRunRecordFactory.build({
 					tasks: {
@@ -204,12 +282,17 @@ describe("createReplayManifest", () => {
 					childWorkflowRuns: {
 						[childRunAddressA]: [childWorkflowRunInfoFactory.build({ id: "c1" })],
 					},
+					sleeps: {
+						"60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })],
+						"90000": [completedSleepFactory.build({ id: "s2", durationMs: 90_000 })],
+					},
 				})
 			);
 
 			expect(manifest.getUnconsumedEntries()).toEqual({
 				taskIds: ["t1", "t2", "t3"],
 				childWorkflowRunIds: ["c1"],
+				sleepIds: ["s1", "s2"],
 			});
 		});
 
@@ -231,6 +314,7 @@ describe("createReplayManifest", () => {
 			expect(manifest.getUnconsumedEntries()).toEqual({
 				taskIds: ["t2", "t3"],
 				childWorkflowRunIds: [],
+				sleepIds: [],
 			});
 		});
 
@@ -251,6 +335,28 @@ describe("createReplayManifest", () => {
 			expect(manifest.getUnconsumedEntries()).toEqual({
 				taskIds: [],
 				childWorkflowRunIds: ["c2"],
+				sleepIds: [],
+			});
+		});
+
+		test("omits consumed sleeps", () => {
+			const manifest = createReplayManifest(
+				runningWorkflowRunRecordFactory.build({
+					sleeps: {
+						"60000": [
+							completedSleepFactory.build({ id: "s1", durationMs: 60_000 }),
+							completedSleepFactory.build({ id: "s2", durationMs: 60_000 }),
+						],
+					},
+				})
+			);
+
+			manifest.consumeNextSleep(60_000);
+
+			expect(manifest.getUnconsumedEntries()).toEqual({
+				taskIds: [],
+				childWorkflowRunIds: [],
+				sleepIds: ["s2"],
 			});
 		});
 
@@ -261,15 +367,18 @@ describe("createReplayManifest", () => {
 					childWorkflowRuns: {
 						[childRunAddressA]: [childWorkflowRunInfoFactory.build({ id: "c1" })],
 					},
+					sleeps: { "60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })] },
 				})
 			);
 
 			manifest.consumeNextTask(taskAddressA);
 			manifest.consumeNextChildWorkflowRun(childRunAddressA);
+			manifest.consumeNextSleep(60_000);
 
 			expect(manifest.getUnconsumedEntries()).toEqual({
 				taskIds: [],
 				childWorkflowRunIds: [],
+				sleepIds: [],
 			});
 		});
 	});

@@ -3,18 +3,22 @@
 import type {
 	ChildWorkflowRunInfo,
 	ReplayManifest,
+	Sleep,
 	UnconsumedManifestEntries,
 	WorkflowRunAddress,
 	WorkflowRunRecord,
 } from "@aikirun/types/workflow/run";
 import type { TaskAddress, TaskInfo } from "@aikirun/types/workflow/task";
 
-export function createReplayManifest(run: Pick<WorkflowRunRecord, "tasks" | "childWorkflowRuns">): ReplayManifest {
-	const { tasks, childWorkflowRuns } = run;
+export function createReplayManifest(
+	run: Pick<WorkflowRunRecord, "tasks" | "childWorkflowRuns" | "sleeps">
+): ReplayManifest {
+	const { tasks, childWorkflowRuns, sleeps } = run;
 
 	let totalEntries = 0;
 	const taskCountByAddress: Record<string, number> = {};
 	const childWorkflowRunCountByAddress: Record<string, number> = {};
+	const sleepCountByDuration: Record<string, number> = {};
 
 	for (const [address, tasksForAddress] of Object.entries(tasks)) {
 		taskCountByAddress[address] = tasksForAddress.length;
@@ -24,9 +28,14 @@ export function createReplayManifest(run: Pick<WorkflowRunRecord, "tasks" | "chi
 		childWorkflowRunCountByAddress[address] = childWorkflowRunsForAddress.length;
 		totalEntries += childWorkflowRunsForAddress.length;
 	}
+	for (const [durationMs, sleepsForDuration] of Object.entries(sleeps)) {
+		sleepCountByDuration[durationMs] = sleepsForDuration.length;
+		totalEntries += sleepsForDuration.length;
+	}
 
 	const nextTaskIndexByAddress: Record<string, number> = {};
 	const nextChildWorkflowRunIndexByAddress: Record<string, number> = {};
+	const nextSleepIndexByDuration: Record<string, number> = {};
 	let consumedEntries = 0;
 
 	return {
@@ -58,6 +67,20 @@ export function createReplayManifest(run: Pick<WorkflowRunRecord, "tasks" | "chi
 			return childWorkflowRun;
 		},
 
+		consumeNextSleep(durationMs: number): Sleep | undefined {
+			const sleepCount = sleepCountByDuration[durationMs] ?? 0;
+			const nextIndex = nextSleepIndexByDuration[durationMs] ?? 0;
+			if (nextIndex >= sleepCount) {
+				return undefined;
+			}
+
+			const sleep = sleeps[durationMs]![nextIndex]!;
+			nextSleepIndexByDuration[durationMs] = nextIndex + 1;
+			consumedEntries++;
+
+			return sleep;
+		},
+
 		hasUnconsumedEntries(): boolean {
 			return consumedEntries < totalEntries;
 		},
@@ -65,6 +88,7 @@ export function createReplayManifest(run: Pick<WorkflowRunRecord, "tasks" | "chi
 		getUnconsumedEntries(): UnconsumedManifestEntries {
 			const taskIds: string[] = [];
 			const childWorkflowRunIds: string[] = [];
+			const sleepIds: string[] = [];
 
 			for (const [address, taskCount] of Object.entries(taskCountByAddress)) {
 				const tasksForAddress = tasks[address]!;
@@ -84,7 +108,16 @@ export function createReplayManifest(run: Pick<WorkflowRunRecord, "tasks" | "chi
 				}
 			}
 
-			return { taskIds, childWorkflowRunIds };
+			for (const [durationMs, sleepCount] of Object.entries(sleepCountByDuration)) {
+				const sleepsForDuration = sleeps[durationMs]!;
+				const nextIndex = nextSleepIndexByDuration[durationMs] ?? 0;
+
+				for (let i = nextIndex; i < sleepCount; i++) {
+					sleepIds.push(sleepsForDuration[i]!.id);
+				}
+			}
+
+			return { taskIds, childWorkflowRunIds, sleepIds };
 		},
 	};
 }

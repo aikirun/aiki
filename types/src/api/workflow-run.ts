@@ -44,11 +44,6 @@ export interface WorkflowRunApi {
 	/** @deprecated Use `refreshClaimV1`. Kept for workers on an older SDK, and the next release removes it. */
 	claimRefreshV1: (_: WorkflowRunClaimRefreshRequestV1) => Promise<void>;
 	hasTerminatedV1: (_: WorkflowRunHasTerminatedRequestV1) => Promise<WorkflowRunHasTerminatedResponseV1>;
-	/**
-	 * @deprecated Only the workflow SDK calls this, and the next release removes it. It records how
-	 * long a sleep was asked to last, for a sleep recorded without it, when the run replays that sleep.
-	 */
-	setSleepDurationV1: (_: WorkflowRunSetSleepDurationRequestV1) => Promise<void>;
 }
 
 export interface WorkflowRunListRequestV1 {
@@ -288,11 +283,4 @@ export interface WorkflowRunHasTerminatedRequestV1 {
 
 export interface WorkflowRunHasTerminatedResponseV1 {
 	terminated: boolean;
-}
-
-export interface WorkflowRunSetSleepDurationRequestV1 {
-	id: string;
-	expectedRevision: number;
-	sleepId: string;
-	durationMs: number;
 }
