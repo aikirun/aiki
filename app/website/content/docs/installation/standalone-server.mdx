@@ -24,16 +24,44 @@ Each starts with a **migration step**, which creates Aiki's tables in the databa
 
 ### With the aiki binary
 
-Download the binary for your platform from the [latest release](https://github.com/aikirun/aiki/releases/latest). It carries the migrate, server and dashboard commands plus its own runtime. Assets are published for macOS on Apple Silicon (`aiki-darwin-arm64`) and Linux (`aiki-linux-arm64`, `aiki-linux-x64`); on any other platform use [Docker](#with-docker) or [From source](#from-source) instead.
+Download the binary for your platform and make it executable:
 
-The asset is named for its platform and downloads without the executable bit, so rename it and make it executable before putting it on your `PATH`:
+<Tabs groupId="platform" persist items={["macOS (Apple Silicon)", "Linux (x64)", "Linux (ARM)", "Other"]}>
+<Tab value="macOS (Apple Silicon)">
 
 ```bash
-mv aiki-<platform> aiki
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64
 chmod +x aiki
 ```
 
-If macOS then refuses to run it, see [Troubleshooting](#troubleshooting).
+</Tab>
+<Tab value="Linux (x64)">
+
+```bash
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64
+chmod +x aiki
+```
+
+</Tab>
+<Tab value="Linux (ARM)">
+
+```bash
+curl -fsSL -o aiki \
+  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64
+chmod +x aiki
+```
+
+</Tab>
+<Tab value="Other">
+
+There is no `aiki` binary for Windows or for Intel Macs. Use [Docker](#with-docker) or [From source](#from-source) instead.
+
+</Tab>
+</Tabs>
+
+Put it in a folder on your `PATH` to run it as `aiki`, as the commands below do.
 
 <Tabs groupId="database" persist items={["SQLite", "Postgres"]}>
 <Tab value="SQLite">
@@ -102,8 +130,6 @@ Running Postgres on the same machine as Docker? See [Troubleshooting](#troublesh
 </Tab>
 </Tabs>
 
-Compose also reads these variables from your shell or from `--env-file`. Every `docker compose` command needs `DATABASE_PROVIDER`, including `down` and `logs`, and stops with a message saying so when it's missing. A `.env` next to the compose file keeps it set for all of them.
-
 ```bash
 docker compose up -d
 ```
@@ -168,7 +194,7 @@ bun run server                                     # Terminal 1
 bun run dashboard                                  # Terminal 2
 ```
 
-Run `bun run --cwd app/server db:migrate:apply:iam` too when the server will run with authentication. The dashboard here is a dev server, and the browser calls the Aiki server directly on `localhost:9850`, with no proxy and no `AIKI_SERVER_UPSTREAM_URL` (the `.env.example` already allows the dashboard's origin through `CORS_ORIGINS`).
+Run `bun run --cwd app/server db:migrate:apply:iam` too when the server will run with authentication.
 
 ## Settings
 
@@ -213,14 +239,6 @@ const workerHandle = worker({ workflows: [orderWorkflowV1] }).start(aikiClient);
 With authentication on, the client also needs an API key: see [IAM](../guides/iam.mdx). When your app stops, stop the worker so the runs it is executing can finish: see [Graceful Shutdown](../core-concepts/workers.md#graceful-shutdown).
 
 ## Troubleshooting
-
-**macOS won't run the binary.** macOS quarantines anything downloaded with a browser. Clear the quarantine, using the name you gave the binary:
-
-```bash
-xattr -c aiki
-```
-
-Downloads fetched with `curl` are not quarantined.
 
 **The server can't reach your database.** The server runs in a container, so `localhost` in the `DATABASE_URL` you set names that container, not your machine. When Postgres runs on your machine, use `host.docker.internal` as the host:
 

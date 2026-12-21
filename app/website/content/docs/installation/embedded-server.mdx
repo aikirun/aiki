@@ -32,14 +32,14 @@ SQLite needs no driver: Aiki uses the SQLite built into Node.js and Bun.
 @aikirun/workflow @aikirun/client @aikirun/worker @aikirun/server @aikirun/memory postgres
 ```
 
-`postgres` is the Postgres driver. `@aikirun/server` declares it as an optional peer dependency, so your package manager doesn't install it on its own.
+`postgres` is the Postgres driver.
 
 </Tab>
 </Tabs>
 
 ## Apply the schema migration
 
-The server needs Aiki's tables in your database before it starts. The `aiki-server` command, which comes with `@aikirun/server`, creates them. (Running the [standalone server](./standalone-server.mdx) instead? Its migration step depends on how you run it.)
+The server needs Aiki's tables in your database before it starts. The `aiki-server` command, which comes with `@aikirun/server`, creates them.
 
 Put the database settings in a `.env` file:
 
@@ -157,7 +157,7 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 ```
 
-`workerHandle.stop()` stops the worker taking new runs and waits for the ones it is executing to finish, up to `gracefulShutdownTimeoutMs` (5 seconds by default). A run still executing after that resumes on another worker once its claim goes stale. `process.exit(0)` ends the process even when something else, such as an HTTP server, would keep it running.
+`workerHandle.stop()` stops the worker taking new runs and waits for the ones it is executing to finish, up to `gracefulShutdownTimeoutMs` (5 seconds by default). `process.exit(0)` ends the process even when something else, such as an HTTP server, would keep it running.
 
 ## Next Steps
 
