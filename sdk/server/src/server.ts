@@ -2,7 +2,6 @@ import { settleWithin } from "@aikirun/lib/async";
 import type { CreateConfigProvider, CreatePassiveConfigProvider } from "@aikirun/lib/config";
 import { consoleLogger, type Logger } from "@aikirun/lib/logger";
 import type { Iam } from "@aikirun/types/iam";
-import type { CreateCache } from "@aikirun/types/infra/cache";
 import type { CreateDatabase } from "@aikirun/types/infra/db";
 import type { CreatePublisher } from "@aikirun/types/infra/queue";
 import type { CreateTimerPriorityQueue } from "@aikirun/types/infra/timer";
@@ -17,10 +16,6 @@ import type {
 
 export interface ServerHandlerParams {
 	iam?: Iam;
-	/**
-	 * @deprecated The server does not use it. To cache API key lookups, pass the cache to `iam()` from `@aikirun/iam`.
-	 */
-	cache?: CreateCache;
 	config?: ServerHandlerConfigOverrides | CreatePassiveConfigProvider<ServerHandlerConfig>;
 }
 
@@ -62,15 +57,6 @@ export function server(params: ServerParams): Server {
 			}
 			return (async () => {
 				createHandlerPromise ??= (async () => {
-					if (params.handler?.cache !== undefined) {
-						logger.warn(
-							"A deprecated server param is set; it has no effect, and it will be removed in the next release",
-							{
-								"aiki.deprecatedServerParam": "handler.cache",
-							}
-						);
-					}
-
 					try {
 						const db = await params.db();
 
