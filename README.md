@@ -5,7 +5,6 @@
 <h3 align="center">Durable execution engine</h3>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/status-beta-yellowgreen" alt="Status">
   <a href="https://www.npmjs.com/org/aikirun"><img src="https://img.shields.io/npm/v/@aikirun/workflow?label=npm" alt="npm version"></a>
   <a href="https://aiki.run/docs"><img src="https://img.shields.io/badge/docs-aiki.run-764ba2" alt="Docs"></a>
   <a href="https://discord.aiki.run"><img src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
@@ -248,7 +247,7 @@ See [Installation](https://aiki.run/docs/installation) to set Aiki up in your pr
 
 ## Stability
 
-Aiki is in beta. The SDK is stable, and breaking changes will get a deprecation path.
+When an API changes, the old form usually keeps working for one release, with a warning, and the [changelog](CHANGELOG.md) shows how to upgrade.
 
 Upgrade `@aikirun/*` packages together — they share a version, and a mixed set will not compile.
 
