@@ -2,7 +2,11 @@ import { asConfigProvider, type CreateConfigProvider, dynamicConfigProvider } fr
 import { merge } from "@aikirun/lib/object";
 
 import { defaultServerRuntimeConfig } from "./defaults";
-import { migrateDeprecatedConfigKeys, serverRuntimeConfigDeprecations } from "./deprecated-config";
+import {
+	type ConfigDeprecation,
+	migrateDeprecatedConfigKeys,
+	serverRuntimeConfigDeprecations,
+} from "./deprecated-config";
 import type { ServerRuntimeConfig, ServerRuntimeConfigOverrides } from "./schema";
 
 /**
@@ -12,13 +16,24 @@ import type { ServerRuntimeConfig, ServerRuntimeConfigOverrides } from "./schema
 export function staticRuntimeConfigProvider(
 	overrides?: ServerRuntimeConfigOverrides
 ): CreateConfigProvider<ServerRuntimeConfig> {
+	return staticRuntimeConfigProviderWithDeprecations({ overrides, deprecations: serverRuntimeConfigDeprecations });
+}
+
+export function staticRuntimeConfigProviderWithDeprecations(params: {
+	overrides: ServerRuntimeConfigOverrides | undefined;
+	deprecations: readonly ConfigDeprecation[];
+}): CreateConfigProvider<ServerRuntimeConfig> {
+	const { overrides, deprecations } = params;
 	return ({ logger }) => {
-		const config = merge(
-			defaultServerRuntimeConfig,
-			migrateDeprecatedConfigKeys({ overrides, deprecations: serverRuntimeConfigDeprecations, logger })
-		);
+		const config = merge(defaultServerRuntimeConfig, migrateDeprecatedConfigKeys({ overrides, deprecations, logger }));
 		return asConfigProvider(() => config);
 	};
+}
+
+interface DynamicRuntimeConfigProviderParams {
+	initial?: ServerRuntimeConfigOverrides;
+	refresh: () => ServerRuntimeConfigOverrides | Promise<ServerRuntimeConfigOverrides>;
+	refreshIntervalMs: number;
 }
 
 /**
@@ -28,29 +43,27 @@ export function staticRuntimeConfigProvider(
  * so a setting that `refresh` stops returning goes back to its `initial` or default value.
  * Every refresh runs in the background, and a failed refresh keeps the current snapshot.
  */
-export function dynamicRuntimeConfigProvider(params: {
-	initial?: ServerRuntimeConfigOverrides;
-	refresh: () => ServerRuntimeConfigOverrides | Promise<ServerRuntimeConfigOverrides>;
-	refreshIntervalMs: number;
-}): CreateConfigProvider<ServerRuntimeConfig> {
+export function dynamicRuntimeConfigProvider(
+	params: DynamicRuntimeConfigProviderParams
+): CreateConfigProvider<ServerRuntimeConfig> {
+	return dynamicRuntimeConfigProviderWithDeprecations({ ...params, deprecations: serverRuntimeConfigDeprecations });
+}
+
+export function dynamicRuntimeConfigProviderWithDeprecations(
+	params: DynamicRuntimeConfigProviderParams & { deprecations: readonly ConfigDeprecation[] }
+): CreateConfigProvider<ServerRuntimeConfig> {
+	const { deprecations } = params;
 	return (context) => {
 		const { logger } = context;
 		const initialConfig = merge(
 			defaultServerRuntimeConfig,
-			migrateDeprecatedConfigKeys({
-				overrides: params.initial,
-				deprecations: serverRuntimeConfigDeprecations,
-				logger,
-			})
+			migrateDeprecatedConfigKeys({ overrides: params.initial, deprecations, logger })
 		);
 		return dynamicConfigProvider({
 			initial: initialConfig,
 			refresh: params.refresh,
 			applyOverrides: (overrides) =>
-				merge(
-					initialConfig,
-					migrateDeprecatedConfigKeys({ overrides, deprecations: serverRuntimeConfigDeprecations, logger })
-				),
+				merge(initialConfig, migrateDeprecatedConfigKeys({ overrides, deprecations, logger })),
 			refreshIntervalMs: params.refreshIntervalMs,
 		})(context);
 	};

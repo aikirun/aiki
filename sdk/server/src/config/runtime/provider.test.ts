@@ -2,54 +2,68 @@ import { createBinaryLatch } from "@aikirun/lib/async";
 import { noopLogger } from "@aikirun/lib/logger";
 import { describe, expect, test } from "vitest";
 
-import { dynamicRuntimeConfigProvider, staticRuntimeConfigProvider } from "./provider";
+import type { ConfigDeprecation } from "./deprecated-config";
+import {
+	dynamicRuntimeConfigProvider,
+	dynamicRuntimeConfigProviderWithDeprecations,
+	staticRuntimeConfigProviderWithDeprecations,
+} from "./provider";
 import type { ServerRuntimeConfigOverrides } from "./schema";
 
-describe("staticRuntimeConfigProvider", () => {
-	test("reads maxOccurrencesPerSchedule as maxOccurrencesCaughtUpPerSchedulePerPass", () => {
-		const provider = staticRuntimeConfigProvider({
-			daemons: { imminentRecurringRuns: { maxOccurrencesPerSchedule: 5 } },
+const setGracefulShutdownTimeout: ConfigDeprecation = (overrides) => ({
+	...overrides,
+	gracefulShutdownTimeoutMs: 10_000,
+});
+
+describe("staticRuntimeConfigProviderWithDeprecations", () => {
+	test("runs the deprecations on its overrides", () => {
+		const provider = staticRuntimeConfigProviderWithDeprecations({
+			overrides: { gracefulShutdownTimeoutMs: 20_000 },
+			deprecations: [setGracefulShutdownTimeout],
 		})({ logger: noopLogger, signal: AbortSignal.abort() });
 
-		expect(provider.config.daemons.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass).toBe(5);
+		expect(provider.config.gracefulShutdownTimeoutMs).toBe(10_000);
 	});
 });
 
-describe("dynamicRuntimeConfigProvider", () => {
-	test("reads maxOccurrencesPerSchedule in initial as maxOccurrencesCaughtUpPerSchedulePerPass", () => {
-		const provider = dynamicRuntimeConfigProvider({
-			initial: { daemons: { imminentRecurringRuns: { maxOccurrencesPerSchedule: 5 } } },
+describe("dynamicRuntimeConfigProviderWithDeprecations", () => {
+	test("runs the deprecations on initial", () => {
+		const provider = dynamicRuntimeConfigProviderWithDeprecations({
+			initial: { gracefulShutdownTimeoutMs: 20_000 },
 			refresh: () => ({}),
 			refreshIntervalMs: 60_000,
+			deprecations: [setGracefulShutdownTimeout],
 		})({ logger: noopLogger, signal: AbortSignal.abort() });
 
-		expect(provider.config.daemons.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass).toBe(5);
+		expect(provider.config.gracefulShutdownTimeoutMs).toBe(10_000);
 	});
 
-	test("reads maxOccurrencesPerSchedule from refresh as maxOccurrencesCaughtUpPerSchedulePerPass, over its value in initial", async () => {
+	test("runs the deprecations on what refresh returns", async () => {
 		const abortController = new AbortController();
 		let refreshCount = 0;
 		const refreshApplied = createBinaryLatch();
 
-		const provider = dynamicRuntimeConfigProvider({
-			initial: { daemons: { imminentRecurringRuns: { maxOccurrencesCaughtUpPerSchedulePerPass: 5 } } },
+		const provider = dynamicRuntimeConfigProviderWithDeprecations({
 			refresh: () => {
 				// The loop calls refresh again only after it applied the previous result.
 				refreshCount++;
 				if (refreshCount >= 2) {
 					refreshApplied.signal();
 				}
-				return { daemons: { imminentRecurringRuns: { maxOccurrencesPerSchedule: 10 } } };
+				return { gracefulShutdownTimeoutMs: 30_000 };
 			},
 			refreshIntervalMs: 1,
+			deprecations: [setGracefulShutdownTimeout],
 		})({ logger: noopLogger, signal: abortController.signal });
 
 		await refreshApplied.wait();
-		expect(provider.config.daemons.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass).toBe(10);
+		expect(provider.config.gracefulShutdownTimeoutMs).toBe(10_000);
 
 		abortController.abort();
 	});
+});
 
+describe("dynamicRuntimeConfigProvider", () => {
 	test("sets a config key back to its initial value once refresh stops returning it", async () => {
 		const abortController = new AbortController();
 		const refreshedOverrides: ServerRuntimeConfigOverrides[] = [{ gracefulShutdownTimeoutMs: 30_000 }, {}];

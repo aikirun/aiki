@@ -10,11 +10,11 @@ import { createDaemonHarness } from "./testing/harness";
 const withHarness = createDaemonHarness();
 
 describe("startRuntime", () => {
-	test("warns that a deprecated key in a custom provider's config is ignored", () =>
+	test("warns that a removed key in a custom provider's config is ignored", () =>
 		withHarness(async ({ db }) => {
 			const warn = vi.fn();
 			const logger: Logger = { ...noopLogger, warn, child: () => logger };
-			const configWithDeprecatedKey = {
+			const configWithRemovedKey = {
 				...defaultServerRuntimeConfig,
 				daemons: {
 					...defaultServerRuntimeConfig.daemons,
@@ -30,7 +30,7 @@ describe("startRuntime", () => {
 				logger,
 				signal: AbortSignal.abort(),
 				timerPriorityQueue: inMemoryTimerPriorityQueue(),
-				config: () => asConfigProvider(() => configWithDeprecatedKey),
+				config: () => asConfigProvider(() => configWithRemovedKey),
 			});
 			await daemonsPromise;
 
