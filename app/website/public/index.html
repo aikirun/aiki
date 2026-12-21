@@ -130,7 +130,7 @@
 
   /* Sections */
   .sec { padding-bottom: 112px; }
-  .sec-head { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px 44px; align-items: end; margin-bottom: 36px; }
+  .sec-head { display: flex; flex-direction: column; gap: 16px; margin-bottom: 36px; }
   h2 { margin: 0; font-size: clamp(28px, 5.8vw, 40px); line-height: 1.06; letter-spacing: -0.036em; font-weight: 800; text-wrap: balance; }
   .sec-lead { margin: 0; font-size: 16.5px; line-height: 1.62; color: var(--muted); max-width: 62ch; text-wrap: pretty; }
   h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.018em; }
@@ -154,7 +154,7 @@
 
   /* Where it runs: two shapes, side by side, at the same weight, then the database. */
   .store { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px 44px; align-items: center; margin-top: 16px; }
-  @media (min-width: 820px) { .store { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+  @media (min-width: 820px) { .store { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } .dbs { justify-content: flex-end; } }
   .dbs { display: flex; flex-wrap: wrap; gap: 10px; }
   .db { font-family: var(--mono); font-size: 15px; padding: 12px 16px; border-radius: 9px; background: #ffffff; border: 1px solid rgba(23,23,26,0.16); color: var(--ink); white-space: nowrap; }
   .shapes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -175,6 +175,13 @@
     .topo { flex-direction: column; }
     .topo .arrow { transform: rotate(90deg); }
     .stack { flex-direction: row; }
+  }
+  /* On wide screens the panels have room, so the diagrams grow to fill them. */
+  @media (min-width: 1100px) {
+    .topo { gap: 12px; font-size: 15px; }
+    .node { padding: 10px 13px; }
+    .app-box-label { font-size: 12px; }
+    .arrow { font-size: 19px; }
   }
 
   /* Dashboard, Cloud, Quick Start */
