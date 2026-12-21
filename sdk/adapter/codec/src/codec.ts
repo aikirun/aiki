@@ -16,9 +16,6 @@ export type CreateNamedCodec<Encoded = unknown> = CreateCodec<Encoded> & {
 	readonly otherCodecNames?: readonly string[];
 };
 
-/** @deprecated Use {@link CreateNamedCodec}. */
-export type NamedCreateCodec<Encoded = unknown> = CreateNamedCodec<Encoded>;
-
 export type CreateCombinedCodec<Writers extends CreateNamedCodec[], Encoded> =
 	Extract<Writers[number], CreateEncryptingCodec<unknown>> extends never
 		? CreateNamedCodec<Encoded>
