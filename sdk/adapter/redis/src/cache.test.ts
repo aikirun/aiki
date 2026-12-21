@@ -49,4 +49,26 @@ describe("redisCache.invalidate", () => {
 		expect(maxInFlight).toBeLessThanOrEqual(50);
 		expect(maxInFlight).toBeGreaterThan(1);
 	});
+
+	test("tries every key when some DELs fail, throws the first failure and logs the rest", async () => {
+		const errors: unknown[] = [];
+		const redis = {
+			del: async (key: string) => {
+				if (key !== "api_key:hash-b" && key !== "api_key:hash-c") {
+					return 1;
+				}
+				throw new Error(`failed ${key}`);
+			},
+		} as unknown as Redis;
+		const logger = {
+			...noopLogger,
+			error: (...args: [string, Record<string, unknown>?]) => errors.push(args[1]?.err),
+		};
+		const cache = redisCache(redis)({ keyPrefix: "api_key:", logger });
+
+		await expect(cache.invalidate(["hash-a", "hash-b", "hash-c"])).rejects.toThrow("failed api_key:hash-b");
+
+		expect(errors).toHaveLength(1);
+		expect((errors[0] as Error).message).toBe("failed api_key:hash-c");
+	});
 });
