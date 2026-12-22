@@ -24,33 +24,30 @@ Each starts with a **migration step**, which creates Aiki's tables in the databa
 
 ### With the aiki binary
 
-Download the binary for your platform and make it executable:
+Download the binary for your platform. This puts an executable named `aiki` in the current folder:
 
 <Tabs groupId="platform" persist items={["macOS (Apple Silicon)", "Linux (x64)", "Linux (ARM)", "Other"]}>
 <Tab value="macOS (Apple Silicon)">
 
 ```bash
-curl -fsSL -o aiki \
-  https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64
-chmod +x aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64.tar.gz \
+  | tar -xz
 ```
 
 </Tab>
 <Tab value="Linux (x64)">
 
 ```bash
-curl -fsSL -o aiki \
-  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64
-chmod +x aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64.tar.gz \
+  | tar -xz
 ```
 
 </Tab>
 <Tab value="Linux (ARM)">
 
 ```bash
-curl -fsSL -o aiki \
-  https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64
-chmod +x aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64.tar.gz \
+  | tar -xz
 ```
 
 </Tab>
