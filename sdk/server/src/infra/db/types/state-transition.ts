@@ -1,6 +1,4 @@
 export type {
-	ScheduleStateTransitionRow,
-	ScheduleStateTransitionRowInsert,
 	StateTransitionRepository,
 	StateTransitionRow,
 	StateTransitionRowInsert,

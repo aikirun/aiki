@@ -1,5 +1,10 @@
 import type { OpaquePayload } from "@aikirun/types/payload";
-import { SCHEDULE_OVERLAP_POLICIES, SCHEDULE_STATUSES, SCHEDULE_TYPES } from "@aikirun/types/schedule";
+import {
+	SCHEDULE_OVERLAP_POLICIES,
+	SCHEDULE_STATUSES,
+	SCHEDULE_TYPES,
+	type ScheduleState,
+} from "@aikirun/types/schedule";
 import { WORKFLOW_SOURCES } from "@aikirun/types/workflow";
 import {
 	EVENT_WAIT_STATUSES,
@@ -129,6 +134,32 @@ export const schedule = pgTable(
 		check(
 			"chk_schedule_spec_matches_type",
 			sql`(${table.type} = 'cron' AND ${table.cronExpression} IS NOT NULL AND ${table.intervalMs} IS NULL) OR (${table.type} = 'interval' AND ${table.intervalMs} > 0 AND ${table.cronExpression} IS NULL AND ${table.cronTimezone} IS NULL)`
+		),
+	]
+);
+
+export const scheduleStateTransition = pgTable(
+	"schedule_state_transition",
+	{
+		id: text("id").primaryKey(),
+		scheduleId: text("schedule_id").notNull(),
+		status: text("status")
+			.notNull()
+			.generatedAlwaysAs((): SQL => sql`${scheduleStateTransition.state}->>'status'`),
+		revision: integer("revision").notNull(),
+		state: jsonb("state").$type<ScheduleState>().notNull(),
+		createdAt: timestampMs("created_at").notNull().default(sql`now()`),
+	},
+	(table) => [
+		foreignKey({
+			name: "fk_schedule_state_transition_schedule",
+			columns: [table.scheduleId],
+			foreignColumns: [schedule.id],
+		}),
+		index("idx_schedule_state_transition_schedule_id").on(table.scheduleId, table.revision, table.id),
+		check(
+			"chk_schedule_state_transition_status",
+			sql`${table.status} = ANY(enum_range(NULL::schedule_status)::text[])`
 		),
 	]
 );
@@ -269,6 +300,7 @@ export const stateTransition = pgTable(
 		workflowRunId: text("workflow_run_id"),
 		type: stateTransitionTypeEnum("type").notNull(),
 		taskId: text("task_id"),
+		// Only servers from before schedule_state_transition existed write schedule rows here. Nothing reads them.
 		scheduleId: text("schedule_id"),
 		status: text("status")
 			.notNull()

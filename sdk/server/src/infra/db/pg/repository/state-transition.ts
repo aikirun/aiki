@@ -1,14 +1,9 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
-import type { ScheduleState } from "@aikirun/types/schedule";
 import type { WorkflowRunState } from "@aikirun/types/workflow/run";
 import type { TaskState } from "@aikirun/types/workflow/task";
 import { and, count, eq, inArray, max, sql } from "drizzle-orm";
 
-import {
-	toRunOwnedStateTransitionRow,
-	toScheduleStateTransitionRow,
-	toStateTransitionRow,
-} from "../../lib/state-transition-row";
+import { toStateTransitionRow } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
 import { stateTransition } from "../schema";
 
@@ -22,7 +17,6 @@ export type WorkflowRunStateTransitionRow = Omit<StateTransitionRowSelect, Entit
 	attempt: number;
 	taskId: null;
 	taskSequence: null;
-	scheduleId: null;
 	state: WorkflowRunState;
 };
 export type TaskStateTransitionRow = Omit<StateTransitionRowSelect, EntityColumn> & {
@@ -31,19 +25,9 @@ export type TaskStateTransitionRow = Omit<StateTransitionRowSelect, EntityColumn
 	attempt: number;
 	taskId: string;
 	taskSequence: number;
-	scheduleId: null;
 	state: TaskState;
 };
-export type ScheduleStateTransitionRow = Omit<StateTransitionRowSelect, EntityColumn> & {
-	type: "schedule";
-	workflowRunId: null;
-	attempt: null;
-	taskId: null;
-	taskSequence: null;
-	scheduleId: string;
-	state: ScheduleState;
-};
-export type StateTransitionRow = WorkflowRunStateTransitionRow | TaskStateTransitionRow | ScheduleStateTransitionRow;
+export type StateTransitionRow = WorkflowRunStateTransitionRow | TaskStateTransitionRow;
 
 export type WorkflowRunStateTransitionRowInsert = Omit<_StateTransitionRowInsert, EntityColumn> & {
 	type: "workflow_run";
@@ -59,15 +43,7 @@ export type TaskStateTransitionRowInsert = Omit<_StateTransitionRowInsert, Entit
 	taskSequence: number;
 	state: TaskState;
 };
-export type ScheduleStateTransitionRowInsert = Omit<_StateTransitionRowInsert, EntityColumn> & {
-	type: "schedule";
-	scheduleId: string;
-	state: ScheduleState;
-};
-export type StateTransitionRowInsert =
-	| WorkflowRunStateTransitionRowInsert
-	| TaskStateTransitionRowInsert
-	| ScheduleStateTransitionRowInsert;
+export type StateTransitionRowInsert = WorkflowRunStateTransitionRowInsert | TaskStateTransitionRowInsert;
 
 export const createStateTransitionRepository = (db: PgDb) => ({
 	async append(input: StateTransitionRowInsert): Promise<void> {
@@ -108,7 +84,7 @@ export const createStateTransitionRepository = (db: PgDb) => ({
 		limit = 50,
 		offset = 0,
 		sort?: { order: "asc" | "desc" }
-	): Promise<{ rows: Array<WorkflowRunStateTransitionRow | TaskStateTransitionRow>; total: number }> {
+	): Promise<{ rows: StateTransitionRow[]; total: number }> {
 		const sortOrder = sql.raw(sort?.order ?? "desc");
 
 		const [rows, countResult] = await Promise.all([
@@ -130,29 +106,7 @@ export const createStateTransitionRepository = (db: PgDb) => ({
 			db.select({ count: count() }).from(stateTransition).where(eq(stateTransition.workflowRunId, runId)),
 		]);
 
-		return { rows: rows.map(toRunOwnedStateTransitionRow), total: countResult[0]?.count ?? 0 };
-	},
-
-	async listByScheduleId(
-		scheduleId: string,
-		limit = 50,
-		offset = 0,
-		sort?: { order: "asc" | "desc" }
-	): Promise<{ rows: ScheduleStateTransitionRow[]; total: number }> {
-		const sortOrder = sql.raw(sort?.order ?? "desc");
-
-		const [rows, countResult] = await Promise.all([
-			db
-				.select()
-				.from(stateTransition)
-				.where(eq(stateTransition.scheduleId, scheduleId))
-				.orderBy(sql`${stateTransition.revision} ${sortOrder}`, sql`${stateTransition.id} ${sortOrder}`)
-				.limit(limit)
-				.offset(offset),
-			db.select({ count: count() }).from(stateTransition).where(eq(stateTransition.scheduleId, scheduleId)),
-		]);
-
-		return { rows: rows.map(toScheduleStateTransitionRow), total: countResult[0]?.count ?? 0 };
+		return { rows: rows.map(toStateTransitionRow), total: countResult[0]?.count ?? 0 };
 	},
 });
 

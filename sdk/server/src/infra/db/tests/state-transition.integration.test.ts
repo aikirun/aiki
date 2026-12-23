@@ -4,11 +4,9 @@ import type { TaskState } from "@aikirun/types/workflow/task";
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
-import { createScheduleService } from "../../../service/schedule";
 import { createWorkflowRunStateMachine } from "../../../service/state-machine/workflow-run";
 import { createServiceHarness } from "../../../testing/harness";
 import { seedClaimedRun, seedCompletedRun, seedScheduledRun } from "../../../testing/seed/run";
-import { seedActiveSchedule } from "../../../testing/seed/schedule";
 import {
 	seedAwaitingTaskRetryRun,
 	seedCompletedTask,
@@ -44,18 +42,6 @@ async function getTaskLatestTransitionId(
 	return row.latestStateTransitionId;
 }
 
-async function getScheduleLatestTransitionId(
-	repos: Repositories,
-	namespaceId: NamespaceId,
-	scheduleId: string
-): Promise<string> {
-	const row = await repos.schedule.get(namespaceId, { id: scheduleId });
-	if (!row) {
-		throw new Error(`Schedule not found: ${scheduleId}`);
-	}
-	return row.latestStateTransitionId;
-}
-
 describe("state transition repository getById", () => {
 	test("returns null for an unknown id", () =>
 		withHarness(async ({ repos }) => {
@@ -76,7 +62,6 @@ describe("state transition repository getById", () => {
 					workflowRunId: runId,
 					attempt: 1,
 					taskId: null,
-					scheduleId: null,
 					status: "running",
 					state: { status: "running" },
 				})
@@ -95,28 +80,8 @@ describe("state transition repository getById", () => {
 					taskId: taskInfo.id,
 					workflowRunId: runId,
 					attempt: 1,
-					scheduleId: null,
 					status: "running",
 					state: { status: "running" },
-				})
-			);
-		}));
-
-	test("returns a schedule's transition", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			const transitionId = await getScheduleLatestTransitionId(repos, context.namespaceId, schedule.id);
-
-			expect(await repos.stateTransition.getById(transitionId)).toEqual(
-				expect.objectContaining({
-					id: transitionId,
-					type: "schedule",
-					scheduleId: schedule.id,
-					workflowRunId: null,
-					attempt: null,
-					taskId: null,
-					status: "active",
-					state: { status: "active", reason: "activated" },
 				})
 			);
 		}));
@@ -229,18 +194,11 @@ describe("state transition repository getByIds", () => {
 	test("returns each known id's transition, whatever its type, and ignores unknown ids", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
 			const runTransitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 			const taskTransitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
-			const scheduleTransitionId = await getScheduleLatestTransitionId(repos, context.namespaceId, schedule.id);
 			const absentTransitionId = ulid();
 
-			const rows = await repos.stateTransition.getByIds([
-				runTransitionId,
-				taskTransitionId,
-				scheduleTransitionId,
-				absentTransitionId,
-			]);
+			const rows = await repos.stateTransition.getByIds([runTransitionId, taskTransitionId, absentTransitionId]);
 
 			expect([...rows].sort(orderById)).toEqual(
 				[
@@ -250,7 +208,6 @@ describe("state transition repository getByIds", () => {
 						workflowRunId: runId,
 						attempt: 1,
 						taskId: null,
-						scheduleId: null,
 						status: "running",
 						state: { status: "running" },
 					},
@@ -260,19 +217,8 @@ describe("state transition repository getByIds", () => {
 						workflowRunId: runId,
 						attempt: 1,
 						taskId: taskInfo.id,
-						scheduleId: null,
 						status: "running",
 						state: { status: "running" },
-					},
-					{
-						id: scheduleTransitionId,
-						type: "schedule",
-						workflowRunId: null,
-						attempt: null,
-						taskId: null,
-						scheduleId: schedule.id,
-						status: "active",
-						state: { status: "active", reason: "activated" },
 					},
 				]
 					.sort(orderById)
@@ -422,94 +368,6 @@ describe("state transition repository listByRunId", () => {
 
 			expect(await repos.stateTransition.listByRunId(runId)).toEqual({
 				rows: [expect.objectContaining({ workflowRunId: runId, status: "scheduled" })],
-				total: 1,
-			});
-		}));
-});
-
-describe("state transition repository listByScheduleId", () => {
-	test("lists the schedule's transitions newest first with the total", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			const scheduleService = createScheduleService({ repos });
-			await scheduleService.pauseSchedule(context.namespaceId, schedule.id);
-
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
-				rows: [
-					expect.objectContaining({ type: "schedule", scheduleId: schedule.id, state: { status: "paused" } }),
-					expect.objectContaining({
-						type: "schedule",
-						scheduleId: schedule.id,
-						state: { status: "active", reason: "activated" },
-					}),
-				],
-				total: 2,
-			});
-		}));
-
-	test("lists oldest first when asked", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			const scheduleService = createScheduleService({ repos });
-			await scheduleService.pauseSchedule(context.namespaceId, schedule.id);
-
-			expect(await repos.stateTransition.listByScheduleId(schedule.id, 50, 0, { order: "asc" })).toEqual({
-				rows: [
-					expect.objectContaining({ scheduleId: schedule.id, state: { status: "active", reason: "activated" } }),
-					expect.objectContaining({ scheduleId: schedule.id, state: { status: "paused" } }),
-				],
-				total: 2,
-			});
-		}));
-
-	test("pages by limit and offset and still reports the full total", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			const scheduleService = createScheduleService({ repos });
-			await scheduleService.pauseSchedule(context.namespaceId, schedule.id);
-			await scheduleService.resumeSchedule(context.namespaceId, schedule.id);
-
-			expect(await repos.stateTransition.listByScheduleId(schedule.id, 1, 1)).toEqual({
-				rows: [expect.objectContaining({ scheduleId: schedule.id, state: { status: "paused" } })],
-				total: 3,
-			});
-		}));
-
-	test("lists a transition by its revision even when its id is older", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			const scheduleService = createScheduleService({ repos });
-			await scheduleService.pauseSchedule(context.namespaceId, schedule.id);
-			const pausedRow = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			if (!pausedRow) {
-				throw new Error(`Schedule not found: ${schedule.id}`);
-			}
-			const olderResumeTransitionId = ulid(Date.now() - ONE_MINUTE);
-			await repos.stateTransition.append({
-				id: olderResumeTransitionId,
-				type: "schedule",
-				scheduleId: schedule.id,
-				revision: pausedRow.revision + 1,
-				state: { status: "active", reason: "resumed" },
-			});
-
-			expect(await repos.stateTransition.listByScheduleId(schedule.id, 50, 0, { order: "asc" })).toEqual({
-				rows: [
-					expect.objectContaining({ state: { status: "active", reason: "activated" } }),
-					expect.objectContaining({ state: { status: "paused" } }),
-					expect.objectContaining({ id: olderResumeTransitionId }),
-				],
-				total: 3,
-			});
-		}));
-
-	test("leaves out other schedules' transitions", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			await seedActiveSchedule({ repos, namespaceRequestContext: context }, { workflowName: "reconcile-ledger" });
-
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
-				rows: [expect.objectContaining({ scheduleId: schedule.id, state: { status: "active", reason: "activated" } })],
 				total: 1,
 			});
 		}));

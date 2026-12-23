@@ -1322,7 +1322,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					{ spec: everyMinute, referenceId: "invoices-eu-west" }
 				);
 				const scheduleBefore = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-				const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+				const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 				const workflowRunInput = { region: "eu-west" };
 				const request = {
 					workflowName: "send-invoices",
@@ -1343,7 +1343,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 				).rejects.toThrow(ScheduleConflictError);
 
 				expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(scheduleBefore);
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 			}));
 
 		test(`activating another definition under the ${status} schedule's reference id with return_existing returns the schedule untouched`, () =>
@@ -1354,7 +1354,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 					{ spec: everyMinute, referenceId: "invoices-eu-west" }
 				);
 				const scheduleBefore = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-				const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+				const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 				const workflowRunInput = { region: "eu-west" };
 				const request = {
 					workflowName: "send-invoices",
@@ -1374,7 +1374,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 
 				expect(returnedSchedule).toEqual(expect.objectContaining({ id: schedule.id, status, spec: everyMinute }));
 				expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(scheduleBefore);
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 			}));
 	}
 
@@ -1513,7 +1513,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, request);
 			const scheduleBefore = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+			const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 			// Two periods on
 			const { schedule: returnedSchedule } = await withFakeClock(schedule.nextRunAt + 120_000, () =>
@@ -1522,7 +1522,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 
 			expect(returnedSchedule).toEqual(expect.objectContaining({ id: schedule.id, referenceId: "invoices-eu-west" }));
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(scheduleBefore);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 		}));
 
 	test("activating a paused schedule again by its reference id leaves the schedule and its history untouched", () =>
@@ -1544,7 +1544,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, request);
 			await scheduleService.pauseSchedule(context.namespaceId, schedule.id);
 			const scheduleBefore = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+			const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 			// Two periods on
 			await withFakeClock(schedule.nextRunAt + 120_000, () =>
@@ -1552,7 +1552,7 @@ describe("ScheduleService activateSchedule and reference ids", () => {
 			);
 
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(scheduleBefore);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 		}));
 
 	test("two concurrent adoptions of one unreferenced schedule under different reference ids keep the first reference id and refuse the second", () =>
@@ -1708,10 +1708,9 @@ describe("ScheduleService status transitions", () => {
 
 			const { schedule } = await scheduleService.activateSchedule(context.namespaceId, await activationRequest());
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({
-					type: "schedule",
 					scheduleId: schedule.id,
 					status: "active",
 					state: { status: "active", reason: "activated" },
@@ -1730,7 +1729,7 @@ describe("ScheduleService status transitions", () => {
 
 			await scheduleService.resumeSchedule(context.namespaceId, schedule.id);
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ status: "active", state: { status: "active", reason: "resumed" } }),
 				expect.objectContaining({ status: "paused", state: { status: "paused" } }),
@@ -1748,7 +1747,7 @@ describe("ScheduleService status transitions", () => {
 
 			await scheduleService.deactivateSchedule(context.namespaceId, schedule.id);
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ status: "inactive", state: { status: "inactive" } }),
 				expect.objectContaining({ status: "active", state: { status: "active", reason: "activated" } }),
@@ -1768,7 +1767,7 @@ describe("ScheduleService status transitions", () => {
 			const { schedule: returned } = await scheduleService.activateSchedule(context.namespaceId, request);
 
 			expect(returned.id).toBe(schedule.id);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 				rows: [
 					expect.objectContaining({ status: "paused", state: { status: "paused" } }),
 					expect.objectContaining({ status: "active", state: { status: "active", reason: "activated" } }),
@@ -1787,7 +1786,7 @@ describe("ScheduleService status transitions", () => {
 			const { schedule: reactivated } = await scheduleService.activateSchedule(context.namespaceId, request);
 
 			expect(reactivated.id).toBe(schedule.id);
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ status: "active", state: { status: "active", reason: "reactivated" } }),
 				expect.objectContaining({ status: "inactive", state: { status: "inactive" } }),
@@ -1807,7 +1806,7 @@ describe("ScheduleService status transitions", () => {
 			await expect(scheduleService.resumeSchedule(context.namespaceId, schedule.id)).rejects.toThrow(
 				InvalidScheduleStateTransitionError
 			);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 				rows: [expect.objectContaining({ status: "inactive" }), expect.objectContaining({ status: "active" })],
 				total: 2,
 			});
@@ -1822,7 +1821,7 @@ describe("ScheduleService status transitions", () => {
 			await expect(scheduleService.pauseSchedule(context.namespaceId, schedule.id)).rejects.toThrow(
 				InvalidScheduleStateTransitionError
 			);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 				rows: [expect.objectContaining({ status: "inactive" }), expect.objectContaining({ status: "active" })],
 				total: 2,
 			});
@@ -1839,7 +1838,7 @@ describe("ScheduleService status transitions", () => {
 				options: { reference: { id: "invoices-eu-west" } },
 			});
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([expect.objectContaining({ state: { status: "active", reason: "activated" } })]);
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(
 				expect.objectContaining({ referenceId: "invoices-eu-west", latestStateTransitionId: rows[0]?.id })
@@ -1858,7 +1857,7 @@ describe("ScheduleService status transitions", () => {
 				options: { reference: { id: "invoices-eu-west" } },
 			});
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ status: "paused", state: { status: "paused" } }),
 				expect.objectContaining({ status: "active", state: { status: "active", reason: "activated" } }),
@@ -1884,7 +1883,7 @@ describe("ScheduleService status transitions", () => {
 				options: { reference: { id: "invoices-eu-west" } },
 			});
 
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ status: "active", state: { status: "active", reason: "reactivated" } }),
 				expect.objectContaining({ status: "inactive" }),
@@ -1912,7 +1911,7 @@ describe("ScheduleService status transitions", () => {
 					(secondary) => secondary.pauseSchedule(context.namespaceId, schedule.id)
 				);
 
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 					rows: [
 						expect.objectContaining({ state: { status: "paused" } }),
 						expect.objectContaining({ state: { status: "active", reason: "activated" } }),
@@ -1939,7 +1938,7 @@ describe("ScheduleService status transitions", () => {
 				expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(
 					expect.objectContaining({ status: "active" })
 				);
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 					rows: [
 						expect.objectContaining({ state: { status: "active", reason: "resumed" } }),
 						expect.objectContaining({ state: { status: "paused" } }),
@@ -1976,7 +1975,7 @@ describe("ScheduleService status transitions", () => {
 						referenceId: "invoices-eu-west",
 					})
 				);
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual({
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual({
 					rows: [
 						expect.objectContaining({ state: { status: "active", reason: "reactivated" } }),
 						expect.objectContaining({ state: { status: "inactive" } }),

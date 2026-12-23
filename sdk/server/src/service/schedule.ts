@@ -527,9 +527,8 @@ async function createSchedule(
 	if (!created) {
 		return null;
 	}
-	await txRepos.stateTransition.append({
+	await txRepos.scheduleStateTransition.append({
 		id: transitionId,
-		type: "schedule",
 		scheduleId: created.id,
 		revision: created.revision,
 		state: { status: "active", reason: "activated" },

@@ -2,6 +2,7 @@ import { createPgHandle, type PgClient, type PgDb } from "./provider";
 import { createChildWorkflowRunWaitRepository } from "./repository/child-workflow-run-wait";
 import { createEventWaitRepository } from "./repository/event-wait";
 import { createScheduleRepository } from "./repository/schedule";
+import { createScheduleStateTransitionRepository } from "./repository/schedule-state-transition";
 import { createSleepRepository } from "./repository/sleep";
 import { createStateTransitionRepository } from "./repository/state-transition";
 import { createTaskRepository } from "./repository/task";
@@ -15,6 +16,7 @@ const createRepos = (db: PgDb): Omit<Repositories, "transaction"> => ({
 	task: createTaskRepository(db),
 	stateTransition: createStateTransitionRepository(db),
 	schedule: createScheduleRepository(db),
+	scheduleStateTransition: createScheduleStateTransitionRepository(db),
 	workflow: createWorkflowRepository(db),
 	sleep: createSleepRepository(db),
 	eventWait: createEventWaitRepository(db),
