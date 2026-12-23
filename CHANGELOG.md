@@ -2,6 +2,30 @@
 
 All notable changes to Aiki packages are documented here. All `@aikirun/*` packages share the same version number and are released together.
 
+## 0.48.0
+
+The `aiki` binary is now a much smaller download, and `run.sleep()` only takes a duration. Four server migrations ship with this release.
+
+### Upgrading
+
+- **Stop the server before you migrate.** Once the migrations are applied, a 0.47.0 server no longer works with the database. Workers can be upgraded before or after the server.
+
+  1. Stop the server.
+  2. Apply the migrations. On Postgres they take longer the more run history you have.
+
+     ```bash
+     npx aiki-server migrate apply
+     # or, with the aiki binary
+     aiki migrate apply --package server
+     ```
+
+  3. Start the new server.
+
+### Breaking Changes
+
+- **`run.sleep(name, duration)` is removed.** Use `run.sleep(duration)`.
+- **The `aiki` binary is now published as a `.tar.gz`.** The uncompressed files are gone, so scripts that download them need the new URL. The macOS download drops from 94 MB to about 42 MB.
+
 ## 0.47.0
 
 Sleeps are now checked on replay the way tasks are, matched by their duration, and `run.sleep()` takes just a duration. Everything 0.46.0 deprecated is removed. One server migration ships with this release.
