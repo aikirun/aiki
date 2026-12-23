@@ -131,25 +131,24 @@ Prefer to run the server in its own process with a web dashboard? The `aiki` bin
 macOS (Apple Silicon):
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64 -o aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-darwin-arm64.tar.gz | tar -xz
 ```
 
 Linux (x64):
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64 -o aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-x64.tar.gz | tar -xz
 ```
 
 Linux (ARM):
 
 ```bash
-curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64 -o aiki
+curl -fsSL https://github.com/aikirun/aiki/releases/latest/download/aiki-linux-arm64.tar.gz | tar -xz
 ```
 
 Then:
 
 ```bash
-chmod +x aiki
 export DATABASE_PROVIDER=sqlite DATABASE_PATH=./aiki.db
 ./aiki migrate apply
 ./aiki server start      # Server: http://localhost:9850

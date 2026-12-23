@@ -115,22 +115,35 @@ jobs:
             bun build --compile src/index.ts --target="$target" --outfile "dist/aiki-${target#bun-}"
           done
 
-      - name: Smoke-test the linux-x64 binary
+      # Each archive holds one executable file named aiki, owned by root so that
+      # extracting it as root does not hand the file to the runner's user id.
+      - name: Compress the aiki binaries
+        working-directory: cli/dist
+        run: |
+          for binary in aiki-linux-x64 aiki-linux-arm64 aiki-darwin-arm64; do
+            workdir="$(mktemp -d)"
+            install -m 755 "$binary" "$workdir/aiki"
+            tar -czf "$binary.tar.gz" --owner=0 --group=0 -C "$workdir" aiki
+            rm -rf "$workdir"
+          done
+
+      # Tests the binary as a user gets it, out of the archive and without a chmod.
+      - name: Smoke-test the linux-x64 archive
         env:
           DATABASE_PROVIDER: pg
         run: |
-          chmod +x cli/dist/aiki-linux-x64
-          cli/dist/aiki-linux-x64 migrate list --package server,iam
+          tar -xzf cli/dist/aiki-linux-x64.tar.gz -C cli/dist
+          cli/dist/aiki migrate list --package server,iam
 
       - uses: ./.github/actions/smoke-test-binary-on-sqlite
         with:
-          binary: cli/dist/aiki-linux-x64
+          binary: cli/dist/aiki
 
       - name: Upload the aiki binaries
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: aiki-binaries
-          path: cli/dist/aiki-*
+          path: cli/dist/aiki-*.tar.gz
           if-no-files-found: error
 
   integration-test:
@@ -283,7 +296,7 @@ jobs:
           name: aiki-binaries
           path: binaries
 
-      # The standalone compose file and the per-platform aiki binaries are
+      # The standalone compose file and the per-platform aiki archives are
       # attached as assets so releases/latest/download/ always serves the
       # newest release's pins and executables. Safe to re-run: upload replaces
       # the assets.
@@ -292,7 +305,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v$VERSION"
-          assets="deploy/docker-compose.yml binaries/aiki-linux-x64 binaries/aiki-linux-arm64 binaries/aiki-darwin-arm64"
+          assets="deploy/docker-compose.yml binaries/aiki-linux-x64.tar.gz binaries/aiki-linux-arm64.tar.gz binaries/aiki-darwin-arm64.tar.gz"
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" $assets --clobber
           else
