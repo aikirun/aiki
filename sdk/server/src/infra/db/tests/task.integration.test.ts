@@ -49,7 +49,7 @@ describe("task repository getByIdWithState", () => {
 			});
 			const transitionId = ulid();
 			// Pre-flag completed JSON has neither output nor definitionOutputCodecApplied.
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				workflowRunId: runId,
 				type: "task",

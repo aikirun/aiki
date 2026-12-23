@@ -18,8 +18,8 @@ import { publishOutboxEntries, type RepublishBackoff } from "./publish-pending-o
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ScheduleOccurrenceUpdate } from "../infra/db/types/schedule";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import type { WorkflowRunRowInsert } from "../infra/db/types/workflow-run";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
 import type { Timer } from "../infra/timer/types";
@@ -348,7 +348,7 @@ async function insertRecurringRunsInTx(
 	txRepos: TxRepositories
 ): Promise<void> {
 	await txRepos.workflowRun.insert(entries.workflowRunEntries);
-	await txRepos.stateTransition.appendBatch(entries.stateTransitionEntries);
+	await txRepos.workflowRunOrTaskStateTransition.appendBatch(entries.stateTransitionEntries);
 	await txRepos.schedule.bulkUpdateOccurrence(context, entries.scheduleUpdates);
 	await txRepos.workflowRunOutbox.createBatch(context, entries.outboxEntries);
 }
@@ -480,7 +480,7 @@ async function insertRunsAndAdvanceSchedulesInTx(
 	const { workflowRunEntries, stateTransitionEntries, scheduleUpdates, outboxEntries } = entries;
 	if (isNonEmptyArray(workflowRunEntries) && isNonEmptyArray(stateTransitionEntries)) {
 		await txRepos.workflowRun.insert(workflowRunEntries);
-		await txRepos.stateTransition.appendBatch(stateTransitionEntries);
+		await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntries);
 	}
 	await txRepos.schedule.bulkUpdateOccurrence(context, scheduleUpdates);
 	if (!isNonEmptyArray(outboxEntries)) {
@@ -711,7 +711,7 @@ async function cancelPreviousAndInsertRunsInTx(
 		}
 
 		if (isNonEmptyArray(cancelStateTransitionEntries) && isNonEmptyArray(cancelledRunStateTransitionIdUpdates)) {
-			await txRepos.stateTransition.appendBatch(cancelStateTransitionEntries);
+			await txRepos.workflowRunOrTaskStateTransition.appendBatch(cancelStateTransitionEntries);
 			await txRepos.workflowRun.bulkSetLatestStateTransitionId(cancelledRunStateTransitionIdUpdates);
 		}
 		if (isNonEmptyArray(cancelledRunsHavingParent)) {
@@ -735,7 +735,7 @@ async function cancelPreviousAndInsertRunsInTx(
 
 	// Step 3: Create new workflow runs, their state transitions, and outbox entries
 	await txRepos.workflowRun.insert(newWorkflowRunEntries);
-	await txRepos.stateTransition.appendBatch(newRunStateTransitionEntries);
+	await txRepos.workflowRunOrTaskStateTransition.appendBatch(newRunStateTransitionEntries);
 	await txRepos.schedule.bulkUpdateOccurrence(context, scheduleUpdates);
 	if (!isNonEmptyArray(newOutboxEntries)) {
 		return { outboxEntries: [], scheduledRunTimers };

@@ -5,7 +5,7 @@ import { ulid } from "ulidx";
 
 import { discardStaleTasks } from "./discard-stale-tasks";
 import type { TxRepositories } from "../infra/db/types";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { DaemonContext } from "../middleware/context";
 
 export async function stallRunsInTx(
@@ -45,7 +45,7 @@ export async function stallRunsInTx(
 	}
 
 	if (isNonEmptyArray(stallStateTransitionEntries) && isNonEmptyArray(stalledRunStateTransitionUpdates)) {
-		await txRepos.stateTransition.appendBatch(stallStateTransitionEntries);
+		await txRepos.workflowRunOrTaskStateTransition.appendBatch(stallStateTransitionEntries);
 		await txRepos.workflowRun.bulkSetLatestStateTransitionId(stalledRunStateTransitionUpdates);
 	}
 

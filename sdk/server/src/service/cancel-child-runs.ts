@@ -15,9 +15,9 @@ import { ulid } from "ulidx";
 
 import { bulkGetOrCreateWorkflowsInTx } from "./workflow";
 import type { TxRepositories } from "../infra/db/types";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import type { WorkflowIdentity } from "../infra/db/types/workflow";
 import type { WorkflowRunRowInsert } from "../infra/db/types/workflow-run";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { Timer } from "../infra/timer/types";
 
 export interface CancelledRunMeta {
@@ -126,7 +126,7 @@ export async function cancelChildRuns(
 	}
 
 	await txRepos.workflowRun.insert(workflowRunEntries);
-	await txRepos.stateTransition.appendBatch(stateTransitionEntries);
+	await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntries);
 
 	return workflowRunEntries.map((entry) => ({
 		type: "scheduled" as const,

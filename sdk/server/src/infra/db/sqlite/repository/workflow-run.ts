@@ -27,7 +27,7 @@ import type {
 	WorkflowRunWithWorkflowAndState,
 } from "../../types/workflow-run";
 import type { SqliteDb } from "../provider";
-import { stateTransition, workflow, workflowRun } from "../schema";
+import { workflow, workflowRun, workflowRunOrTaskStateTransition } from "../schema";
 
 export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository => ({
 	async insert(input: WorkflowRunRowInsert | NonEmptyArray<WorkflowRunRowInsert>): Promise<void> {
@@ -109,9 +109,9 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		}
 
 		const [latestStateTransition] = await db
-			.select({ state: stateTransition.state })
-			.from(stateTransition)
-			.where(eq(stateTransition.id, run.latestStateTransitionId))
+			.select({ state: workflowRunOrTaskStateTransition.state })
+			.from(workflowRunOrTaskStateTransition)
+			.where(eq(workflowRunOrTaskStateTransition.id, run.latestStateTransitionId))
 			.limit(1);
 		if (!latestStateTransition) {
 			return null;
@@ -176,11 +176,14 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					options: workflowRun.options,
 					parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 				},
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(and(eq(workflowRun.namespaceId, filter.namespaceId), eq(workflowRun.id, filter.id)))
 			.limit(1);
 
@@ -221,12 +224,15 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(and(...conditions))
 			.limit(1);
 
@@ -268,12 +274,15 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(
 				and(
 					eq(workflow.namespaceId, filter.namespaceId),

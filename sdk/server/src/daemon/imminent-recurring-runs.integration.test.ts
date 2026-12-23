@@ -880,7 +880,10 @@ describe("processImminentRecurringRuns", () => {
 					state: expect.objectContaining({ status: "completed" }),
 				})
 			);
-			const { rows: completedRunTransitions } = await repos.stateTransition.listByRunId(runToComplete.runId, 10);
+			const { rows: completedRunTransitions } = await repos.workflowRunOrTaskStateTransition.listByRunId(
+				runToComplete.runId,
+				10
+			);
 			expect(completedRunTransitions.map((transition) => transition.state.status).sort()).toEqual([
 				"completed",
 				"queued",

@@ -182,7 +182,7 @@ describe("getByIdWithState", () => {
 							filter: { namespaceId: context.namespaceId, id: runId },
 							updates: { status: "paused", latestStateTransitionId: pausedTransitionId },
 						});
-						await txRepos.stateTransition.append({
+						await txRepos.workflowRunOrTaskStateTransition.append({
 							id: pausedTransitionId,
 							workflowRunId: runId,
 							type: "workflow_run",
@@ -1603,7 +1603,7 @@ describe("bulkTransitionToQueued", () => {
 			const staleRevisionRun = await seedScheduledRun({ repos, namespaceRequestContext: context });
 			const staleRowBefore = await getRunRow(repos, context.namespaceId, staleRevisionRun.runId);
 			const transitionId = ulid();
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				workflowRunId: matchedRun.runId,
 				type: "workflow_run",
@@ -1649,7 +1649,7 @@ describe("bulkTransitionToQueued", () => {
 				{ nextAttemptAt }
 			);
 			const transitionId = ulid();
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				workflowRunId: runId,
 				type: "workflow_run",
@@ -1742,7 +1742,7 @@ describe("bulkTransitionToScheduled", () => {
 			);
 			const staleRowBefore = await getRunRow(repos, context.namespaceId, staleRevisionRun.runId);
 			const transitionId = ulid();
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				workflowRunId: matchedRun.runId,
 				type: "workflow_run",
@@ -2264,7 +2264,7 @@ describe("bulkSetLatestStateTransitionId", () => {
 			});
 			const firstTransitionId = ulid();
 			const secondTransitionId = ulid();
-			await repos.stateTransition.appendBatch([
+			await repos.workflowRunOrTaskStateTransition.appendBatch([
 				{
 					id: firstTransitionId,
 					workflowRunId: firstRun.runId,

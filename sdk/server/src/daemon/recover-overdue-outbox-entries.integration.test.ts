@@ -491,7 +491,7 @@ describe("recoverOverdueOutboxEntries", () => {
 						state: { status: "stalled" },
 					})
 				);
-				expect(await repos.stateTransition.listByRunId(runId, 1)).toEqual(
+				expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 1)).toEqual(
 					expect.objectContaining({
 						rows: [
 							expect.objectContaining({

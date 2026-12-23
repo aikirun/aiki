@@ -178,7 +178,7 @@ describe("TaskService setTaskState", () => {
 				},
 			});
 
-			const { rows } = await repos.stateTransition.listByRunId(seeded.runId, 50, 0, { order: "asc" });
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(seeded.runId, 50, 0, { order: "asc" });
 			expect(rows.filter((row) => row.type === "task")).toEqual([
 				expect.objectContaining({ taskId: seeded.taskInfo.id, taskSequence: 1, state: { status: "running" } }),
 				expect.objectContaining({ taskId: siblingTaskInfo.id, taskSequence: 2, state: { status: "running" } }),

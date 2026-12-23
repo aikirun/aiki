@@ -20,7 +20,7 @@ import type { KeysetStreamCursor } from "../../../../lib/keyset-stream";
 import type { DaemonContext } from "../../../../middleware/context";
 import { toWorkflowRunState } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
-import { stateTransition, workflow, workflowRun } from "../schema";
+import { workflow, workflowRun, workflowRunOrTaskStateTransition } from "../schema";
 
 export type WorkflowRunRow = typeof workflowRun.$inferSelect;
 export type WorkflowRunRowInsert = typeof workflowRun.$inferInsert;
@@ -170,12 +170,12 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		const result = await db
 			.update(workflowRun)
 			.set({ signalSequence: sql`${workflowRun.signalSequence} + 1` })
-			.from(stateTransition)
+			.from(workflowRunOrTaskStateTransition)
 			.where(
 				and(
 					eq(workflowRun.namespaceId, filter.namespaceId),
 					eq(workflowRun.id, filter.id),
-					eq(stateTransition.id, workflowRun.latestStateTransitionId)
+					eq(workflowRunOrTaskStateTransition.id, workflowRun.latestStateTransitionId)
 				)
 			)
 			.returning({
@@ -184,8 +184,8 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 					revision: workflowRun.revision,
 					signalSequence: workflowRun.signalSequence,
 				},
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			});
 
 		const row = result[0];
@@ -265,11 +265,14 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 					options: workflowRun.options,
 					parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 				},
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(conditions)
 			.limit(1);
 		const row = result[0];
@@ -309,12 +312,15 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(and(...conditions))
 			.limit(1);
 
@@ -356,12 +362,15 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 					scheduleId: workflowRun.scheduleId,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId, source: workflow.source },
-				stateTransitionId: stateTransition.id,
-				state: stateTransition.state,
+				stateTransitionId: workflowRunOrTaskStateTransition.id,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.innerJoin(stateTransition, eq(workflowRun.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(workflowRun.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(
 				and(
 					eq(workflow.namespaceId, filter.namespaceId),

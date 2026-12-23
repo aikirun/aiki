@@ -160,7 +160,7 @@ describe("TaskStateMachine transitionState", () => {
 			expect(await repos.task.listByWorkflowRunIdWithState(runId)).toEqual([
 				expect.objectContaining({ id: taskInfo.id, attempts: taskInfo.attempts, state: { status: "running" } }),
 			]);
-			const { rows } = await repos.stateTransition.listByRunId(runId, 50, 0, { order: "asc" });
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, 0, { order: "asc" });
 			expect(rows.filter((row) => row.type === "task")).toEqual([
 				expect.objectContaining({
 					taskId: taskInfo.id,

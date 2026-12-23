@@ -4,7 +4,7 @@ import type { DiscardableTaskStatus, TaskStateDiscarded } from "@aikirun/types/w
 import { ulid } from "ulidx";
 
 import type { TxRepositories } from "../infra/db/types";
-import type { TaskStateTransitionRowInsert } from "../infra/db/types/state-transition";
+import type { TaskStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 
 export async function discardStaleTasks(
 	runs: NonEmptyArray<{ id: string; revision: number }>,
@@ -70,6 +70,6 @@ export async function discardStaleTasks(
 	}
 
 	if (isNonEmptyArray(stateTransitionEntries)) {
-		await txRepos.stateTransition.appendBatch(stateTransitionEntries);
+		await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntries);
 	}
 }
