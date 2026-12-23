@@ -64,6 +64,13 @@
 			"when": 1797639860601,
 			"tag": "0008_broken_vector",
 			"breakpoints": true
+		},
+		{
+			"idx": 9,
+			"version": "6",
+			"when": 1797996732408,
+			"tag": "0009_pale_crusher_hogan",
+			"breakpoints": true
 		}
 	]
 }

@@ -33,7 +33,7 @@ describe("transitionScheduleInTx", () => {
 		withHarness(async ({ context, repos }) => {
 			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
 			const before = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+			const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 			await expect(
 				repos.transaction((txRepos) =>
@@ -50,7 +50,7 @@ describe("transitionScheduleInTx", () => {
 			).rejects.toThrow(NotFoundError);
 
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(before);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 		}));
 
 	test("writes the new status and points at its transition", () =>
@@ -71,16 +71,10 @@ describe("transitionScheduleInTx", () => {
 
 			const row = await repos.schedule.get(context.namespaceId, { id: schedule.id });
 			expect(row).toEqual(expect.objectContaining({ status: "paused", nextRunAt: schedule.nextRunAt }));
-			if (!row) {
-				throw new Error("Schedule not found");
-			}
-			expect(await repos.stateTransition.getById(row.latestStateTransitionId)).toEqual(
-				expect.objectContaining({ type: "schedule", scheduleId: schedule.id, state: { status: "paused" } })
-			);
-			const { rows } = await repos.stateTransition.listByScheduleId(schedule.id);
-			expect(rows.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
+			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
+			expect(rows).toEqual([
+				expect.objectContaining({ id: row?.latestStateTransitionId, state: { status: "paused" } }),
 				expect.objectContaining({ state: { status: "active", reason: "activated" } }),
-				expect.objectContaining({ state: { status: "paused" } }),
 			]);
 		}));
 
@@ -107,7 +101,7 @@ describe("transitionScheduleInTx", () => {
 				const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
 				await seed(createScheduleService({ repos }), context.namespaceId, schedule.id);
 				const before = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-				const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+				const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 				await repos.transaction((txRepos) =>
 					transitionScheduleInTx(
@@ -122,7 +116,7 @@ describe("transitionScheduleInTx", () => {
 				);
 
 				expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(before);
-				expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+				expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 			}));
 	}
 
@@ -131,7 +125,7 @@ describe("transitionScheduleInTx", () => {
 			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
 			await createScheduleService({ repos }).pauseSchedule(context.namespaceId, schedule.id);
 			const before = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+			const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 			await expect(
 				repos.transaction((txRepos) =>
@@ -148,22 +142,22 @@ describe("transitionScheduleInTx", () => {
 			).rejects.toThrow(InvalidScheduleStateTransitionError);
 
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(before);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 		}));
 
 	test("rolls back the status and pointer when appending history fails", () =>
 		withHarness(async ({ context, repos }) => {
 			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
 			const before = await repos.schedule.get(context.namespaceId, { id: schedule.id });
-			const historyBefore = await repos.stateTransition.listByScheduleId(schedule.id);
+			const historyBefore = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 
 			await expect(
 				repos.transaction((txRepos) =>
 					transitionScheduleInTx(
 						{
 							...txRepos,
-							stateTransition: {
-								...txRepos.stateTransition,
+							scheduleStateTransition: {
+								...txRepos.scheduleStateTransition,
 								append: async () => {
 									throw new Error("history unavailable");
 								},
@@ -176,6 +170,6 @@ describe("transitionScheduleInTx", () => {
 			).rejects.toThrow("history unavailable");
 
 			expect(await repos.schedule.get(context.namespaceId, { id: schedule.id })).toEqual(before);
-			expect(await repos.stateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
+			expect(await repos.scheduleStateTransition.listByScheduleId(schedule.id)).toEqual(historyBefore);
 		}));
 });

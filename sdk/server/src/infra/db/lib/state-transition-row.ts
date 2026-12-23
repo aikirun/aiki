@@ -1,15 +1,8 @@
-import type { ScheduleState } from "@aikirun/types/schedule";
 import type { WorkflowRunState } from "@aikirun/types/workflow/run";
 import type { TaskState } from "@aikirun/types/workflow/task";
 import { decodeTime } from "ulidx";
 
-import type {
-	ScheduleStateTransitionRow,
-	StateTransitionRow,
-	StateTransitionRowSelect,
-	TaskStateTransitionRow,
-	WorkflowRunStateTransitionRow,
-} from "../types/state-transition";
+import type { StateTransitionRow, StateTransitionRowSelect } from "../types/state-transition";
 
 /**
  * JSON cannot represent `undefined` — keys with `undefined` values are dropped on insert.
@@ -90,7 +83,6 @@ export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransi
 				attempt: row.attempt,
 				taskId: null,
 				taskSequence: null,
-				scheduleId: null,
 				state: toWorkflowRunState({ stateTransitionId: id, state: row.state }),
 			};
 		}
@@ -114,54 +106,14 @@ export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransi
 				attempt: row.attempt,
 				taskId: row.taskId,
 				taskSequence: row.taskSequence,
-				scheduleId: null,
 				state: toTaskState(row.state),
 			};
 		}
 		case "schedule": {
-			if (
-				row.scheduleId === null ||
-				row.workflowRunId !== null ||
-				row.attempt !== null ||
-				row.taskId !== null ||
-				row.taskSequence !== null
-			) {
-				throw new Error(`State transition ${id} has columns that do not match type 'schedule'`);
-			}
-			return {
-				id,
-				status,
-				revision,
-				createdAt,
-				type: "schedule",
-				workflowRunId: null,
-				attempt: null,
-				taskId: null,
-				taskSequence: null,
-				scheduleId: row.scheduleId,
-				state: row.state as ScheduleState,
-			};
+			throw new Error(`State transition ${id} belongs to a schedule`);
 		}
 		default: {
 			return row.type satisfies never;
 		}
 	}
-}
-
-export function toRunOwnedStateTransitionRow(
-	row: StateTransitionRowSelect
-): WorkflowRunStateTransitionRow | TaskStateTransitionRow {
-	const narrowed = toStateTransitionRow(row);
-	if (narrowed.type !== "workflow_run" && narrowed.type !== "task") {
-		throw new Error(`State transition ${row.id} doesn't belong to a run`);
-	}
-	return narrowed;
-}
-
-export function toScheduleStateTransitionRow(row: StateTransitionRowSelect): ScheduleStateTransitionRow {
-	const narrowed = toStateTransitionRow(row);
-	if (narrowed.type !== "schedule") {
-		throw new Error(`State transition ${row.id} doesn't belong to a schedule`);
-	}
-	return narrowed;
 }

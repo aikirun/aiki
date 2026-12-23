@@ -1,6 +1,7 @@
 import type { ChildWorkflowRunWaitRepository } from "./child-workflow-run-wait";
 import type { EventWaitRepository } from "./event-wait";
 import type { ScheduleRepository } from "./schedule";
+import type { ScheduleStateTransitionRepository } from "./schedule-state-transition";
 import type { SleepRepository } from "./sleep";
 import type { StateTransitionRepository } from "./state-transition";
 import type { TaskRepository } from "./task";
@@ -13,6 +14,7 @@ export interface Repositories {
 	task: TaskRepository;
 	stateTransition: StateTransitionRepository;
 	schedule: ScheduleRepository;
+	scheduleStateTransition: ScheduleStateTransitionRepository;
 	workflow: WorkflowRepository;
 	sleep: SleepRepository;
 	eventWait: EventWaitRepository;

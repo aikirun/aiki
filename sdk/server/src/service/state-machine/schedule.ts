@@ -64,9 +64,8 @@ export async function writeScheduleStateInTx(
 	if (!row) {
 		throw new NotFoundError(`Schedule not found: ${params.id}`);
 	}
-	await txRepos.stateTransition.append({
+	await txRepos.scheduleStateTransition.append({
 		id: transitionId,
-		type: "schedule",
 		scheduleId: row.id,
 		revision: row.revision,
 		state: params.state,
