@@ -10,9 +10,9 @@ import { publishOutboxEntries, type RepublishBackoff } from "./publish-pending-o
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ChildWorkflowRunWaitRowInsert } from "../infra/db/types/child-workflow-run-wait";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import type { WorkflowRow } from "../infra/db/types/workflow";
 import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
 import type { Ranked } from "../lib/rank";
@@ -70,7 +70,7 @@ export async function queueChildRunWaitTimedOutRuns(
 	const workflowIds = Array.from(workflowIdSet) as NonEmptyArray<string>;
 
 	const [stateTransitions, workflows] = await Promise.all([
-		repos.stateTransition.getByIds(stateTransitionIds as NonEmptyArray<string>),
+		repos.workflowRunOrTaskStateTransition.getByIds(stateTransitionIds as NonEmptyArray<string>),
 		repos.workflow.getByIds(context, workflowIds),
 	]);
 	const stateTransitionsById = new Map(stateTransitions.map((transition) => [transition.id, transition]));
@@ -227,7 +227,7 @@ async function transitionToQueuedInTx(
 	}
 
 	await txRepos.childWorkflowRunWait.insert(childRunWaitEntriesToInsert);
-	await txRepos.stateTransition.appendBatch(stateTransitionEntriesToInsert);
+	await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntriesToInsert);
 	await txRepos.workflowRunOutbox.createBatch(context, outboxEntriesToInsert);
 	return outboxEntriesToInsert;
 }

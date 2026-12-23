@@ -81,7 +81,7 @@ describe("processImminentRetryableRuns", () => {
 				})
 			);
 			// The daemon writes the run's count and the transition's count separately; they must agree.
-			expect(await repos.stateTransition.listByRunId(runId, 1)).toEqual(
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 1)).toEqual(
 				expect.objectContaining({
 					rows: [
 						expect.objectContaining({

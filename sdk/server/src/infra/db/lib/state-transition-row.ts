@@ -2,7 +2,10 @@ import type { WorkflowRunState } from "@aikirun/types/workflow/run";
 import type { TaskState } from "@aikirun/types/workflow/task";
 import { decodeTime } from "ulidx";
 
-import type { StateTransitionRow, StateTransitionRowSelect } from "../types/state-transition";
+import type {
+	WorkflowRunOrTaskStateTransitionRow,
+	WorkflowRunOrTaskStateTransitionRowSelect,
+} from "../types/workflow-run-or-task-state-transition";
 
 /**
  * JSON cannot represent `undefined` — keys with `undefined` values are dropped on insert.
@@ -60,17 +63,13 @@ export function toTaskState(raw: unknown): TaskState {
 	return state as unknown as TaskState;
 }
 
-export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransitionRow {
+export function toWorkflowRunOrTaskStateTransitionRow(
+	row: WorkflowRunOrTaskStateTransitionRowSelect
+): WorkflowRunOrTaskStateTransitionRow {
 	const { id, status, revision, createdAt } = row;
 	switch (row.type) {
 		case "workflow_run": {
-			if (
-				row.workflowRunId === null ||
-				row.attempt === null ||
-				row.taskId !== null ||
-				row.taskSequence !== null ||
-				row.scheduleId !== null
-			) {
+			if (row.taskId !== null || row.taskSequence !== null) {
 				throw new Error(`State transition ${id} has columns that do not match type 'workflow_run'`);
 			}
 			return {
@@ -87,13 +86,7 @@ export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransi
 			};
 		}
 		case "task": {
-			if (
-				row.workflowRunId === null ||
-				row.attempt === null ||
-				row.taskId === null ||
-				row.taskSequence === null ||
-				row.scheduleId !== null
-			) {
+			if (row.taskId === null || row.taskSequence === null) {
 				throw new Error(`State transition ${id} has columns that do not match type 'task'`);
 			}
 			return {
@@ -108,9 +101,6 @@ export function toStateTransitionRow(row: StateTransitionRowSelect): StateTransi
 				taskSequence: row.taskSequence,
 				state: toTaskState(row.state),
 			};
-		}
-		case "schedule": {
-			throw new Error(`State transition ${id} belongs to a schedule`);
 		}
 		default: {
 			return row.type satisfies never;

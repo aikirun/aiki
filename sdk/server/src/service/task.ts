@@ -88,9 +88,9 @@ async function setTaskStateInTx(
 	// by the status and attempts it last saw, and this result changes both. It can write another task's
 	// transition here with a lower task sequence; it sent that without knowing about this result, so
 	// neither happened first, and either order is right.
-	const latestTaskSequence = await txRepos.stateTransition.getLatestTaskSequence(runId, run.revision);
+	const latestTaskSequence = await txRepos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, run.revision);
 	const transitionId = ulid();
-	await txRepos.stateTransition.append({
+	await txRepos.workflowRunOrTaskStateTransition.append({
 		id: transitionId,
 		workflowRunId: runId,
 		type: "task",

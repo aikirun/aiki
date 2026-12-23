@@ -9,9 +9,9 @@ import { ulid } from "ulidx";
 import { publishOutboxEntries, type RepublishBackoff } from "./publish-pending-outbox-entries";
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import type { WorkflowRow } from "../infra/db/types/workflow";
 import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
 import type { Ranked } from "../lib/rank";
@@ -186,7 +186,7 @@ async function transitionToQueuedInTx(
 		return [];
 	}
 
-	await txRepos.stateTransition.appendBatch(stateTransitionEntriesToInsert);
+	await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntriesToInsert);
 	await txRepos.workflowRunOutbox.createBatch(context, outboxEntriesToInsert);
 	return outboxEntriesToInsert;
 }

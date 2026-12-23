@@ -6,7 +6,7 @@ import { and, count, eq, inArray, min, ne, sql } from "drizzle-orm";
 
 import { toTaskState } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
-import { stateTransition, task, workflowRun } from "../schema";
+import { task, workflowRun, workflowRunOrTaskStateTransition } from "../schema";
 
 export type TaskRow = typeof task.$inferSelect;
 type TaskRowInsert = typeof task.$inferInsert;
@@ -41,11 +41,14 @@ export const createTaskRepository = (db: PgDb) => ({
 				inputHash: task.inputHash,
 				options: task.options,
 				attempts: task.attempts,
-				state: stateTransition.state,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(task)
 			.innerJoin(workflowRun, eq(task.workflowRunId, workflowRun.id))
-			.innerJoin(stateTransition, eq(task.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(task.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(and(eq(workflowRun.namespaceId, namespaceId), eq(task.id, id)))
 			.limit(1);
 
@@ -81,10 +84,13 @@ export const createTaskRepository = (db: PgDb) => ({
 				inputHash: task.inputHash,
 				options: task.options,
 				attempts: task.attempts,
-				state: stateTransition.state,
+				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(task)
-			.innerJoin(stateTransition, eq(task.latestStateTransitionId, stateTransition.id))
+			.innerJoin(
+				workflowRunOrTaskStateTransition,
+				eq(task.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(and(eq(task.workflowRunId, workflowRunId), ne(task.status, "discarded")))
 			.orderBy(task.id)
 			.limit(10_000);

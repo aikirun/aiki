@@ -6,7 +6,7 @@ import type {
 	ChildWorkflowRunWaitRowInsert,
 } from "../../types/child-workflow-run-wait";
 import type { SqliteDb } from "../provider";
-import { childWorkflowRunWait, stateTransition } from "../schema";
+import { childWorkflowRunWait, workflowRunOrTaskStateTransition } from "../schema";
 
 export const createChildWorkflowRunWaitRepository = (db: SqliteDb): ChildWorkflowRunWaitRepository => ({
 	async insert(input: ChildWorkflowRunWaitRowInsert | ChildWorkflowRunWaitRowInsert[]): Promise<void> {
@@ -19,10 +19,13 @@ export const createChildWorkflowRunWaitRepository = (db: SqliteDb): ChildWorkflo
 		const rows = await db
 			.select({
 				...getTableColumns(childWorkflowRunWait),
-				childWorkflowRunState: stateTransition.state,
+				childWorkflowRunState: workflowRunOrTaskStateTransition.state,
 			})
 			.from(childWorkflowRunWait)
-			.leftJoin(stateTransition, eq(childWorkflowRunWait.childWorkflowRunStateTransitionId, stateTransition.id))
+			.leftJoin(
+				workflowRunOrTaskStateTransition,
+				eq(childWorkflowRunWait.childWorkflowRunStateTransitionId, workflowRunOrTaskStateTransition.id)
+			)
 			.where(eq(childWorkflowRunWait.parentWorkflowRunId, parentRunId))
 			.orderBy(childWorkflowRunWait.id)
 			.limit(10_000);

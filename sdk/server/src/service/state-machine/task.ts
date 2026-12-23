@@ -119,7 +119,7 @@ async function transitionStateInTx(
 			options: request.options,
 			latestStateTransitionId: stateTransitionId,
 		});
-		await txRepos.stateTransition.append({
+		await txRepos.workflowRunOrTaskStateTransition.append({
 			id: stateTransitionId,
 			workflowRunId: runId,
 			type: "task",
@@ -179,7 +179,7 @@ async function transitionStateInTx(
 	const attempts = request.attempts;
 
 	const stateTransitionId = ulid();
-	await txRepos.stateTransition.append({
+	await txRepos.workflowRunOrTaskStateTransition.append({
 		id: stateTransitionId,
 		workflowRunId: runId,
 		type: "task",

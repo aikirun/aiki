@@ -1888,8 +1888,8 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 			const stateMachine = createStateMachine(
 				reposWithWrappedTxRepos(repos, (txRepos) => ({
 					...txRepos,
-					stateTransition: {
-						...txRepos.stateTransition,
+					workflowRunOrTaskStateTransition: {
+						...txRepos.workflowRunOrTaskStateTransition,
 						append: async () => {
 							writtenBeforeFailure = {
 								run: await txRepos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId }),
@@ -2002,8 +2002,8 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 			const stateMachine = createStateMachine(
 				reposWithWrappedTxRepos(repos, (txRepos) => ({
 					...txRepos,
-					stateTransition: {
-						...txRepos.stateTransition,
+					workflowRunOrTaskStateTransition: {
+						...txRepos.workflowRunOrTaskStateTransition,
 						appendBatch: async () => {
 							writtenBeforeFailure = {
 								parentRun: await txRepos.workflowRun.getById({

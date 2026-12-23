@@ -11,7 +11,7 @@ import type {
 import { ulid } from "ulidx";
 
 import type { TxRepositories } from "../infra/db/types";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { Timer } from "../infra/timer/types";
 
 export interface TerminatedChildRun {
@@ -74,7 +74,7 @@ export async function deliverTerminatedSignalToParentRun(
 		return [];
 	}
 
-	const parentRunsLatestTransition = await txRepos.stateTransition.getByIds(
+	const parentRunsLatestTransition = await txRepos.workflowRunOrTaskStateTransition.getByIds(
 		asNonEmptyArray(suspendedParentsRuns.map((parent) => parent.latestStateTransitionId))
 	);
 	const parentRunStateByTransitionId = new Map(
@@ -138,7 +138,7 @@ export async function deliverTerminatedSignalToParentRun(
 		);
 	}
 	if (isNonEmptyArray(parentRunStateTransitionEntriesToInsert)) {
-		await txRepos.stateTransition.appendBatch(parentRunStateTransitionEntriesToInsert);
+		await txRepos.workflowRunOrTaskStateTransition.appendBatch(parentRunStateTransitionEntriesToInsert);
 	}
 
 	logger.debug("Woke parents waiting on terminal children", { "aiki.parentRunIds": scheduledParentRunIds });

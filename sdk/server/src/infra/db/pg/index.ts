@@ -4,17 +4,17 @@ import { createEventWaitRepository } from "./repository/event-wait";
 import { createScheduleRepository } from "./repository/schedule";
 import { createScheduleStateTransitionRepository } from "./repository/schedule-state-transition";
 import { createSleepRepository } from "./repository/sleep";
-import { createStateTransitionRepository } from "./repository/state-transition";
 import { createTaskRepository } from "./repository/task";
 import { createWorkflowRepository } from "./repository/workflow";
 import { createWorkflowRunRepository } from "./repository/workflow-run";
+import { createWorkflowRunOrTaskStateTransitionRepository } from "./repository/workflow-run-or-task-state-transition";
 import { createWorkflowRunOutboxRepository } from "./repository/workflow-run-outbox";
 import type { Repositories, TxRepositories } from "../types";
 
 const createRepos = (db: PgDb): Omit<Repositories, "transaction"> => ({
 	workflowRun: createWorkflowRunRepository(db),
 	task: createTaskRepository(db),
-	stateTransition: createStateTransitionRepository(db),
+	workflowRunOrTaskStateTransition: createWorkflowRunOrTaskStateTransitionRepository(db),
 	schedule: createScheduleRepository(db),
 	scheduleStateTransition: createScheduleStateTransitionRepository(db),
 	workflow: createWorkflowRepository(db),

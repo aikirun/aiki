@@ -3,7 +3,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import { eq, sql } from "drizzle-orm";
 
 import { createPgHandle, type PgClient } from "../../../../infra/db/pg/provider";
-import { stateTransition, workflowRun } from "../../../../infra/db/pg/schema";
+import { workflowRun, workflowRunOrTaskStateTransition } from "../../../../infra/db/pg/schema";
 
 export async function readPgWorkflowRunDueTimes(db: Database, runId: string) {
 	const client = db[INTERNAL].client as PgClient;
@@ -31,7 +31,7 @@ export async function clearPgSleepingStateDuration(db: Database, runId: string):
 		throw new Error(`Workflow run not found: ${runId}`);
 	}
 	await handle
-		.update(stateTransition)
-		.set({ state: sql`${stateTransition.state} - 'durationMs'` })
-		.where(eq(stateTransition.id, run.latestStateTransitionId));
+		.update(workflowRunOrTaskStateTransition)
+		.set({ state: sql`${workflowRunOrTaskStateTransition.state} - 'durationMs'` })
+		.where(eq(workflowRunOrTaskStateTransition.id, run.latestStateTransitionId));
 }

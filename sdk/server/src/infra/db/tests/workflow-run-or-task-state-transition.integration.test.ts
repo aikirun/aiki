@@ -42,12 +42,12 @@ async function getTaskLatestTransitionId(
 	return row.latestStateTransitionId;
 }
 
-describe("state transition repository getById", () => {
+describe("workflow run or task state transition repository getById", () => {
 	test("returns null for an unknown id", () =>
 		withHarness(async ({ repos }) => {
 			const absentTransitionId = ulid();
 
-			expect(await repos.stateTransition.getById(absentTransitionId)).toBeNull();
+			expect(await repos.workflowRunOrTaskStateTransition.getById(absentTransitionId)).toBeNull();
 		}));
 
 	test("returns a run's transition with its state", () =>
@@ -55,7 +55,7 @@ describe("state transition repository getById", () => {
 			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const transitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 
-			expect(await repos.stateTransition.getById(transitionId)).toEqual(
+			expect(await repos.workflowRunOrTaskStateTransition.getById(transitionId)).toEqual(
 				expect.objectContaining({
 					id: transitionId,
 					type: "workflow_run",
@@ -73,7 +73,7 @@ describe("state transition repository getById", () => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 			const transitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
 
-			expect(await repos.stateTransition.getById(transitionId)).toEqual(
+			expect(await repos.workflowRunOrTaskStateTransition.getById(transitionId)).toEqual(
 				expect.objectContaining({
 					id: transitionId,
 					type: "task",
@@ -94,7 +94,7 @@ describe("state transition repository getById", () => {
 			);
 			const transitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 
-			const row = await repos.stateTransition.getById(transitionId);
+			const row = await repos.workflowRunOrTaskStateTransition.getById(transitionId);
 
 			expect(row?.state).toHaveProperty("output");
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
@@ -109,7 +109,7 @@ describe("state transition repository getById", () => {
 			});
 			const transitionId = ulid();
 			// Pre-flag completed rows omitted definitionOutputCodecApplied; bypass the type to store one.
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				type: "workflow_run",
 				workflowRunId: runId,
@@ -118,7 +118,7 @@ describe("state transition repository getById", () => {
 				state: { status: "completed" } as unknown as WorkflowRunState,
 			});
 
-			const row = await repos.stateTransition.getById(transitionId);
+			const row = await repos.workflowRunOrTaskStateTransition.getById(transitionId);
 
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
@@ -132,7 +132,7 @@ describe("state transition repository getById", () => {
 			});
 			const transitionId = ulid(1_000_000);
 			// Sleeping states saved before they carried the duration omit it; bypass the type to store one.
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				type: "workflow_run",
 				workflowRunId: runId,
@@ -141,7 +141,7 @@ describe("state transition repository getById", () => {
 				state: { status: "sleeping", wakeupAt: 1_090_000 } as unknown as WorkflowRunState,
 			});
 
-			const row = await repos.stateTransition.getById(transitionId);
+			const row = await repos.workflowRunOrTaskStateTransition.getById(transitionId);
 
 			expect(row?.state).toEqual({
 				status: "sleeping",
@@ -158,7 +158,7 @@ describe("state transition repository getById", () => {
 			);
 			const transitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
 
-			const row = await repos.stateTransition.getById(transitionId);
+			const row = await repos.workflowRunOrTaskStateTransition.getById(transitionId);
 
 			expect(row?.state).toHaveProperty("output");
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
@@ -173,7 +173,7 @@ describe("state transition repository getById", () => {
 			});
 			const transitionId = ulid();
 			// Pre-flag completed JSON has neither output nor definitionOutputCodecApplied.
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: transitionId,
 				workflowRunId: runId,
 				type: "task",
@@ -184,13 +184,13 @@ describe("state transition repository getById", () => {
 				state: { status: "completed" } as TaskState,
 			});
 
-			const row = await repos.stateTransition.getById(transitionId);
+			const row = await repos.workflowRunOrTaskStateTransition.getById(transitionId);
 
 			expect(row?.state).toEqual({ status: "completed", output: undefined, definitionOutputCodecApplied: false });
 		}));
 });
 
-describe("state transition repository getByIds", () => {
+describe("workflow run or task state transition repository getByIds", () => {
 	test("returns each known id's transition, whatever its type, and ignores unknown ids", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
@@ -198,7 +198,11 @@ describe("state transition repository getByIds", () => {
 			const taskTransitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
 			const absentTransitionId = ulid();
 
-			const rows = await repos.stateTransition.getByIds([runTransitionId, taskTransitionId, absentTransitionId]);
+			const rows = await repos.workflowRunOrTaskStateTransition.getByIds([
+				runTransitionId,
+				taskTransitionId,
+				absentTransitionId,
+			]);
 
 			expect([...rows].sort(orderById)).toEqual(
 				[
@@ -234,7 +238,7 @@ describe("state transition repository getByIds", () => {
 			);
 			const transitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 
-			const rows = await repos.stateTransition.getByIds([transitionId]);
+			const rows = await repos.workflowRunOrTaskStateTransition.getByIds([transitionId]);
 
 			expect(rows).toEqual([
 				expect.objectContaining({
@@ -246,7 +250,7 @@ describe("state transition repository getByIds", () => {
 		}));
 });
 
-describe("state transition repository getLatestTaskSequence", () => {
+describe("workflow run or task state transition repository getLatestTaskSequence", () => {
 	test("returns the highest task sequence among the revision's tasks", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed } = await seedSiblingAwaitingRetryTasks(
@@ -256,7 +260,7 @@ describe("state transition repository getLatestTaskSequence", () => {
 
 			// The seed's worker sent the first task's creation and retry wait as 1 and 2, then its
 			// sibling's as 3 and 4.
-			expect(await repos.stateTransition.getLatestTaskSequence(runId, revisionWhenClaimed)).toBe(4);
+			expect(await repos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, revisionWhenClaimed)).toBe(4);
 		}));
 
 	test("returns null at a revision no task transition was written at, even when an earlier revision has some", () =>
@@ -266,16 +270,18 @@ describe("state transition repository getLatestTaskSequence", () => {
 				{ nextAttemptAt: 3_000_000 }
 			);
 
-			expect(await repos.stateTransition.getLatestTaskSequence(runId, revisionWhenSuspended)).toBeNull();
+			expect(
+				await repos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, revisionWhenSuspended)
+			).toBeNull();
 		}));
 });
 
-describe("state transition repository listByRunId", () => {
+describe("workflow run or task state transition repository listByRunId", () => {
 	test("lists the run's own and its tasks' transitions newest first with the total", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 
-			expect(await repos.stateTransition.listByRunId(runId)).toEqual({
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId)).toEqual({
 				rows: [
 					expect.objectContaining({ type: "task", taskId: taskInfo.id, workflowRunId: runId, status: "running" }),
 					expect.objectContaining({ type: "workflow_run", workflowRunId: runId, status: "running" }),
@@ -290,7 +296,7 @@ describe("state transition repository listByRunId", () => {
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 
-			expect(await repos.stateTransition.listByRunId(runId, 50, 0, { order: "asc" })).toEqual({
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, 0, { order: "asc" })).toEqual({
 				rows: [
 					expect.objectContaining({ type: "workflow_run", status: "scheduled" }),
 					expect.objectContaining({ type: "workflow_run", status: "queued" }),
@@ -305,7 +311,7 @@ describe("state transition repository listByRunId", () => {
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 
-			expect(await repos.stateTransition.listByRunId(runId, 1, 1)).toEqual({
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 1, 1)).toEqual({
 				rows: [expect.objectContaining({ type: "workflow_run", status: "running" })],
 				total: 4,
 			});
@@ -321,7 +327,7 @@ describe("state transition repository listByRunId", () => {
 			const runningTransitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 			const createdTaskTransitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
 			const olderTaskTransitionId = ulid(Date.now() - ONE_MINUTE);
-			await repos.stateTransition.append({
+			await repos.workflowRunOrTaskStateTransition.append({
 				id: olderTaskTransitionId,
 				workflowRunId: runId,
 				type: "task",
@@ -332,7 +338,7 @@ describe("state transition repository listByRunId", () => {
 				state: { status: "completed", definitionOutputCodecApplied: false },
 			});
 
-			const { rows } = await repos.stateTransition.listByRunId(runId, 50, 0, { order: "asc" });
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, 0, { order: "asc" });
 
 			expect(rows.map((row) => row.id).slice(2)).toEqual([
 				runningTransitionId,
@@ -353,7 +359,7 @@ describe("state transition repository listByRunId", () => {
 				state: { status: "cancelled" },
 			});
 
-			const { rows } = await repos.stateTransition.listByRunId(runId, 2);
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 2);
 
 			expect(rows).toEqual([
 				expect.objectContaining({ type: "task", taskId: taskInfo.id, status: "discarded" }),
@@ -366,7 +372,7 @@ describe("state transition repository listByRunId", () => {
 			const { runId } = await seedScheduledRun({ repos, namespaceRequestContext: context });
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
-			expect(await repos.stateTransition.listByRunId(runId)).toEqual({
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId)).toEqual({
 				rows: [expect.objectContaining({ workflowRunId: runId, status: "scheduled" })],
 				total: 1,
 			});

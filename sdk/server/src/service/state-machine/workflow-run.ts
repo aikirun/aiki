@@ -227,7 +227,7 @@ async function transitionStateInTx(
 		await txRepos.workflowRunOutbox.deleteByWorkflowRunId({ namespaceId, workflowRunId: runId });
 	}
 
-	await txRepos.stateTransition.append({
+	await txRepos.workflowRunOrTaskStateTransition.append({
 		id: stateTransitionId,
 		workflowRunId: runId,
 		type: "workflow_run",

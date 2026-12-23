@@ -365,6 +365,20 @@
 			"when": 1797996732156,
 			"tag": "0052_shallow_human_cannonball",
 			"breakpoints": true
+		},
+		{
+			"idx": 53,
+			"version": "7",
+			"when": 1797999658860,
+			"tag": "0053_gray_obadiah_stane",
+			"breakpoints": true
+		},
+		{
+			"idx": 54,
+			"version": "7",
+			"when": 1797999663519,
+			"tag": "0054_whole_war_machine",
+			"breakpoints": true
 		}
 	]
 }

@@ -44,12 +44,12 @@ import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ChildRunWaitWithState } from "../infra/db/types/child-workflow-run-wait";
 import type { EventWaitRow } from "../infra/db/types/event-wait";
 import type { SleepRow } from "../infra/db/types/sleep";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
 import type {
 	ChildRunWithWorkflow,
 	WorkflowRunRowInsert,
 	WorkflowRunWithWorkflowAndState,
 } from "../infra/db/types/workflow-run";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
 import { candidateHashes } from "../lib/hash";
 import type { NamespaceRequestContext } from "../middleware/context";
@@ -195,7 +195,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 			throw new NotFoundError(`Workflow run not found: ${id}`);
 		}
 
-		const { rows, total } = await repos.stateTransition.listByRunId(id, limit, offset, sort);
+		const { rows, total } = await repos.workflowRunOrTaskStateTransition.listByRunId(id, limit, offset, sort);
 
 		return {
 			transitions: rows.map((row) => {
@@ -406,7 +406,7 @@ async function createWorkflowRunInTx(
 		reason: "new",
 	};
 
-	await txRepos.stateTransition.append({
+	await txRepos.workflowRunOrTaskStateTransition.append({
 		id: transitionId,
 		workflowRunId: runId,
 		type: "workflow_run",
@@ -513,7 +513,7 @@ async function cancelByIdsInTx(
 	}
 
 	if (isNonEmptyArray(cancelStateTransitionEntries) && isNonEmptyArray(cancelledRunStateTransitionUpdates)) {
-		await txRepos.stateTransition.appendBatch(cancelStateTransitionEntries);
+		await txRepos.workflowRunOrTaskStateTransition.appendBatch(cancelStateTransitionEntries);
 		await txRepos.workflowRun.bulkSetLatestStateTransitionId(cancelledRunStateTransitionUpdates);
 	}
 

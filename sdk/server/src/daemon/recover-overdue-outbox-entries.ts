@@ -7,7 +7,7 @@ import { ulid } from "ulidx";
 
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/state-transition";
+import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import { createKeysetStreamCursorAdvancer } from "../lib/keyset-stream";
 import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import { ulidUpperBound } from "../lib/ulid";
@@ -165,7 +165,7 @@ async function releaseStaleClaimsInTx(
 		}
 
 		if (isNonEmptyArray(stateTransitionEntries) && isNonEmptyArray(stateTransitionUpdates)) {
-			await txRepos.stateTransition.appendBatch(stateTransitionEntries);
+			await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntries);
 			await txRepos.workflowRun.bulkSetLatestStateTransitionId(stateTransitionUpdates);
 		}
 	}

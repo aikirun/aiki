@@ -3,16 +3,16 @@ import type { EventWaitRepository } from "./event-wait";
 import type { ScheduleRepository } from "./schedule";
 import type { ScheduleStateTransitionRepository } from "./schedule-state-transition";
 import type { SleepRepository } from "./sleep";
-import type { StateTransitionRepository } from "./state-transition";
 import type { TaskRepository } from "./task";
 import type { WorkflowRepository } from "./workflow";
 import type { WorkflowRunRepository } from "./workflow-run";
+import type { WorkflowRunOrTaskStateTransitionRepository } from "./workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRepository } from "./workflow-run-outbox";
 
 export interface Repositories {
 	workflowRun: WorkflowRunRepository;
 	task: TaskRepository;
-	stateTransition: StateTransitionRepository;
+	workflowRunOrTaskStateTransition: WorkflowRunOrTaskStateTransitionRepository;
 	schedule: ScheduleRepository;
 	scheduleStateTransition: ScheduleStateTransitionRepository;
 	workflow: WorkflowRepository;

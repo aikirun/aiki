@@ -32,7 +32,7 @@ import {
 
 import { timestampMs } from "./timestamp";
 import { CHILD_WORKFLOW_RUN_WAIT_STATUSES } from "../constants/child-workflow-run-wait";
-import { STATE_TRANSITION_TYPES } from "../constants/state-transition";
+import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../constants/workflow-run-or-task-state-transition";
 import { WORKFLOW_RUN_OUTBOX_STATUSES } from "../constants/workflow-run-outbox";
 
 export const workflowSourceEnum = pgEnum("workflow_source", WORKFLOW_SOURCES);
@@ -46,7 +46,10 @@ export const terminalWorkflowRunStatusEnum = pgEnum("terminal_workflow_run_statu
 
 export const taskStatusEnum = pgEnum("task_status", TASK_STATUSES);
 
-export const stateTransitionTypeEnum = pgEnum("state_transition_type", STATE_TRANSITION_TYPES);
+export const workflowRunOrTaskStateTransitionTypeEnum = pgEnum(
+	"workflow_run_or_task_state_transition_type",
+	WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES
+);
 
 export const sleepStatusEnum = pgEnum("sleep_status", SLEEP_STATUSES);
 export const eventWaitStatusEnum = pgEnum("event_wait_status", EVENT_WAIT_STATUSES);
@@ -293,19 +296,15 @@ export const task = pgTable(
 	]
 );
 
-export const stateTransition = pgTable(
-	"state_transition",
+export const workflowRunOrTaskStateTransition = pgTable(
+	"workflow_run_or_task_state_transition",
 	{
 		id: text("id").primaryKey(),
-		workflowRunId: text("workflow_run_id"),
-		type: stateTransitionTypeEnum("type").notNull(),
+		workflowRunId: text("workflow_run_id").notNull(),
+		type: workflowRunOrTaskStateTransitionTypeEnum("type").notNull(),
 		taskId: text("task_id"),
-		// Only servers from before schedule_state_transition existed write schedule rows here. Nothing reads them.
-		scheduleId: text("schedule_id"),
-		status: text("status")
-			.notNull()
-			.generatedAlwaysAs((): SQL => sql`${stateTransition.state}->>'status'`),
-		attempt: integer("attempt"),
+		status: text("status").notNull().generatedAlwaysAs(sql`"state"->>'status'`),
+		attempt: integer("attempt").notNull(),
 		revision: integer("revision").notNull(),
 		taskSequence: integer("task_sequence"),
 		state: jsonb("state").notNull(),
@@ -313,36 +312,32 @@ export const stateTransition = pgTable(
 	},
 	(table) => [
 		foreignKey({
-			name: "fk_state_transition_workflow_run",
+			name: "fk_workflow_run_or_task_state_transition_workflow_run",
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
 		foreignKey({
-			name: "fk_state_transition_task",
+			name: "fk_workflow_run_or_task_state_transition_task",
 			columns: [table.taskId],
 			foreignColumns: [task.id],
-		}),
-		foreignKey({
-			name: "fk_state_transition_schedule",
-			columns: [table.scheduleId],
-			foreignColumns: [schedule.id],
 		}),
 		// The type enum declares workflow_run before task, so within one revision the run's
 		// transition sorts before the task transitions stamped with the revision it produced,
 		// and those sort in the order the worker executing the run numbered them.
-		index("idx_state_transition_workflow_run_id")
-			.on(table.workflowRunId, table.revision, table.type, table.taskSequence, table.id)
-			.where(sql`${table.workflowRunId} IS NOT NULL`),
-		index("idx_state_transition_schedule_id")
-			.on(table.scheduleId, table.revision, table.id)
-			.where(sql`${table.scheduleId} IS NOT NULL`),
-		check(
-			"chk_state_transition_columns_match_type",
-			sql`(${table.type} = 'workflow_run' AND ${table.workflowRunId} IS NOT NULL AND ${table.attempt} IS NOT NULL AND ${table.taskId} IS NULL AND ${table.scheduleId} IS NULL AND ${table.taskSequence} IS NULL) OR (${table.type} = 'task' AND ${table.workflowRunId} IS NOT NULL AND ${table.attempt} IS NOT NULL AND ${table.taskId} IS NOT NULL AND ${table.scheduleId} IS NULL AND ${table.taskSequence} IS NOT NULL AND ${table.taskSequence} >= 0) OR (${table.type} = 'schedule' AND ${table.scheduleId} IS NOT NULL AND ${table.workflowRunId} IS NULL AND ${table.attempt} IS NULL AND ${table.taskId} IS NULL AND ${table.taskSequence} IS NULL)`
+		index("idx_workflow_run_or_task_state_transition_workflow_run_id").on(
+			table.workflowRunId,
+			table.revision,
+			table.type,
+			table.taskSequence,
+			table.id
 		),
 		check(
-			"chk_state_transition_status_matches_type",
-			sql`(${table.type} = 'workflow_run' AND ${table.status} = ANY(enum_range(NULL::workflow_run_status)::text[])) OR (${table.type} = 'task' AND ${table.status} = ANY(enum_range(NULL::task_status)::text[])) OR (${table.type} = 'schedule' AND ${table.status} = ANY(enum_range(NULL::schedule_status)::text[]))`
+			"chk_workflow_run_or_task_state_transition_columns_match_type",
+			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.taskSequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.taskSequence} IS NOT NULL AND ${table.taskSequence} >= 0)`
+		),
+		check(
+			"chk_workflow_run_or_task_state_transition_status_matches_type",
+			sql`(${table.type} = 'workflow_run' AND ${table.status} = ANY(enum_range(NULL::workflow_run_status)::text[])) OR (${table.type} = 'task' AND ${table.status} = ANY(enum_range(NULL::task_status)::text[]))`
 		),
 	]
 );
@@ -464,7 +459,7 @@ export const childWorkflowRunWait = pgTable(
 		foreignKey({
 			name: "fk_child_workflow_run_wait_state_transition",
 			columns: [table.childWorkflowRunStateTransitionId],
-			foreignColumns: [stateTransition.id],
+			foreignColumns: [workflowRunOrTaskStateTransition.id],
 		}),
 		index("idx_child_workflow_run_wait_parent_id").on(table.parentWorkflowRunId, table.id),
 		check(
@@ -551,15 +546,15 @@ export const workflowRunRelations = relations(workflowRun, ({ one }) => ({
 		fields: [workflowRun.parentWorkflowRunId],
 		references: [workflowRun.id],
 	}),
-	latestStateTransition: one(stateTransition, {
+	latestStateTransition: one(workflowRunOrTaskStateTransition, {
 		fields: [workflowRun.latestStateTransitionId],
-		references: [stateTransition.id],
+		references: [workflowRunOrTaskStateTransition.id],
 	}),
 }));
 
 export const taskRelations = relations(task, ({ one }) => ({
-	latestStateTransition: one(stateTransition, {
+	latestStateTransition: one(workflowRunOrTaskStateTransition, {
 		fields: [task.latestStateTransitionId],
-		references: [stateTransition.id],
+		references: [workflowRunOrTaskStateTransition.id],
 	}),
 }));
