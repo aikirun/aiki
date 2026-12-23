@@ -1,6 +1,6 @@
 {
 	"name": "@aikirun/server",
-	"version": "0.47.0",
+	"version": "0.48.0",
 	"description": "Aiki server library \u2014 durable execution orchestrator.",
 	"keywords": [
 		"aiki",
