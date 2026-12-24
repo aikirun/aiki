@@ -15,13 +15,11 @@ import type {
 	WorkflowRunReference,
 } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
-import type { OpaquePayload } from "@aikirun/types/payload";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type {
 	ChildWorkflowRunInfo,
 	ChildWorkflowRunWaitTimeout,
 	EventInfo,
-	EventReference,
 	EventWaitTimeout,
 	Sleep,
 	TerminalChildWorkflowRunSignal,
@@ -565,14 +563,6 @@ async function getWorkflowRun(
 			repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(run.id),
 		]);
 
-	const eventsOrWaitTimeouts = buildEventsOrWaitTimeoutsByName(eventOrWaitTimeoutRows);
-	const terminalChildWorkflowRunSignals = buildTerminalChildWorkflowRunSignalsByRunId(
-		terminalChildRunSignalOrWaitTimeoutRows
-	);
-	const childWorkflowRunWaitTimeouts = buildChildWorkflowRunWaitTimeoutsByRunId(
-		terminalChildRunSignalOrWaitTimeoutRows
-	);
-
 	return {
 		id: run.id,
 		name: workflow.name,
@@ -593,13 +583,14 @@ async function getWorkflowRun(
 		state,
 		tasks: buildTasksByAddress(taskRows),
 		sleeps: buildSleepsByDuration(sleepRows),
-		eventsOrWaitTimeouts,
+		eventsOrWaitTimeouts: buildEventsOrWaitTimeoutsByName(eventOrWaitTimeoutRows),
 		childWorkflowRuns: buildChildWorkflowRunsByAddress(childRunRows),
-		terminalChildWorkflowRunSignals,
-		childWorkflowRunWaitTimeouts,
+		terminalChildWorkflowRunSignals: buildTerminalChildWorkflowRunSignalsByRunId(
+			terminalChildRunSignalOrWaitTimeoutRows
+		),
+		childWorkflowRunWaitTimeouts: buildChildWorkflowRunWaitTimeoutsByRunId(terminalChildRunSignalOrWaitTimeoutRows),
 		parentWorkflowRunId: run.parentWorkflowRunId ?? undefined,
 		scheduleId: run.scheduleId ?? undefined,
-		...buildOldWorkerRecordFields(eventsOrWaitTimeouts, terminalChildWorkflowRunSignals, childWorkflowRunWaitTimeouts),
 	};
 }
 
@@ -769,70 +760,6 @@ function buildChildWorkflowRunWaitTimeoutsByRunId(
 	}
 
 	return timeoutsByChildRunId;
-}
-
-type OldWorkerEventWait =
-	| {
-			status: "received";
-			data?: OpaquePayload;
-			clientCodecApplied: boolean;
-			sentAt: number;
-			reference?: EventReference;
-	  }
-	| { status: "timeout"; timedOutAt: number };
-
-interface OldWorkerChildWorkflowRunWaits {
-	timeouts: ChildWorkflowRunWaitTimeout[];
-	terminal?: TerminalChildWorkflowRunSignal;
-}
-
-/**
- * Workers before 0.49.0 read a run's events, event wait timeouts and child run outcomes from
- * `eventWaits` and `childWorkflowRunWaits`. Without them, such a worker throws inside the workflow
- * and the run fails, so the server keeps sending them until the release after 0.49.0.
- */
-function buildOldWorkerRecordFields(
-	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>,
-	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>,
-	childWorkflowRunWaitTimeouts: Record<string, ChildWorkflowRunWaitTimeout[]>
-): {
-	eventWaits: Record<string, OldWorkerEventWait[]>;
-	childWorkflowRunWaits: Record<string, OldWorkerChildWorkflowRunWaits>;
-} {
-	const eventWaits: Record<string, OldWorkerEventWait[]> = {};
-	for (const [name, entries] of Object.entries(eventsOrWaitTimeouts)) {
-		eventWaits[name] = entries.map((entry): OldWorkerEventWait => {
-			switch (entry.type) {
-				case "event":
-					return {
-						status: "received",
-						data: entry.data,
-						clientCodecApplied: entry.clientCodecApplied,
-						sentAt: entry.sentAt,
-						reference: entry.reference,
-					};
-				case "timeout":
-					return { status: "timeout", timedOutAt: entry.timedOutAt };
-				default:
-					return entry satisfies never;
-			}
-		});
-	}
-
-	const childWorkflowRunWaits: Record<string, OldWorkerChildWorkflowRunWaits> = {};
-	for (const [childRunId, timeouts] of Object.entries(childWorkflowRunWaitTimeouts)) {
-		childWorkflowRunWaits[childRunId] = { timeouts };
-	}
-	for (const [childRunId, signal] of Object.entries(terminalChildWorkflowRunSignals)) {
-		const waits = childWorkflowRunWaits[childRunId];
-		if (waits) {
-			waits.terminal = signal;
-		} else {
-			childWorkflowRunWaits[childRunId] = { timeouts: [], terminal: signal };
-		}
-	}
-
-	return { eventWaits, childWorkflowRunWaits };
 }
 
 function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Record<string, ChildWorkflowRunInfo[]> {
