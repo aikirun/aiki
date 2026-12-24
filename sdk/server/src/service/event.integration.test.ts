@@ -253,7 +253,7 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 			const send = () =>
 				eventService.sendEventToWorkflowRun(context, {
 					runId: runId as WorkflowRunId,
-					eventName: "paymentReceived",
+					eventName: "payment",
 					data: asOpaquePayload({ transactionId: "txn_abc" }),
 					clientCodecApplied: false,
 					reference: { id: "payment-123" },
@@ -266,7 +266,7 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 			const parked = await workflowRunStateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,
-				state: { status: "awaiting_event", eventName: "paymentReceived" },
+				state: { status: "awaiting_event", eventName: "payment" },
 				expectedRevision: revisionWhenClaimed,
 				expectedSignalSequence: 1,
 			});
@@ -277,11 +277,11 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual(
 				expect.objectContaining({
 					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: parked.revision }),
-					state: { status: "awaiting_event", eventName: "paymentReceived" },
+					state: { status: "awaiting_event", eventName: "payment" },
 				})
 			);
 			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-				expect.objectContaining({ name: "paymentReceived", status: "received", referenceId: "payment-123" }),
+				expect.objectContaining({ name: "payment", status: "received", referenceId: "payment-123" }),
 			]);
 		}));
 
