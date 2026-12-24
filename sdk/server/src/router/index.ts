@@ -1,9 +1,11 @@
+import { createAttributeRouter } from "./attribute";
 import { createIdentityRouter } from "./identity";
 import { namespaceAuthedRouterImplementer, publicImplementer } from "./implementer";
 import { createScheduleRouter } from "./schedule";
 import { createTaskRouter } from "./task";
 import { createWorkflowRouter } from "./workflow";
 import { createWorkflowRunRouter, type WorkflowRunRouterDeps } from "./workflow-run";
+import type { AttributeService } from "../service/attribute";
 import type { ScheduleService } from "../service/schedule";
 import type { TaskStateMachine } from "../service/state-machine/task";
 import type { TaskService } from "../service/task";
@@ -14,6 +16,7 @@ export function createPublicRouter() {
 }
 
 export interface NamespaceAuthedRouterDeps extends WorkflowRunRouterDeps {
+	attributeService: AttributeService;
 	scheduleService: ScheduleService;
 	taskService: TaskService;
 	taskStateMachine: TaskStateMachine;
@@ -22,6 +25,7 @@ export interface NamespaceAuthedRouterDeps extends WorkflowRunRouterDeps {
 
 export function createNamespaceAuthedRouter(deps: NamespaceAuthedRouterDeps) {
 	return namespaceAuthedRouterImplementer.router({
+		attribute: createAttributeRouter(deps.attributeService),
 		identity: createIdentityRouter(),
 		schedule: createScheduleRouter(deps.scheduleService),
 		task: createTaskRouter({
