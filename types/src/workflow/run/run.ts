@@ -2,7 +2,7 @@ import type { DurationObject } from "@aikirun/lib/duration";
 import type { RetryStrategy } from "@aikirun/lib/retry";
 import type { SerializableError } from "@aikirun/lib/serializable";
 
-import type { EventWait } from "./event";
+import type { EventInfo, EventWaitTimeout } from "./event";
 import type { Sleep } from "./sleep";
 import type { OpaquePayload } from "../../payload";
 import type { TaskInfo } from "../task";
@@ -327,15 +327,16 @@ export interface WorkflowRunRecord {
 	attempts: number;
 	state: WorkflowRunState;
 	// TODO:
-	// for workflows with a large number of tasks/sleeps/eventWaits/childWorkflowRuns,
+	// for workflows with a large number of tasks/sleeps/eventsOrWaitTimeouts/childWorkflowRuns,
 	// prefetching all results might be problematic.
 	// Instead we might explore on-demand loading.
 	// A hybrid approach is also possible, where we pre-fetch a chunk and load other chunks on demand
 	tasks: Record<string, TaskInfo[]>;
 	sleeps: Record<string, Sleep[]>;
-	eventWaits: Record<string, EventWait[]>;
+	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>;
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo[]>;
-	childWorkflowRunWaits: Record<string, ChildWorkflowRunWaits>;
+	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>;
+	childWorkflowRunWaitTimeouts: Record<string, ChildWorkflowRunWaitTimeout[]>;
 	parentWorkflowRunId?: string;
 	scheduleId?: string;
 }
@@ -347,11 +348,10 @@ export interface ChildWorkflowRunInfo {
 	inputHash: string;
 }
 
-export interface ChildWorkflowRunWaits {
-	timeouts: {
-		timedOutAt: number;
-	}[];
-	terminal?: {
-		state: TerminalWorkflowRunState;
-	};
+export interface TerminalChildWorkflowRunSignal {
+	state: TerminalWorkflowRunState;
+}
+
+export interface ChildWorkflowRunWaitTimeout {
+	timedOutAt: number;
 }

@@ -47,29 +47,29 @@ function createEventReceiver<TEvents extends EventsDefinition, Data>(
 	async function receive(options: EventReceiveOptions<true>): Promise<EventReceiveResult<Data, true>>;
 	async function receive(options?: EventReceiveOptions<boolean>): Promise<EventReceiveResult<Data, boolean>> {
 		return handle[INTERNAL].executeIfAllowed(async () => {
-			const eventWaits = handle.run.eventWaits[eventName] ?? [];
+			const eventsOrWaitTimeouts = handle.run.eventsOrWaitTimeouts[eventName] ?? [];
 
-			const existingEventWait = eventWaits[nextIndex];
-			if (existingEventWait) {
+			const eventOrWaitTimeout = eventsOrWaitTimeouts[nextIndex];
+			if (eventOrWaitTimeout) {
 				nextIndex++;
 
-				if (existingEventWait.status === "timeout") {
+				if (eventOrWaitTimeout.type === "timeout") {
 					logger.debug("Timed out waiting for event");
-					return { timeout: true, timedOutAt: existingEventWait.timedOutAt };
+					return { timeout: true, timedOutAt: eventOrWaitTimeout.timedOutAt };
 				}
 
 				// The data decodes by its sender's declaration, not the run's: the sender's client
 				// wrote it, and that client may hold a codec this run's creator did not, or vice versa.
 				const clientCodec = resolveAppliedClientCodec(handle[INTERNAL].client, {
 					runId: handle.run.id as WorkflowRunId,
-					clientCodecApplied: existingEventWait.clientCodecApplied,
+					clientCodecApplied: eventOrWaitTimeout.clientCodecApplied,
 				});
 				const codec = clientCodec ? toOpaquePayloadCodec(clientCodec) : noopCodec;
 				logger.debug("Event received");
 				return {
 					timeout: false,
-					data: (await codec.decode(existingEventWait.data)) as Data,
-					sentAt: existingEventWait.sentAt,
+					data: (await codec.decode(eventOrWaitTimeout.data)) as Data,
+					sentAt: eventOrWaitTimeout.sentAt,
 				};
 			}
 

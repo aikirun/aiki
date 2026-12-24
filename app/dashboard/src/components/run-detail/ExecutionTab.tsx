@@ -1,8 +1,9 @@
 import type {
 	ChildWorkflowRunInfo,
-	ChildWorkflowRunWaits,
-	EventWait,
+	EventInfo,
+	EventWaitTimeout,
 	Sleep,
+	TerminalChildWorkflowRunSignal,
 	TerminalWorkflowRunStatus,
 	WorkflowRunRecord,
 } from "@aikirun/types/workflow/run";
@@ -80,7 +81,7 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 	const tasks = Object.values(run.tasks).flat();
 	const childWorkflows = Object.values(run.childWorkflowRuns).flat();
 	const sleepEntries = Object.entries(run.sleeps);
-	const eventEntries = Object.entries(run.eventWaits);
+	const eventEntries = Object.entries(run.eventsOrWaitTimeouts);
 
 	const awaitingChildId = run.state.status === "awaiting_child_workflow" ? run.state.childWorkflowRunId : undefined;
 
@@ -113,7 +114,7 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 						<ChildWorkflowCard
 							key={child.id}
 							child={child}
-							waits={run.childWorkflowRunWaits[child.id]}
+							terminalSignal={run.terminalChildWorkflowRunSignals[child.id]}
 							isAwaited={child.id === awaitingChildId}
 						/>
 					))}
@@ -132,11 +133,11 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 			{eventEntries.length > 0 && (
 				<>
 					<SectionHeader label="Events" />
-					{eventEntries.map(([name, waits]) => (
+					{eventEntries.map(([name, eventsOrWaitTimeouts]) => (
 						<EventRow
 							key={name}
 							name={name}
-							waits={waits}
+							eventsOrWaitTimeouts={eventsOrWaitTimeouts}
 							isWaiting={run.state.status === "awaiting_event" && run.state.eventName === name}
 							timeoutAt={run.state.status === "awaiting_event" ? run.state.timeoutAt : undefined}
 						/>
@@ -336,15 +337,14 @@ function TaskText({ text, color }: { text: string; color: string }) {
 
 // ── Child workflows ───────────────────────────────────────────────────────────
 
-function resolveChildStatus(waits: ChildWorkflowRunWaits | undefined): {
+function resolveChildStatus(terminalSignal: TerminalChildWorkflowRunSignal | undefined): {
 	status: TerminalWorkflowRunStatus | "running";
-	resolvedWait: TerminalChildWait | null;
+	resolvedSignal: TerminalChildWorkflowRunSignal | null;
 } {
-	const terminal = waits?.terminal;
-	if (terminal) {
-		return { status: terminal.state.status, resolvedWait: terminal };
+	if (terminalSignal) {
+		return { status: terminalSignal.state.status, resolvedSignal: terminalSignal };
 	}
-	return { status: "running", resolvedWait: null };
+	return { status: "running", resolvedSignal: null };
 }
 
 function childStatusColor(status: TerminalWorkflowRunStatus | "running"): string {
@@ -363,17 +363,17 @@ function childStatusGlyph(status: TerminalWorkflowRunStatus | "running"): string
 
 function ChildWorkflowCard({
 	child,
-	waits,
+	terminalSignal,
 	isAwaited,
 }: {
 	child: ChildWorkflowRunInfo;
-	waits: ChildWorkflowRunWaits | undefined;
+	terminalSignal: TerminalChildWorkflowRunSignal | undefined;
 	isAwaited: boolean;
 }) {
-	const { status, resolvedWait } = resolveChildStatus(waits);
+	const { status, resolvedSignal } = resolveChildStatus(terminalSignal);
 	const color = childStatusColor(status);
 	const glyph = childStatusGlyph(status);
-	const hasResolvedOutput = resolvedWait !== null;
+	const hasResolvedOutput = resolvedSignal !== null;
 	const [isOpen, setIsOpen] = useState(false);
 
 	return (
@@ -463,7 +463,7 @@ function ChildWorkflowCard({
 						)}
 						<span style={chipNeutral()}>v{child.versionId}</span>
 						{isAwaited && <span style={{ ...chipStatus("var(--accent-purple)"), fontSize: 9.5 }}>awaiting</span>}
-						{resolvedWait && <StatusBadge status={status as TerminalWorkflowRunStatus} size="sm" />}
+						{resolvedSignal && <StatusBadge status={status as TerminalWorkflowRunStatus} size="sm" />}
 						{/*
 						 * The link travels with the chips rather than sitting opposite them:
 						 * held out to the right it takes its width off this column, and the
@@ -512,17 +512,15 @@ function ChildWorkflowCard({
 			{/* Collapsed resolved output */}
 			{isOpen && hasResolvedOutput && (
 				<div style={{ padding: "0 14px 10px 48px", overflow: "hidden" }}>
-					<ChildWorkflowResolvedPre wait={resolvedWait} />
+					<ChildWorkflowResolvedPre signal={resolvedSignal} />
 				</div>
 			)}
 		</div>
 	);
 }
 
-type TerminalChildWait = NonNullable<ChildWorkflowRunWaits["terminal"]>;
-
-function ChildWorkflowResolvedPre({ wait }: { wait: TerminalChildWait }) {
-	const childState = wait.state;
+function ChildWorkflowResolvedPre({ signal }: { signal: TerminalChildWorkflowRunSignal }) {
+	const childState = signal.state;
 
 	if (childState.status === "completed" && childState.output !== undefined) {
 		return (
@@ -633,21 +631,31 @@ function SleepCountdown({ wakeupAt }: { wakeupAt: number }) {
 
 function EventRow({
 	name,
-	waits,
+	eventsOrWaitTimeouts,
 	isWaiting,
 	timeoutAt,
 }: {
 	name: string;
-	waits: EventWait[];
+	eventsOrWaitTimeouts: (EventInfo | EventWaitTimeout)[];
 	isWaiting: boolean;
 	timeoutAt?: number;
 }) {
-	const hasWaits = waits.length > 0;
+	const hasEventsOrWaitTimeouts = eventsOrWaitTimeouts.length > 0;
 	const [isOpen, setIsOpen] = useState(false);
+
+	let eventCount = 0;
+	let timeoutCount = 0;
+	for (const eventOrWaitTimeout of eventsOrWaitTimeouts) {
+		if (eventOrWaitTimeout.type === "event") {
+			eventCount++;
+		} else {
+			timeoutCount++;
+		}
+	}
 
 	return (
 		<div>
-			{/* Header card — the event name expands its waits */}
+			{/* Header card — the event name expands its events and timeouts */}
 			<div
 				style={{
 					position: "relative",
@@ -659,7 +667,7 @@ function EventRow({
 					border: `1px solid ${isWaiting ? edge("var(--accent-pink)") : "var(--b0)"}`,
 					borderRadius: isOpen ? "var(--r-card) var(--r-card) 0 0" : "var(--r-card)",
 					boxShadow: isOpen ? "none" : "var(--shadow-card)",
-					cursor: hasWaits ? "pointer" : "default",
+					cursor: hasEventsOrWaitTimeouts ? "pointer" : "default",
 					transition: "background-color .16s ease, border-color .16s ease",
 				}}
 			>
@@ -676,7 +684,7 @@ function EventRow({
 				>
 					<path d="M8 1.5v1M8 13a1.5 1.5 0 0 1-1.5 1.5h3A1.5 1.5 0 0 1 8 13Zm0 0V12M12 7c0-2.2-1.8-4-4-4S4 4.8 4 7c0 2.5-1.5 4-2 5h12c-.5-1-2-2.5-2-5Z" />
 				</svg>
-				{hasWaits ? (
+				{hasEventsOrWaitTimeouts ? (
 					<button
 						type="button"
 						className="row-target"
@@ -724,16 +732,18 @@ function EventRow({
 				{isWaiting && <span style={{ ...chipStatus("var(--accent-pink)"), fontSize: 9.5 }}>waiting</span>}
 				<span style={{ flex: 1 }} />
 				{isWaiting && timeoutAt !== undefined && <EventTimeoutCountdown timeoutAt={timeoutAt} />}
-				{hasWaits && (
+				{hasEventsOrWaitTimeouts && (
 					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap" }}>
-						{waits.length} wait{waits.length === 1 ? "" : "s"}
+						{eventCount > 0 && `${eventCount} event${eventCount === 1 ? "" : "s"}`}
+						{eventCount > 0 && timeoutCount > 0 && " · "}
+						{timeoutCount > 0 && `${timeoutCount} timeout${timeoutCount === 1 ? "" : "s"}`}
 					</span>
 				)}
-				{hasWaits && <ChevronIcon open={isOpen} />}
+				{hasEventsOrWaitTimeouts && <ChevronIcon open={isOpen} />}
 			</div>
 
-			{/* Expanded waits */}
-			{isOpen && hasWaits && (
+			{/* Expanded events and timeouts */}
+			{isOpen && hasEventsOrWaitTimeouts && (
 				<div
 					style={{
 						background: "var(--s1)",
@@ -747,8 +757,15 @@ function EventRow({
 						gap: 6,
 					}}
 				>
-					{waits.map((wait) => (
-						<EventWaitRow key={wait.status === "received" ? `r-${wait.sentAt}` : `t-${wait.timedOutAt}`} wait={wait} />
+					{eventsOrWaitTimeouts.map((eventOrWaitTimeout) => (
+						<EventOrWaitTimeoutRow
+							key={
+								eventOrWaitTimeout.type === "event"
+									? `e-${eventOrWaitTimeout.sentAt}`
+									: `t-${eventOrWaitTimeout.timedOutAt}`
+							}
+							eventOrWaitTimeout={eventOrWaitTimeout}
+						/>
 					))}
 				</div>
 			)}
@@ -765,32 +782,34 @@ function EventTimeoutCountdown({ timeoutAt }: { timeoutAt: number }) {
 	return <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--accent-pink)" }}>timeout {label}</span>;
 }
 
-function EventWaitRow({ wait }: { wait: EventWait }) {
-	const isReceived = wait.status === "received";
-	const color = isReceived ? "var(--accent-green)" : "var(--accent-orange)";
+function EventOrWaitTimeoutRow({ eventOrWaitTimeout }: { eventOrWaitTimeout: EventInfo | EventWaitTimeout }) {
+	const isEvent = eventOrWaitTimeout.type === "event";
+	const color = isEvent ? "var(--accent-green)" : "var(--accent-orange)";
 
 	return (
 		<div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-			<span style={{ color, fontSize: 10, marginTop: 2 }}>{isReceived ? "✓" : "⏱"}</span>
+			<span style={{ color, fontSize: 10, marginTop: 2 }}>{isEvent ? "✓" : "⏱"}</span>
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-					<span style={{ fontSize: 10.5, fontWeight: 600, color }}>{isReceived ? "Sent" : "Timed out"}</span>
+					<span style={{ fontSize: 10.5, fontWeight: 600, color }}>{isEvent ? "Sent" : "Timed out"}</span>
 					<span
-						title={new Date(isReceived ? wait.sentAt : wait.timedOutAt).toLocaleString()}
+						title={new Date(isEvent ? eventOrWaitTimeout.sentAt : eventOrWaitTimeout.timedOutAt).toLocaleString()}
 						style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)" }}
 					>
-						{isReceived ? fmtTime(wait.sentAt) : fmtTime(wait.timedOutAt)}
+						{isEvent ? fmtTime(eventOrWaitTimeout.sentAt) : fmtTime(eventOrWaitTimeout.timedOutAt)}
 					</span>
-					{isReceived && wait.reference?.id && (
+					{isEvent && eventOrWaitTimeout.reference?.id && (
 						<span style={{ display: "flex", alignItems: "center", gap: 2 }}>
 							<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)" }}>
-								ref:{shortId(wait.reference.id)}
+								ref:{shortId(eventOrWaitTimeout.reference.id)}
 							</span>
-							<CopyButton text={wait.reference.id} />
+							<CopyButton text={eventOrWaitTimeout.reference.id} />
 						</span>
 					)}
 				</div>
-				{isReceived && wait.data !== undefined && <DataBlock text={JSON.stringify(wait.data, null, 2)} />}
+				{isEvent && eventOrWaitTimeout.data !== undefined && (
+					<DataBlock text={JSON.stringify(eventOrWaitTimeout.data, null, 2)} />
+				)}
 			</div>
 		</div>
 	);

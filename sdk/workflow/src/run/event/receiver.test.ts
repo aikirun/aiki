@@ -28,10 +28,10 @@ describe("createEventReceivers", () => {
 	test("returns the recorded data when the event was received", () =>
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: {
+				eventsOrWaitTimeouts: {
 					orderShipped: [
 						{
-							status: "received",
+							type: "event",
 							data: asOpaquePayload({ trackingId: "T1" }),
 							clientCodecApplied: false,
 							sentAt: 0,
@@ -50,10 +50,10 @@ describe("createEventReceivers", () => {
 	test("returns the time the event was sent alongside its data", () =>
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: {
+				eventsOrWaitTimeouts: {
 					orderShipped: [
 						{
-							status: "received",
+							type: "event",
 							data: asOpaquePayload({ trackingId: "T1" }),
 							clientCodecApplied: false,
 							sentAt: 1_700_000_000_000,
@@ -76,7 +76,7 @@ describe("createEventReceivers", () => {
 	test("returns a timeout with the time the wait expired", () =>
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: { orderShipped: [{ status: "timeout", timedOutAt: 1_700_000_060_000 }] },
+				eventsOrWaitTimeouts: { orderShipped: [{ type: "timeout", timedOutAt: 1_700_000_060_000 }] },
 			});
 			const definition = { orderShipped: event() };
 			const handle = workflowRunHandle(client, record, { eventsDefinition: definition });
@@ -92,8 +92,8 @@ describe("createEventReceivers", () => {
 	test("returns recorded data as-is, without applying the event schema", () =>
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: {
-					orderShipped: [{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
+				eventsOrWaitTimeouts: {
+					orderShipped: [{ type: "event", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event({ schema: appendBangSchema }) };
@@ -112,8 +112,8 @@ describe("createEventReceivers", () => {
 			};
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: false,
-				eventWaits: {
-					orderShipped: [{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
+				eventsOrWaitTimeouts: {
+					orderShipped: [{ type: "event", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event<{ unmarked: string }>() };
@@ -132,8 +132,8 @@ describe("createEventReceivers", () => {
 			};
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: true,
-				eventWaits: {
-					orderShipped: [{ status: "received", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
+				eventsOrWaitTimeouts: {
+					orderShipped: [{ type: "event", data: asOpaquePayload("raw"), clientCodecApplied: false, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event<string>() };
@@ -148,8 +148,8 @@ describe("createEventReceivers", () => {
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
 				clientCodecApplied: false,
-				eventWaits: {
-					orderShipped: [{ status: "received", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
+				eventsOrWaitTimeouts: {
+					orderShipped: [{ type: "event", data: asOpaquePayload("marked"), clientCodecApplied: true, sentAt: 0 }],
 				},
 			});
 			const definition = { orderShipped: event() };
@@ -227,14 +227,14 @@ describe("createEventReceivers", () => {
 			expect(() => handle[INTERNAL].assertExecutionAllowed()).toThrow(WorkflowRunRevisionConflictError);
 		}));
 
-	test("advances the cursor across calls, consuming recorded waits in order", () =>
+	test("advances the cursor across calls, consuming recorded events in order", () =>
 		withFakeClient(async (client) => {
 			const record = runningWorkflowRunRecordFactory.build({
-				eventWaits: {
+				eventsOrWaitTimeouts: {
 					orderShipped: [
-						{ status: "received", data: asOpaquePayload("first"), clientCodecApplied: false, sentAt: 0 },
+						{ type: "event", data: asOpaquePayload("first"), clientCodecApplied: false, sentAt: 0 },
 						{
-							status: "received",
+							type: "event",
 							data: asOpaquePayload("second"),
 							clientCodecApplied: false,
 							sentAt: 0,

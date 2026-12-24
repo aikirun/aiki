@@ -23,12 +23,9 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 						},
 					},
 				});
@@ -54,12 +51,9 @@ describe("childWorkflowRunHandle", () => {
 				const childRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const parentRecord = runningWorkflowRunRecordFactory.build({
 					clientCodecApplied: false,
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
 						},
 					},
 				});
@@ -84,12 +78,9 @@ describe("childWorkflowRunHandle", () => {
 				};
 				const childRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-							},
+							state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
 						},
 					},
 				});
@@ -120,15 +111,12 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build({ definitionInputCodecApplied: true });
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: {
-									status: "completed",
-									output: asOpaquePayload("done"),
-									definitionOutputCodecApplied: false,
-								},
+							state: {
+								status: "completed",
+								output: asOpaquePayload("done"),
+								definitionOutputCodecApplied: false,
 							},
 						},
 					},
@@ -146,15 +134,12 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: {
-									status: "completed",
-									output: asOpaquePayload({ def: "done" }),
-									definitionOutputCodecApplied: true,
-								},
+							state: {
+								status: "completed",
+								output: asOpaquePayload({ def: "done" }),
+								definitionOutputCodecApplied: true,
 							},
 						},
 					},
@@ -181,12 +166,9 @@ describe("childWorkflowRunHandle", () => {
 				};
 				const childRecord = runningWorkflowRunRecordFactory.build({ clientCodecApplied: true });
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
 						},
 					},
 				});
@@ -212,12 +194,9 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
-							},
+							state: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
 						},
 					},
 				});
@@ -234,12 +213,9 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 						},
 					},
 				});
@@ -260,7 +236,7 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [{ timedOutAt: 1_000 }] } },
+					childWorkflowRunWaitTimeouts: { [childRecord.id]: [{ timedOutAt: 1_000 }] },
 				});
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
@@ -275,12 +251,10 @@ describe("childWorkflowRunHandle", () => {
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
 				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					childWorkflowRunWaitTimeouts: { [childRecord.id]: [{ timedOutAt: 1_000 }] },
+					terminalChildWorkflowRunSignals: {
 						[childRecord.id]: {
-							timeouts: [{ timedOutAt: 1_000 }],
-							terminal: {
-								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 						},
 					},
 				});
@@ -300,9 +274,7 @@ describe("childWorkflowRunHandle", () => {
 		test("transitions the parent to awaiting_child_workflow and suspends when no wait is recorded", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
-				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [] } },
-				});
+				const parentRecord = runningWorkflowRunRecordFactory.build();
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
@@ -326,9 +298,7 @@ describe("childWorkflowRunHandle", () => {
 		test("carries the timeout into the parent transition", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
-				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [] } },
-				});
+				const parentRecord = runningWorkflowRunRecordFactory.build();
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
@@ -353,9 +323,7 @@ describe("childWorkflowRunHandle", () => {
 		test("ends the parent's execution when the parent changed before the wait was recorded", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
-				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [] } },
-				});
+				const parentRecord = runningWorkflowRunRecordFactory.build();
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
@@ -381,9 +349,7 @@ describe("childWorkflowRunHandle", () => {
 		test("ends the parent's execution when the wait request gets no response", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
-				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [] } },
-				});
+				const parentRecord = runningWorkflowRunRecordFactory.build();
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 
@@ -409,9 +375,7 @@ describe("childWorkflowRunHandle", () => {
 		test("refuses to wait once the parent's execution has ended", () =>
 			withFakeClient(async (client) => {
 				const childRecord = runningWorkflowRunRecordFactory.build();
-				const parentRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: { [childRecord.id]: { timeouts: [] } },
-				});
+				const parentRecord = runningWorkflowRunRecordFactory.build();
 				const parentHandle = workflowRunHandle(client, parentRecord);
 				const childHandle = childWorkflowRunHandle(client, childRecord, parentHandle, client.logger);
 

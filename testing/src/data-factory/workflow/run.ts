@@ -65,9 +65,10 @@ const baseWorkflowRunRecord = (sequence: number): Omit<WorkflowRunRecord, "state
 	attempts: 1,
 	tasks: {},
 	sleeps: {},
-	eventWaits: {},
+	eventsOrWaitTimeouts: {},
 	childWorkflowRuns: {},
-	childWorkflowRunWaits: {},
+	terminalChildWorkflowRunSignals: {},
+	childWorkflowRunWaitTimeouts: {},
 });
 
 export const baseWorkflowRunRecordFactory = Factory.define<Omit<WorkflowRunRecord, "state">>(({ sequence }) =>

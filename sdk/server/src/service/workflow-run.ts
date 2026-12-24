@@ -15,12 +15,16 @@ import type {
 	WorkflowRunReference,
 } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
+import type { OpaquePayload } from "@aikirun/types/payload";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type {
 	ChildWorkflowRunInfo,
-	ChildWorkflowRunWaits,
-	EventWait,
+	ChildWorkflowRunWaitTimeout,
+	EventInfo,
+	EventReference,
+	EventWaitTimeout,
 	Sleep,
+	TerminalChildWorkflowRunSignal,
 	TerminalWorkflowRunState,
 	WorkflowRunId,
 	WorkflowRunRecord,
@@ -552,13 +556,22 @@ async function getWorkflowRun(
 	// will be current but there will be no corresponding event_or_wait_timeout/terminal_child_run_signal_or_wait_timeout rows is
 	// catastrophic because the wait would find no rows to replay against, then attempt to suspend, which succeeds
 	// because the expectedSignalSequence matches, therefore, sleeping through a signal that is already recorded.
-	const [taskRows, sleepRows, eventWaitRows, childRunRows, childWorkflowRunWaitRows] = await Promise.all([
-		repos.task.listByWorkflowRunIdWithState(run.id),
-		repos.sleep.listByWorkflowRunId(run.id as WorkflowRunId),
-		repos.eventOrWaitTimeout.listByWorkflowRunId(run.id),
-		repos.workflowRun.getChildRunsWithWorkflow({ namespaceId, id: run.id }),
-		repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(run.id),
-	]);
+	const [taskRows, sleepRows, eventOrWaitTimeoutRows, childRunRows, terminalChildRunSignalOrWaitTimeoutRows] =
+		await Promise.all([
+			repos.task.listByWorkflowRunIdWithState(run.id),
+			repos.sleep.listByWorkflowRunId(run.id as WorkflowRunId),
+			repos.eventOrWaitTimeout.listByWorkflowRunId(run.id),
+			repos.workflowRun.getChildRunsWithWorkflow({ namespaceId, id: run.id }),
+			repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(run.id),
+		]);
+
+	const eventsOrWaitTimeouts = buildEventsOrWaitTimeoutsByName(eventOrWaitTimeoutRows);
+	const terminalChildWorkflowRunSignals = buildTerminalChildWorkflowRunSignalsByRunId(
+		terminalChildRunSignalOrWaitTimeoutRows
+	);
+	const childWorkflowRunWaitTimeouts = buildChildWorkflowRunWaitTimeoutsByRunId(
+		terminalChildRunSignalOrWaitTimeoutRows
+	);
 
 	return {
 		id: run.id,
@@ -580,11 +593,13 @@ async function getWorkflowRun(
 		state,
 		tasks: buildTasksByAddress(taskRows),
 		sleeps: buildSleepsByDuration(sleepRows),
-		eventWaits: buildEventWaitsByName(eventWaitRows),
+		eventsOrWaitTimeouts,
 		childWorkflowRuns: buildChildWorkflowRunsByAddress(childRunRows),
-		childWorkflowRunWaits: buildChildWorkflowRunWaitsByRunId(childWorkflowRunWaitRows),
+		terminalChildWorkflowRunSignals,
+		childWorkflowRunWaitTimeouts,
 		parentWorkflowRunId: run.parentWorkflowRunId ?? undefined,
 		scheduleId: run.scheduleId ?? undefined,
+		...buildOldWorkerRecordFields(eventsOrWaitTimeouts, terminalChildWorkflowRunSignals, childWorkflowRunWaitTimeouts),
 	};
 }
 
@@ -658,20 +673,22 @@ function buildSleepsByDuration(sleepRows: SleepRow[]): Record<string, Sleep[]> {
 	return sleepsByDuration;
 }
 
-function buildEventWaitsByName(eventWaitRows: EventOrWaitTimeoutRow[]): Record<string, EventWait[]> {
-	const eventWaitsByName: Record<string, EventWait[]> = {};
+function buildEventsOrWaitTimeoutsByName(
+	eventOrWaitTimeoutRows: EventOrWaitTimeoutRow[]
+): Record<string, (EventInfo | EventWaitTimeout)[]> {
+	const eventsOrWaitTimeoutsByName: Record<string, (EventInfo | EventWaitTimeout)[]> = {};
 
-	for (const row of eventWaitRows) {
-		let eventWaits = eventWaitsByName[row.name];
-		if (!eventWaits) {
-			eventWaits = [];
-			eventWaitsByName[row.name] = eventWaits;
+	for (const row of eventOrWaitTimeoutRows) {
+		let eventsOrWaitTimeouts = eventsOrWaitTimeoutsByName[row.name];
+		if (!eventsOrWaitTimeouts) {
+			eventsOrWaitTimeouts = [];
+			eventsOrWaitTimeoutsByName[row.name] = eventsOrWaitTimeouts;
 		}
 
 		switch (row.type) {
 			case "event":
-				eventWaits.push({
-					status: "received",
+				eventsOrWaitTimeouts.push({
+					type: row.type,
 					data: row.data ?? undefined,
 					clientCodecApplied: row.clientCodecApplied,
 					sentAt: row.createdAt,
@@ -683,8 +700,8 @@ function buildEventWaitsByName(eventWaitRows: EventOrWaitTimeoutRow[]): Record<s
 				if (timedOutAt === null) {
 					throw Error(`Event wait ${row.id} timed out but no timeoutAt timestamp`);
 				}
-				eventWaits.push({
-					status: "timeout",
+				eventsOrWaitTimeouts.push({
+					type: row.type,
 					timedOutAt: timedOutAt,
 				});
 				break;
@@ -694,48 +711,128 @@ function buildEventWaitsByName(eventWaitRows: EventOrWaitTimeoutRow[]): Record<s
 		}
 	}
 
-	return eventWaitsByName;
+	return eventsOrWaitTimeoutsByName;
 }
 
-function buildChildWorkflowRunWaitsByRunId(
-	childRunWaits: TerminalChildRunSignalOrWaitTimeoutWithState[]
-): Record<string, ChildWorkflowRunWaits> {
-	const waitsByChildRunId: Record<string, ChildWorkflowRunWaits> = {};
+function buildTerminalChildWorkflowRunSignalsByRunId(
+	terminalChildRunSignalOrWaitTimeoutRows: TerminalChildRunSignalOrWaitTimeoutWithState[]
+): Record<string, TerminalChildWorkflowRunSignal> {
+	const signalsByChildRunId: Record<string, TerminalChildWorkflowRunSignal> = {};
 
-	for (const childRunWait of childRunWaits) {
-		const childRunId = childRunWait.childWorkflowRunId;
-
-		let waits = waitsByChildRunId[childRunId];
-		if (!waits) {
-			waits = { timeouts: [] };
-			waitsByChildRunId[childRunId] = waits;
-		}
-
-		switch (childRunWait.type) {
+	for (const row of terminalChildRunSignalOrWaitTimeoutRows) {
+		switch (row.type) {
 			case "terminal_child_run_signal": {
-				const { childWorkflowRunState } = childRunWait;
+				const { childWorkflowRunState } = row;
 				if (childWorkflowRunState === null) {
-					throw new Error(`Terminal child run signal ${childRunWait.id} has no child run state`);
+					throw new Error(`Terminal child run signal ${row.id} has no child run state`);
 				}
 
-				waits.terminal = { state: childWorkflowRunState as TerminalWorkflowRunState };
+				signalsByChildRunId[row.childWorkflowRunId] = { state: childWorkflowRunState as TerminalWorkflowRunState };
 				break;
 			}
-			case "timeout": {
-				const { timedOutAt } = childRunWait;
-				if (timedOutAt === null) {
-					throw new Error(`Child workflow run wait ${childRunWait.id} timed out but no timedOutAt timestamp`);
-				}
-
-				waits.timeouts.push({ timedOutAt });
+			case "timeout":
 				break;
-			}
 			default:
-				childRunWait.type satisfies never;
+				row.type satisfies never;
 		}
 	}
 
-	return waitsByChildRunId;
+	return signalsByChildRunId;
+}
+
+function buildChildWorkflowRunWaitTimeoutsByRunId(
+	terminalChildRunSignalOrWaitTimeoutRows: TerminalChildRunSignalOrWaitTimeoutWithState[]
+): Record<string, ChildWorkflowRunWaitTimeout[]> {
+	const timeoutsByChildRunId: Record<string, ChildWorkflowRunWaitTimeout[]> = {};
+
+	for (const row of terminalChildRunSignalOrWaitTimeoutRows) {
+		switch (row.type) {
+			case "terminal_child_run_signal":
+				break;
+			case "timeout": {
+				const { timedOutAt } = row;
+				if (timedOutAt === null) {
+					throw new Error(`Child workflow run wait ${row.id} timed out but no timedOutAt timestamp`);
+				}
+
+				let timeouts = timeoutsByChildRunId[row.childWorkflowRunId];
+				if (!timeouts) {
+					timeouts = [];
+					timeoutsByChildRunId[row.childWorkflowRunId] = timeouts;
+				}
+				timeouts.push({ timedOutAt });
+				break;
+			}
+			default:
+				row.type satisfies never;
+		}
+	}
+
+	return timeoutsByChildRunId;
+}
+
+type OldWorkerEventWait =
+	| {
+			status: "received";
+			data?: OpaquePayload;
+			clientCodecApplied: boolean;
+			sentAt: number;
+			reference?: EventReference;
+	  }
+	| { status: "timeout"; timedOutAt: number };
+
+interface OldWorkerChildWorkflowRunWaits {
+	timeouts: ChildWorkflowRunWaitTimeout[];
+	terminal?: TerminalChildWorkflowRunSignal;
+}
+
+/**
+ * Workers before 0.49.0 read a run's events, event wait timeouts and child run outcomes from
+ * `eventWaits` and `childWorkflowRunWaits`. Without them, such a worker throws inside the workflow
+ * and the run fails, so the server keeps sending them until the release after 0.49.0.
+ */
+function buildOldWorkerRecordFields(
+	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>,
+	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>,
+	childWorkflowRunWaitTimeouts: Record<string, ChildWorkflowRunWaitTimeout[]>
+): {
+	eventWaits: Record<string, OldWorkerEventWait[]>;
+	childWorkflowRunWaits: Record<string, OldWorkerChildWorkflowRunWaits>;
+} {
+	const eventWaits: Record<string, OldWorkerEventWait[]> = {};
+	for (const [name, entries] of Object.entries(eventsOrWaitTimeouts)) {
+		eventWaits[name] = entries.map((entry): OldWorkerEventWait => {
+			switch (entry.type) {
+				case "event":
+					return {
+						status: "received",
+						data: entry.data,
+						clientCodecApplied: entry.clientCodecApplied,
+						sentAt: entry.sentAt,
+						reference: entry.reference,
+					};
+				case "timeout":
+					return { status: "timeout", timedOutAt: entry.timedOutAt };
+				default:
+					return entry satisfies never;
+			}
+		});
+	}
+
+	const childWorkflowRunWaits: Record<string, OldWorkerChildWorkflowRunWaits> = {};
+	for (const [childRunId, timeouts] of Object.entries(childWorkflowRunWaitTimeouts)) {
+		childWorkflowRunWaits[childRunId] = { timeouts };
+	}
+	for (const [childRunId, signal] of Object.entries(terminalChildWorkflowRunSignals)) {
+		const waits = childWorkflowRunWaits[childRunId];
+		if (waits) {
+			waits.terminal = signal;
+		} else {
+			childWorkflowRunWaits[childRunId] = { timeouts: [], terminal: signal };
+		}
+	}
+
+	return { eventWaits, childWorkflowRunWaits };
 }
 
 function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Record<string, ChildWorkflowRunInfo[]> {

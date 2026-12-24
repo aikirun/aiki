@@ -118,9 +118,9 @@ function createWaiter<Output, Context, TEvents extends EventsDefinition>(
 	): Promise<ChildWorkflowRunWaitResult<Output, boolean>> {
 		return parentRunHandle[INTERNAL].executeIfAllowed(async () => {
 			const { run } = handle;
-			const waits = parentRunHandle.run.childWorkflowRunWaits[run.id] ?? { timeouts: [] };
+			const timeouts = parentRunHandle.run.childWorkflowRunWaitTimeouts[run.id] ?? [];
 
-			const timedOutWait = waits.timeouts[nextTimeoutIndex];
+			const timedOutWait = timeouts[nextTimeoutIndex];
 			if (timedOutWait) {
 				nextTimeoutIndex++;
 
@@ -131,11 +131,11 @@ function createWaiter<Output, Context, TEvents extends EventsDefinition>(
 				};
 			}
 
-			const { terminal } = waits;
-			if (terminal) {
+			const terminalSignal = parentRunHandle.run.terminalChildWorkflowRunSignals[run.id];
+			if (terminalSignal) {
 				return {
 					success: true,
-					state: await decodeWaitResultState<Output>(handle[INTERNAL].resolveOutputCodec, terminal.state),
+					state: await decodeWaitResultState<Output>(handle[INTERNAL].resolveOutputCodec, terminalSignal.state),
 				};
 			}
 
