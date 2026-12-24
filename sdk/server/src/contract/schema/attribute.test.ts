@@ -1,7 +1,7 @@
 import { type } from "arktype";
 import { describe, expect, test } from "vitest";
 
-import { attributeActivateEntriesSchema } from "./attribute";
+import { attributeActivateEntriesSchema, attributeEntriesSchema, attributeNamesSchema } from "./attribute";
 
 describe("attributeActivateEntriesSchema", () => {
 	const longestName = "a".repeat(64);
@@ -40,4 +40,26 @@ describe("attributeActivateEntriesSchema", () => {
 			expect(String(result)).toBe("must be a list with each name at most once (was repeating customer)");
 		});
 	}
+});
+
+describe("attributeEntriesSchema", () => {
+	test("accepts a value of any type, and a missing one, so that the service can say why it is rejected", () => {
+		const entries = [
+			{ name: "customer", value: null },
+			{ name: "region", value: 5 },
+			{ name: "channel", value: { id: "abc" } },
+			{ name: "reviewed" },
+		];
+
+		expect(attributeEntriesSchema(entries)).toEqual(entries);
+	});
+});
+
+describe("attributeNamesSchema", () => {
+	test("accepts 10 names and rejects 11", () => {
+		const names = Array.from({ length: 10 }, (_, index) => `label-${index}`);
+
+		expect(attributeNamesSchema(names)).toEqual(names);
+		expect(attributeNamesSchema([...names, "label-10"])).toBeInstanceOf(type.errors);
+	});
 });

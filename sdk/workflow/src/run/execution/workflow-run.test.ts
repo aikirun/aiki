@@ -20,6 +20,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
+	AttributesRejectedError,
 	ClientCodecMissingError,
 	ClientHasherMissingError,
 	CodecDecodeFailedError,
@@ -62,12 +63,14 @@ function fakeWorkflowVersion(
 
 describe("executeWorkflowRun", () => {
 	describe("error classification", () => {
-		// ClientCodecMissingError, ClientHasherMissingError, WorkflowDefinitionCodecMissingError,
-		// TaskDefinitionOutputCodecMissingError, CodecInitFailedError, CodecEncodeFailedError,
-		// CodecDecodeFailedError and WorkflowRunStateUnknownError return false, and have their own tests below.
+		// AttributesRejectedError, ClientCodecMissingError, ClientHasherMissingError,
+		// WorkflowDefinitionCodecMissingError, TaskDefinitionOutputCodecMissingError, CodecInitFailedError,
+		// CodecEncodeFailedError, CodecDecodeFailedError and WorkflowRunStateUnknownError return false,
+		// and have their own tests below.
 		const createControlFlowErrorByName: {
 			[Member in Exclude<
 				ControlFlowError,
+				| AttributesRejectedError
 				| ClientCodecMissingError
 				| ClientHasherMissingError
 				| WorkflowDefinitionCodecMissingError
@@ -105,6 +108,28 @@ describe("executeWorkflowRun", () => {
 					expect(result).toBe(true);
 				}));
 		}
+
+		test("returns false when the handler throws AttributesRejectedError, so the run is redelivered", () =>
+			withFakeClient(async (client) => {
+				const workflowRun = runningWorkflowRunRecordFactory.build();
+				const workflowVersion = fakeWorkflowVersion(async () => {
+					throw new AttributesRejectedError(
+						"child-workflow" as WorkflowName,
+						"1.0.0" as WorkflowVersionId,
+						new Error("customer is inactive")
+					);
+				});
+
+				const result = await executeWorkflowRun({
+					client,
+					workflowRun,
+					workflowVersion,
+					logger: client.logger,
+					configProvider,
+				});
+
+				expect(result).toBe(false);
+			}));
 
 		test("returns false when the handler throws ClientCodecMissingError, so the run is redelivered", () =>
 			withFakeClient(async (client) => {

@@ -5,6 +5,7 @@ import type { SqliteDb } from "../provider";
 import { attributeDefinition } from "../schema";
 
 export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefinitionRepository => ({
+	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
 	async getByName(namespaceId, name) {
 		const result = await db
 			.select()
@@ -14,11 +15,13 @@ export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefi
 		return result[0] ?? null;
 	},
 
+	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
 	async listByNames(namespaceId, names) {
 		return db
 			.select()
 			.from(attributeDefinition)
-			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)));
+			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)))
+			.orderBy(attributeDefinition.name);
 	},
 
 	async list(namespaceId, page) {
@@ -43,7 +46,7 @@ export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefi
 			.onConflictDoNothing({ target: [attributeDefinition.namespaceId, attributeDefinition.name] });
 	},
 
-	// Needs no row lock: a transaction holds the database's write lock from its start.
+	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
 	async activate(namespaceId, ids) {
 		await db
 			.update(attributeDefinition)
@@ -71,10 +74,8 @@ export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefi
 	},
 
 	async deleteByName(namespaceId, name) {
-		const deleted = await db
+		await db
 			.delete(attributeDefinition)
-			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)))
-			.returning({ id: attributeDefinition.id });
-		return deleted.length > 0;
+			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)));
 	},
 });

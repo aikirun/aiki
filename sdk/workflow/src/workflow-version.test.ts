@@ -17,6 +17,7 @@ import { SchemaValidationError } from "@aikirun/types/validator";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
 import {
+	AttributesRejectedError,
 	ClientCodecMissingError,
 	ClientHasherMissingError,
 	CodecDecodeFailedError,
@@ -35,6 +36,7 @@ import { TaskDefinitionOutputCodecMissingError, type TaskId, type TaskName } fro
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import { describe, expect, test } from "vitest";
 
+import { attributes } from "./attributes";
 import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
@@ -884,6 +886,12 @@ describe("workflow version execution", () => {
 			WorkflowRunStateUnknownError: (id) => new WorkflowRunStateUnknownError(id, new Error("fetch failed")),
 			NonDeterminismError: (id, attempts) =>
 				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
+			AttributesRejectedError: () =>
+				new AttributesRejectedError(
+					"child-workflow" as WorkflowName,
+					"1.0.0" as WorkflowVersionId,
+					new Error("customer is inactive")
+				),
 			ClientCodecMissingError: (id) => new ClientCodecMissingError(id),
 			ClientHasherMissingError: () => new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName }),
 			WorkflowDefinitionCodecMissingError: (id) => new WorkflowDefinitionCodecMissingError(id, "input"),
@@ -1380,6 +1388,46 @@ describe("creating a workflow run", () => {
 	});
 
 	describe("with", () => {
+		test("sends the attributes of several groups beside the options, even when two groups set the same attribute", () =>
+			withFakeClient(async (client) => {
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, name: string) {
+						return `Hello ${name}`;
+					},
+				});
+				const sharedAttributes = attributes({ customer: "text", region: "text" });
+				const orderAttributes = attributes({ customer: "text", reviewed: "boolean" });
+				const newRunRecord = runningWorkflowRunRecordFactory.build();
+
+				client.api.workflowRun.createV1.once(
+					{
+						name: "greet",
+						versionId: "1.0.0",
+						input: asOpaquePayload("world"),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: false,
+						inputHash: { value: hashInput("world") },
+						attributes: [
+							{ name: "customer", value: "abc" },
+							{ name: "customer", value: "xyz" },
+							{ name: "reviewed", value: false },
+						],
+						options: { priority: 3 },
+					},
+					{ id: newRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: newRunRecord.id }, { run: newRunRecord });
+
+				await workflowVersion
+					.with("priority", 3)
+					.with("attributes", [
+						sharedAttributes.from({ customer: "abc" }),
+						orderAttributes.from({ customer: "xyz", reviewed: false }),
+					])
+					.start(client, "world");
+			}));
+
 		test("overrides the definition start options", () =>
 			withFakeClient(async (client) => {
 				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
@@ -1747,6 +1795,72 @@ describe("creating a workflow run", () => {
 	});
 
 	describe("startAsChild", () => {
+		test("sends the attributes it is given beside the options", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build();
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const childRunRecord = runningWorkflowRunRecordFactory.build();
+
+				client.api.workflowRun.createV1.once(
+					{
+						name: "child-workflow",
+						versionId: "1.0.0",
+						input: asOpaquePayload("payload"),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: false,
+						inputHash: { value: hashInput("payload") },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						attributes: [{ name: "customer", value: "abc" }],
+						options: {},
+					},
+					{ id: childRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: childRunRecord.id }, { run: childRunRecord });
+
+				await childWorkflow
+					.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" }))
+					.startAsChild(parentRun, "payload");
+			}));
+
+		test("ends the parent's execution without failing it when the child's attributes are rejected", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build();
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const serverError = Object.assign(new Error("Attributes were rejected: customer is inactive"), {
+					code: "ATTRIBUTES_REJECTED",
+					status: 400,
+				});
+
+				client.api.workflowRun.createV1.rejectsOnce(
+					expect.objectContaining({ attributes: [{ name: "customer", value: "abc" }] }),
+					serverError
+				);
+
+				await expect(
+					childWorkflow
+						.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" }))
+						.startAsChild(parentRun, "payload")
+				).rejects.toMatchObject({
+					name: "AttributesRejectedError",
+					workflowName: "child-workflow",
+					workflowVersionId: "1.0.0",
+					cause: serverError,
+				});
+
+				expect(() => parentRun[INTERNAL].handle[INTERNAL].assertExecutionAllowed()).toThrow(AttributesRejectedError);
+			}));
+
 		test("creates a child run linked to the parent and returns a handle to it", () =>
 			withFakeClient(async (client) => {
 				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {

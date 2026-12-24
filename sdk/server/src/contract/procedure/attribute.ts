@@ -22,11 +22,11 @@ const activateV1: ContractProcedure<AttributeActivateRequestV1, void> = oc
 	.output(type("undefined"));
 
 const deactivateV1: ContractProcedure<AttributeDeactivateRequestV1, void> = oc
-	.input(type({ name: "string > 0" }))
+	.input(type({ name: "string" }))
 	.output(type("undefined"));
 
 const deleteV1: ContractProcedure<AttributeDeleteRequestV1, void> = oc
-	.input(type({ name: "string > 0" }))
+	.input(type({ name: "string" }))
 	.output(type("undefined"));
 
 const listV1: ContractProcedure<AttributeListRequestV1, AttributeListResponseV1> = oc

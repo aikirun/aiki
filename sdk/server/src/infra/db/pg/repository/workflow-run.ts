@@ -231,7 +231,7 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		return result.length > 0;
 	},
 
-	async getById(filter: { namespaceId: NamespaceId; id: string }, options?: { lock?: "share" }) {
+	async getById(filter: { namespaceId: NamespaceId; id: string }, options?: { lock?: "share" | "no key update" }) {
 		const query = db
 			.select({ id: workflowRun.id, revision: workflowRun.revision, status: workflowRun.status })
 			.from(workflowRun)

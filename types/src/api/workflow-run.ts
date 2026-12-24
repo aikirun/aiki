@@ -1,5 +1,6 @@
 import type { DistributiveOmit, OptionalProp } from "@aikirun/lib/object";
 
+import type { Attribute, AttributeEntry } from "../attribute";
 import type { Hash } from "../infra/hasher";
 import type { OpaquePayload } from "../payload";
 import type { WorkflowSource } from "../workflow";
@@ -42,6 +43,9 @@ export interface WorkflowRunApi {
 	claimReadyV1: (_: WorkflowRunClaimReadyRequestV1) => Promise<WorkflowRunClaimReadyResponseV1>;
 	refreshClaimV1: (_: WorkflowRunRefreshClaimRequestV1) => Promise<void>;
 	hasTerminatedV1: (_: WorkflowRunHasTerminatedRequestV1) => Promise<WorkflowRunHasTerminatedResponseV1>;
+	setAttributesV1: (_: WorkflowRunSetAttributesRequestV1) => Promise<void>;
+	removeAttributesV1: (_: WorkflowRunRemoveAttributesRequestV1) => Promise<void>;
+	getAttributesV1: (_: WorkflowRunGetAttributesRequestV1) => Promise<WorkflowRunGetAttributesResponseV1>;
 }
 
 export interface WorkflowRunListRequestV1 {
@@ -122,6 +126,7 @@ export interface WorkflowRunCreateRequestV1 {
 		workflowRunId: string;
 		expectedRevision: number;
 	};
+	attributes?: AttributeEntry[];
 	options?: WorkflowStartOptions;
 }
 
@@ -278,4 +283,22 @@ export interface WorkflowRunHasTerminatedRequestV1 {
 
 export interface WorkflowRunHasTerminatedResponseV1 {
 	terminated: boolean;
+}
+
+export interface WorkflowRunSetAttributesRequestV1 {
+	id: string;
+	attributes: AttributeEntry[];
+}
+
+export interface WorkflowRunRemoveAttributesRequestV1 {
+	id: string;
+	names: string[];
+}
+
+export interface WorkflowRunGetAttributesRequestV1 {
+	id: string;
+}
+
+export interface WorkflowRunGetAttributesResponseV1 {
+	attributes: Attribute[];
 }

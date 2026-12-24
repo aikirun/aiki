@@ -1,5 +1,7 @@
+import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
+	AttributesRejectedError,
 	ClientCodecMissingError,
 	ClientHasherMissingError,
 	CodecDecodeFailedError,
@@ -28,6 +30,11 @@ describe("isControlFlowError", () => {
 		WorkflowRunFailedError: new WorkflowRunFailedError(runId, 1),
 		WorkflowRunNotExecutableError: new WorkflowRunNotExecutableError(runId, "paused"),
 		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
+		AttributesRejectedError: new AttributesRejectedError(
+			"child-workflow" as WorkflowName,
+			"1.0.0" as WorkflowVersionId,
+			new Error("customer is inactive")
+		),
 		ClientCodecMissingError: new ClientCodecMissingError(runId),
 		ClientHasherMissingError: new ClientHasherMissingError({ type: "task", name: "charge-card" as TaskName }),
 		WorkflowDefinitionCodecMissingError: new WorkflowDefinitionCodecMissingError(runId, "input"),

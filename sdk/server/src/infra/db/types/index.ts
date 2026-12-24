@@ -7,6 +7,7 @@ import type { SleepRepository } from "./sleep";
 import type { TaskRepository } from "./task";
 import type { WorkflowRepository } from "./workflow";
 import type { WorkflowRunRepository } from "./workflow-run";
+import type { WorkflowRunAttributeRepository } from "./workflow-run-attribute";
 import type { WorkflowRunOrTaskStateTransitionRepository } from "./workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRepository } from "./workflow-run-outbox";
 
@@ -22,6 +23,7 @@ export interface Repositories {
 	childWorkflowRunWait: ChildWorkflowRunWaitRepository;
 	workflowRunOutbox: WorkflowRunOutboxRepository;
 	attributeDefinition: AttributeDefinitionRepository;
+	workflowRunAttribute: WorkflowRunAttributeRepository;
 	transaction<T>(fn: (txRepos: TxRepositories) => Promise<T>): Promise<T>;
 }
 

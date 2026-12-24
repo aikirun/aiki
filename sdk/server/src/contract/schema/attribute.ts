@@ -1,6 +1,6 @@
 import { type } from "arktype";
 
-const ATTRIBUTE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
+import { ATTRIBUTE_NAME_PATTERN, MAX_ATTRIBUTES_PER_REQUEST } from "../../lib/attribute";
 
 export const attributeTypeSchema = type("'text' | 'boolean'");
 
@@ -29,6 +29,16 @@ export const attributeActivateEntriesSchema = type({ name: attributeNameSchema, 
 			actual: `repeating ${Array.from(repeatedNames).join(", ")}`,
 		});
 	});
+
+export const attributeEntriesSchema = type({ name: "string", "value?": "unknown" }).array();
+
+export const attributeNamesSchema = type("string").array().atMostLength(MAX_ATTRIBUTES_PER_REQUEST);
+
+export const attributeSchema = type({ name: "string > 0", type: "'text'", value: "string" }).or({
+	name: "string > 0",
+	type: "'boolean'",
+	value: "boolean",
+});
 
 export const attributeListCursorSchema = type({ name: "string > 0" });
 

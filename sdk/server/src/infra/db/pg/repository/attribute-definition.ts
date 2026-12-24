@@ -10,20 +10,33 @@ export type AttributeDefinitionRow = typeof attributeDefinition.$inferSelect;
 export type AttributeDefinitionRowInsert = Omit<typeof attributeDefinition.$inferInsert, "namespaceId">;
 
 export const createAttributeDefinitionRepository = (db: PgDb) => ({
-	async getByName(namespaceId: NamespaceId, name: string): Promise<AttributeDefinitionRow | null> {
-		const result = await db
+	async getByName(
+		namespaceId: NamespaceId,
+		name: string,
+		options?: { lock?: "update" }
+	): Promise<AttributeDefinitionRow | null> {
+		const query = db
 			.select()
 			.from(attributeDefinition)
 			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)))
 			.limit(1);
+		const result = options?.lock ? await query.for(options.lock) : await query;
 		return result[0] ?? null;
 	},
 
-	async listByNames(namespaceId: NamespaceId, names: NonEmptyArray<string>): Promise<AttributeDefinitionRow[]> {
-		return db
+	async listByNames(
+		namespaceId: NamespaceId,
+		names: NonEmptyArray<string>,
+		options?: { lock?: "key share" }
+	): Promise<AttributeDefinitionRow[]> {
+		// Locks the rows in name order, so that two transactions locking the same
+		// attributes cannot each wait for the other.
+		const query = db
 			.select()
 			.from(attributeDefinition)
-			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)));
+			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)))
+			.orderBy(attributeDefinition.name);
+		return options?.lock ? query.for(options.lock) : query;
 	},
 
 	async list(
@@ -85,12 +98,10 @@ export const createAttributeDefinitionRepository = (db: PgDb) => ({
 			);
 	},
 
-	async deleteByName(namespaceId: NamespaceId, name: string): Promise<boolean> {
-		const deleted = await db
+	async deleteByName(namespaceId: NamespaceId, name: string): Promise<void> {
+		await db
 			.delete(attributeDefinition)
-			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)))
-			.returning({ id: attributeDefinition.id });
-		return deleted.length > 0;
+			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)));
 	},
 });
 

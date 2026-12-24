@@ -13,8 +13,10 @@ import type { TerminalWorkflowRunStatus, WorkflowRunId } from "@aikirun/types/wo
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
+import { createAttributeService } from "./attribute";
 import { createTaskStateMachine } from "./state-machine/task";
 import { createWorkflowRunStateMachine, type WorkflowRunStateMachine } from "./state-machine/workflow-run";
+import { createWorkflowRunAttributeService } from "./workflow-run-attribute";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories } from "../infra/db/types";
 import { createImminentTimerQueue, type ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
@@ -25,6 +27,7 @@ import { createWorkflowRunService } from "../service/workflow-run";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../testing/harness";
+import { seedActiveAttribute, seedInactiveAttribute } from "../testing/seed/attribute";
 import { seedClaimedRun } from "../testing/seed/run";
 import { seedCompletedTask, seedRunningTask } from "../testing/seed/task";
 
@@ -1041,6 +1044,101 @@ describe("WorkflowRunService createWorkflowRun reference matching", () => {
 				expect(secondaryRunId).toBe(primaryRunId);
 			})
 		));
+});
+
+describe("WorkflowRunService createWorkflowRun attributes", () => {
+	const input = { orderId: "order-1" };
+	const request = {
+		name: "checkout",
+		versionId: "v1",
+		input: asOpaquePayload(input),
+		inputHash: { value: hashInput(input) },
+		clientHasherApplied: false,
+		clientCodecApplied: false,
+		definitionInputCodecApplied: false,
+	};
+
+	test("creates the run with its attributes", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
+
+			const runId = await service.createWorkflowRun(context, {
+				...request,
+				attributes: [
+					{ name: "reviewed", value: false },
+					{ name: "customer", value: "abc" },
+				],
+			});
+
+			expect(await createWorkflowRunAttributeService({ repos }).getAttributes(context, runId)).toEqual([
+				{ name: "customer", type: "text", value: "abc" },
+				{ name: "reviewed", type: "boolean", value: false },
+			]);
+		}));
+
+	test("creates no run when an attribute is rejected", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			await seedInactiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "text" });
+
+			await expect(
+				service.createWorkflowRun(context, { ...request, attributes: [{ name: "customer", value: "abc" }] })
+			).rejects.toMatchObject({
+				code: "ATTRIBUTES_REJECTED",
+				message: "Attributes were rejected: customer is inactive",
+			});
+
+			expect(await service.listWorkflowRuns(context, {})).toEqual({ runs: [], total: 0 });
+		}));
+
+	test("returns an existing run with its attributes unchanged, even when one has been deactivated since", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "text" });
+			const referencedRequest = { ...request, options: { reference: { id: "order-ref-1" } } };
+			const existingRunId = await service.createWorkflowRun(context, {
+				...referencedRequest,
+				attributes: [{ name: "customer", value: "abc" }],
+			});
+			await createAttributeService({ repos }).deactivateAttribute(context, "customer");
+
+			const runId = await service.createWorkflowRun(context, {
+				...referencedRequest,
+				attributes: [{ name: "customer", value: "xyz" }],
+			});
+
+			expect(runId).toBe(existingRunId);
+			expect(await createWorkflowRunAttributeService({ repos }).getAttributes(context, runId)).toEqual([
+				{ name: "customer", type: "text", value: "abc" },
+			]);
+		}));
+
+	test("does not give a child its parent's attributes", () =>
+		withHarness(async ({ context, publisher, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "region", type: "text" });
+			const parentRun = await seedClaimedRun({ ...deps, publisher });
+			const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+			await workflowRunAttributeService.setAttributes(context, {
+				id: parentRun.runId,
+				attributes: [{ name: "customer", value: "abc" }],
+			});
+
+			const childRunId = await service.createWorkflowRun(context, {
+				...request,
+				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
+				attributes: [{ name: "region", value: "eu" }],
+			});
+
+			expect(await workflowRunAttributeService.getAttributes(context, childRunId)).toEqual([
+				{ name: "region", type: "text", value: "eu" },
+			]);
+		}));
 });
 
 describe("WorkflowRunService createWorkflowRun delay", () => {

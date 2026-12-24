@@ -7,6 +7,8 @@ import type {
 	WorkflowRunClaimReadyResponseV1,
 	WorkflowRunCreateRequestV1,
 	WorkflowRunCreateResponseV1,
+	WorkflowRunGetAttributesRequestV1,
+	WorkflowRunGetAttributesResponseV1,
 	WorkflowRunGetByIdRequestV1,
 	WorkflowRunGetByIdResponseV1,
 	WorkflowRunGetByReferenceIdRequestV1,
@@ -25,7 +27,9 @@ import type {
 	WorkflowRunMulticastEventRequestV1,
 	WorkflowRunMulticastEventResponseV1,
 	WorkflowRunRefreshClaimRequestV1,
+	WorkflowRunRemoveAttributesRequestV1,
 	WorkflowRunSendEventRequestV1,
+	WorkflowRunSetAttributesRequestV1,
 	WorkflowRunTransitionStateRequestV1,
 	WorkflowRunTransitionStateResponseV1,
 } from "@aikirun/types/api/workflow-run";
@@ -33,6 +37,7 @@ import { oc } from "@orpc/contract";
 import { type } from "arktype";
 
 import type { ContractProcedure, ContractProcedureToApi } from "./helper";
+import { attributeEntriesSchema, attributeNamesSchema, attributeSchema } from "../schema/attribute";
 import { inputHashSchema } from "../schema/hash";
 import { opaquePayloadSchema } from "../schema/payload";
 import { taskStateTransitionSchema, workflowRunStateTransitionSchema } from "../schema/state-transition";
@@ -164,6 +169,7 @@ const createV1: ContractProcedure<WorkflowRunCreateRequestV1, WorkflowRunCreateR
 			clientCodecApplied: "boolean",
 			definitionInputCodecApplied: "boolean = false",
 			"parent?": type({ workflowRunId: "string > 0", expectedRevision: "number.integer >= 0" }).or("undefined"),
+			"attributes?": attributeEntriesSchema.or("undefined"),
 			"options?": workflowStartOptionsSchema.onDeepUndeclaredKey("reject"),
 		})
 	)
@@ -348,6 +354,18 @@ const hasTerminatedV1: ContractProcedure<WorkflowRunHasTerminatedRequestV1, Work
 		})
 	);
 
+const setAttributesV1: ContractProcedure<WorkflowRunSetAttributesRequestV1, void> = oc
+	.input(type({ id: "string > 0", attributes: attributeEntriesSchema }))
+	.output(type("undefined"));
+
+const removeAttributesV1: ContractProcedure<WorkflowRunRemoveAttributesRequestV1, void> = oc
+	.input(type({ id: "string > 0", names: attributeNamesSchema }))
+	.output(type("undefined"));
+
+const getAttributesV1: ContractProcedure<WorkflowRunGetAttributesRequestV1, WorkflowRunGetAttributesResponseV1> = oc
+	.input(type({ id: "string > 0" }))
+	.output(type({ attributes: attributeSchema.array() }));
+
 export const workflowRunContract = {
 	listV1,
 	getByIdV1,
@@ -364,6 +382,9 @@ export const workflowRunContract = {
 	claimReadyV1,
 	refreshClaimV1,
 	hasTerminatedV1,
+	setAttributesV1,
+	removeAttributesV1,
+	getAttributesV1,
 };
 
 export type WorkflowRunContract = typeof workflowRunContract;

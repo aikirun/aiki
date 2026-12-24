@@ -27,6 +27,7 @@ import {
 	jsonb,
 	pgEnum,
 	pgTable,
+	primaryKey,
 	text,
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
@@ -287,6 +288,47 @@ export const workflowRun = pgTable(
 		check(
 			"chk_workflow_run_retrying_requires_next_attempt_at",
 			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+		),
+	]
+);
+
+export const workflowRunAttribute = pgTable(
+	"workflow_run_attribute",
+	{
+		workflowRunId: text("workflow_run_id").notNull(),
+		attributeDefinitionId: text("attribute_definition_id").notNull(),
+		type: attributeTypeEnum("type").notNull(),
+		namespaceId: text("namespace_id").notNull(),
+		textValue: text("text_value"),
+		booleanValue: boolean("boolean_value"),
+	},
+	(table) => [
+		primaryKey({
+			name: "pk_workflow_run_attribute",
+			columns: [table.workflowRunId, table.attributeDefinitionId],
+		}),
+		foreignKey({
+			name: "fk_workflow_run_attribute_run",
+			columns: [table.workflowRunId],
+			foreignColumns: [workflowRun.id],
+		}),
+		foreignKey({
+			name: "fk_workflow_run_attribute_definition",
+			columns: [table.attributeDefinitionId, table.type],
+			foreignColumns: [attributeDefinition.id, attributeDefinition.type],
+		}),
+		// The definition id comes before the namespace id because deleting a definition makes the
+		// database check for rows that reference it, and that check does not filter by namespace.
+		index("idx_workflow_run_attribute_search").on(
+			table.attributeDefinitionId,
+			table.namespaceId,
+			table.textValue,
+			table.booleanValue,
+			table.workflowRunId
+		),
+		check(
+			"chk_workflow_run_attribute_value_matches_type",
+			sql`(${table.type} = 'text' AND ${table.textValue} IS NOT NULL AND ${table.booleanValue} IS NULL) OR (${table.type} = 'boolean' AND ${table.booleanValue} IS NOT NULL AND ${table.textValue} IS NULL)`
 		),
 	]
 );

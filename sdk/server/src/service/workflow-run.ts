@@ -39,6 +39,7 @@ import type {
 import { ulid } from "ulidx";
 
 import { getOrCreateWorkflowInTx } from "./workflow";
+import { setAttributesOnNewRunInTx } from "./workflow-run-attribute";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ChildRunWaitWithState } from "../infra/db/types/child-workflow-run-wait";
@@ -326,7 +327,7 @@ async function createWorkflowRunInTx(
 	const { namespaceId, logger } = context;
 	const name = request.name as WorkflowName;
 	const versionId = request.versionId as WorkflowVersionId;
-	const { input, inputHash, options, parent } = request;
+	const { input, inputHash, options, parent, attributes } = request;
 	const referenceId = options?.reference?.id;
 
 	if (parent) {
@@ -398,6 +399,10 @@ async function createWorkflowRunInTx(
 		}
 	} else {
 		await txRepos.workflowRun.insert(workflowRunEntry);
+	}
+
+	if (isNonEmptyArray(attributes)) {
+		await setAttributesOnNewRunInTx(context, { runId, attributes }, txRepos);
 	}
 
 	const state: WorkflowRunStateScheduledByNew = {

@@ -186,17 +186,30 @@ export class CodecDecodeFailedError extends Error {
  */
 export class ChildWorkflowRunClientCodecSkippedError extends Error {
 	public override readonly name = "ChildWorkflowRunClientCodecSkippedError";
-	public readonly parentId: WorkflowRunId;
+	public readonly parentRunId: WorkflowRunId;
 	public readonly childWorkflowName: WorkflowName;
 	public readonly childWorkflowVersionId: WorkflowVersionId;
 
-	constructor(parentId: WorkflowRunId, childWorkflowName: WorkflowName, childWorkflowVersionId: WorkflowVersionId) {
+	constructor(parentRunId: WorkflowRunId, childWorkflowName: WorkflowName, childWorkflowVersionId: WorkflowVersionId) {
 		super(
-			`Child workflow ${childWorkflowName}:${childWorkflowVersionId} cannot skip the client codec when parent run ${parentId} applied it`
+			`Child workflow ${childWorkflowName}:${childWorkflowVersionId} cannot skip the client codec when parent run ${parentRunId} applied it`
 		);
-		this.parentId = parentId;
+		this.parentRunId = parentRunId;
 		this.childWorkflowName = childWorkflowName;
 		this.childWorkflowVersionId = childWorkflowVersionId;
+	}
+}
+
+/** The server rejected the attributes a workflow was started with. The `cause` says why. */
+export class AttributesRejectedError extends Error {
+	public override readonly name = "AttributesRejectedError";
+	public readonly workflowName: WorkflowName;
+	public readonly workflowVersionId: WorkflowVersionId;
+
+	constructor(workflowName: WorkflowName, workflowVersionId: WorkflowVersionId, cause: unknown) {
+		super(`Attributes for workflow ${workflowName}:${workflowVersionId} were rejected`, { cause });
+		this.workflowName = workflowName;
+		this.workflowVersionId = workflowVersionId;
 	}
 }
 

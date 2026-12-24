@@ -8,8 +8,9 @@ import type {
 } from "@aikirun/types/api/attribute";
 import { ulid } from "ulidx";
 
-import { type AttributeTypeConflict, AttributeTypeConflictError } from "../errors";
+import { AttributeInUseError, type AttributeTypeConflict, AttributeTypeConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
+import { isValidAttributeName } from "../lib/attribute";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 export interface AttributeServiceDeps {
@@ -27,6 +28,10 @@ export const createAttributeService = ({ repos }: AttributeServiceDeps) => ({
 	},
 
 	async deactivateAttribute(context: NamespaceRequestContext, name: string): Promise<void> {
+		if (!isValidAttributeName(name)) {
+			throw new NotFoundError(`Attribute not found: ${name}`);
+		}
+
 		const definition = await repos.attributeDefinition.getByName(context.namespaceId, name);
 		if (!definition) {
 			throw new NotFoundError(`Attribute not found: ${name}`);
@@ -39,10 +44,11 @@ export const createAttributeService = ({ repos }: AttributeServiceDeps) => ({
 	},
 
 	async deleteAttribute(context: NamespaceRequestContext, name: string): Promise<void> {
-		const deleted = await repos.attributeDefinition.deleteByName(context.namespaceId, name);
-		if (!deleted) {
+		if (!isValidAttributeName(name)) {
 			throw new NotFoundError(`Attribute not found: ${name}`);
 		}
+
+		await repos.transaction(async (txRepos) => deleteAttributeInTx(context, name, txRepos));
 	},
 
 	async listAttributes(
@@ -103,4 +109,22 @@ async function activateAttributesInTx(
 	if (isNonEmptyArray(inactiveIds)) {
 		await txRepos.attributeDefinition.activate(namespaceId, inactiveIds);
 	}
+}
+
+async function deleteAttributeInTx(
+	{ namespaceId }: NamespaceRequestContext,
+	name: string,
+	txRepos: TxRepositories
+): Promise<void> {
+	// Locks the definition so that a concurrent request setting this attribute on a run waits until it is deleted.
+	// Otherwise a run could be given the attribute between the check and the delete.
+	const definition = await txRepos.attributeDefinition.getByName(namespaceId, name, { lock: "update" });
+	if (!definition) {
+		throw new NotFoundError(`Attribute not found: ${name}`);
+	}
+	if (await txRepos.workflowRunAttribute.existsByDefinitionId(namespaceId, definition.id)) {
+		throw new AttributeInUseError(name);
+	}
+
+	await txRepos.attributeDefinition.deleteByName(namespaceId, name);
 }

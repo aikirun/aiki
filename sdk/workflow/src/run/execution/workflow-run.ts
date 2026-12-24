@@ -7,6 +7,7 @@ import type { BoundHasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import {
+	AttributesRejectedError,
 	ClientCodecMissingError,
 	ClientHasherMissingError,
 	CodecDecodeFailedError,
@@ -190,6 +191,11 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 
 			if (err instanceof CodecDecodeFailedError) {
 				logger.error("Codec failed to decode a payload of the workflow run", { err });
+				return false;
+			}
+
+			if (err instanceof AttributesRejectedError) {
+				logger.error("Attributes were rejected", { err });
 				return false;
 			}
 
