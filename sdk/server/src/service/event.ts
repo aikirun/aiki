@@ -12,7 +12,7 @@ import { ulid } from "ulidx";
 import type { WorkflowRunStateMachine } from "./state-machine/workflow-run";
 import { WorkflowRunTerminatedError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type { EventWaitRowInsert } from "../infra/db/types/event-wait";
+import type { EventOrWaitTimeoutRowInsert } from "../infra/db/types/event-or-wait-timeout";
 import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { NamespaceRequestContext } from "../middleware/context";
 
@@ -91,23 +91,23 @@ async function sendEventToWorkflowRunInTx(
 		throw new WorkflowRunTerminatedError(runId, run.status);
 	}
 
-	const eventWaitEntry: EventWaitRowInsert = {
+	const eventEntry: EventOrWaitTimeoutRowInsert = {
 		id: ulid(),
 		workflowRunId: runId,
 		name: eventName,
-		status: "received",
+		type: "event",
 		referenceId: reference?.id,
 		signalSequence: run.signalSequence,
 		data,
 		clientCodecApplied,
 	};
-	if (propsRequiredNonNull(eventWaitEntry, "referenceId")) {
-		const recorded = await txRepos.eventWait.insertIfMissing(eventWaitEntry);
+	if (propsRequiredNonNull(eventEntry, "referenceId")) {
+		const recorded = await txRepos.eventOrWaitTimeout.insertIfMissing(eventEntry);
 		if (!recorded) {
 			return;
 		}
 	} else {
-		await txRepos.eventWait.insert(eventWaitEntry);
+		await txRepos.eventOrWaitTimeout.insert(eventEntry);
 	}
 
 	if (run.status !== "awaiting_event") {

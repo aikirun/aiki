@@ -24,7 +24,7 @@ import type { Repositories, TxRepositories } from "../../infra/db/types";
 import type { ImminentTimerQueue } from "../../infra/timer/imminent-timer-queue";
 import type { NamespaceRequestContext } from "../../middleware/context";
 import { cancelChildRuns } from "../cancel-child-runs";
-import { deliverTerminatedSignalToParentRun } from "../deliver-terminated-signals";
+import { deliverTerminalChildRunSignals } from "../deliver-terminal-child-run-signals";
 import { discardStaleTasks } from "../discard-stale-tasks";
 
 type TransitionedWorkflowRunState = Exclude<WorkflowRunState, { status: "queued" }>;
@@ -256,7 +256,7 @@ async function transitionStateInTx(
 	}
 
 	if (isTerminalWorkflowRunStatus(toState.status) && propsRequiredNonNull(run, "parentWorkflowRunId")) {
-		const parentWakeTimers = await deliverTerminatedSignalToParentRun(
+		const parentWakeTimers = await deliverTerminalChildRunSignals(
 			[
 				{
 					namespaceId,

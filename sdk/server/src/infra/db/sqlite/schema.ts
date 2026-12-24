@@ -8,13 +8,7 @@ import {
 	type ScheduleState,
 } from "@aikirun/types/schedule";
 import { WORKFLOW_SOURCES } from "@aikirun/types/workflow";
-import {
-	EVENT_WAIT_STATUSES,
-	SLEEP_STATUSES,
-	TERMINAL_WORKFLOW_RUN_STATUSES,
-	WORKFLOW_RUN_STATUSES,
-	type WorkflowRunOptions,
-} from "@aikirun/types/workflow/run";
+import { SLEEP_STATUSES, WORKFLOW_RUN_STATUSES, type WorkflowRunOptions } from "@aikirun/types/workflow/run";
 import { TASK_STATUSES, type TaskStartOptions } from "@aikirun/types/workflow/task";
 import { relations, type SQL, sql } from "drizzle-orm";
 import {
@@ -31,7 +25,8 @@ import {
 } from "drizzle-orm/sqlite-core";
 
 import { timestampMs } from "./timestamp";
-import { CHILD_WORKFLOW_RUN_WAIT_STATUSES } from "../constants/child-workflow-run-wait";
+import { EVENT_OR_WAIT_TIMEOUT_TYPES } from "../constants/event-or-wait-timeout";
+import { TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES } from "../constants/terminal-child-run-signal-or-wait-timeout";
 import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../constants/workflow-run-or-task-state-transition";
 import { WORKFLOW_RUN_OUTBOX_STATUSES } from "../constants/workflow-run-outbox";
 
@@ -452,14 +447,14 @@ export const sleep = sqliteTable(
 	]
 );
 
-export const eventWait = sqliteTable(
-	"event_wait",
+export const eventOrWaitTimeout = sqliteTable(
+	"event_or_wait_timeout",
 	{
 		id: text("id").primaryKey(),
 		workflowRunId: text("workflow_run_id").notNull(),
 
 		name: text("name").notNull(),
-		status: text("status", { enum: EVENT_WAIT_STATUSES }).notNull(),
+		type: text("type", { enum: EVENT_OR_WAIT_TIMEOUT_TYPES }).notNull(),
 		referenceId: text("reference_id"),
 
 		signalSequence: integer("signal_sequence").notNull(),
@@ -473,34 +468,36 @@ export const eventWait = sqliteTable(
 	},
 	(table) => [
 		foreignKey({
-			name: "fk_event_wait_workflow_run",
+			name: "fk_event_or_wait_timeout_workflow_run",
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
-		uniqueIndex("uqidx_event_wait_workflow_run_name_reference").on(table.workflowRunId, table.name, table.referenceId),
-		index("idx_event_wait_workflow_run_signal_sequence_id").on(table.workflowRunId, table.signalSequence, table.id),
-		check("chk_event_wait_status", isOneOf(table.status, EVENT_WAIT_STATUSES)),
-		check(
-			"chk_event_wait_timeout_requires_timed_out_at",
-			sql`${table.status} != 'timeout' OR ${table.timedOutAt} IS NOT NULL`
+		uniqueIndex("uqidx_event_or_wait_timeout_workflow_run_name_reference").on(
+			table.workflowRunId,
+			table.name,
+			table.referenceId
 		),
+		index("idx_event_or_wait_timeout_workflow_run_signal_sequence_id").on(
+			table.workflowRunId,
+			table.signalSequence,
+			table.id
+		),
+		check("chk_event_or_wait_timeout_type", isOneOf(table.type, EVENT_OR_WAIT_TIMEOUT_TYPES)),
 		check(
-			"chk_event_wait_timeout_not_codec_applied",
-			sql`${table.status} != 'timeout' OR ${table.clientCodecApplied} = false`
+			"chk_event_or_wait_timeout_columns_by_type",
+			sql`(${table.type} = 'event' AND ${table.timedOutAt} IS NULL) OR (${table.type} = 'timeout' AND ${table.timedOutAt} IS NOT NULL AND ${table.clientCodecApplied} = false AND ${table.data} IS NULL AND ${table.referenceId} IS NULL)`
 		),
 	]
 );
 
-export const childWorkflowRunWait = sqliteTable(
-	"child_workflow_run_wait",
+export const terminalChildRunSignalOrWaitTimeout = sqliteTable(
+	"terminal_child_run_signal_or_wait_timeout",
 	{
 		id: text("id").primaryKey(),
 		parentWorkflowRunId: text("parent_workflow_run_id").notNull(),
 		childWorkflowRunId: text("child_workflow_run_id").notNull(),
-		childWorkflowRunStatus: text("child_workflow_run_status", { enum: TERMINAL_WORKFLOW_RUN_STATUSES }),
 
-		status: text("status", { enum: CHILD_WORKFLOW_RUN_WAIT_STATUSES }).notNull(),
-		completedAt: timestampMs("completed_at"),
+		type: text("type", { enum: TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES }).notNull(),
 		timedOutAt: timestampMs("timed_out_at"),
 
 		childWorkflowRunStateTransitionId: text("child_workflow_run_state_transition_id"),
@@ -511,33 +508,28 @@ export const childWorkflowRunWait = sqliteTable(
 	},
 	(table) => [
 		foreignKey({
-			name: "fk_child_workflow_run_wait_parent",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_parent",
 			columns: [table.parentWorkflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
 		foreignKey({
-			name: "fk_child_workflow_run_wait_child",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_child",
 			columns: [table.childWorkflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
 		foreignKey({
-			name: "fk_child_workflow_run_wait_state_transition",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_state_transition",
 			columns: [table.childWorkflowRunStateTransitionId],
 			foreignColumns: [workflowRunOrTaskStateTransition.id],
 		}),
-		index("idx_child_workflow_run_wait_parent_id").on(table.parentWorkflowRunId, table.id),
-		check("chk_child_workflow_run_wait_status", isOneOf(table.status, CHILD_WORKFLOW_RUN_WAIT_STATUSES)),
+		index("idx_terminal_child_run_signal_or_wait_timeout_parent_id").on(table.parentWorkflowRunId, table.id),
 		check(
-			"chk_child_workflow_run_wait_child_workflow_run_status",
-			sql`${table.childWorkflowRunStatus} IS NULL OR ${isOneOf(table.childWorkflowRunStatus, TERMINAL_WORKFLOW_RUN_STATUSES)}`
+			"chk_terminal_child_run_signal_or_wait_timeout_type",
+			isOneOf(table.type, TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES)
 		),
 		check(
-			"chk_child_workflow_run_wait_completed_invariants",
-			sql`${table.status} != 'completed' OR (${table.completedAt} IS NOT NULL AND ${table.childWorkflowRunStateTransitionId} IS NOT NULL AND ${table.childWorkflowRunStatus} IS NOT NULL AND ${table.signalSequence} IS NOT NULL)`
-		),
-		check(
-			"chk_child_workflow_run_wait_timeout_invariants",
-			sql`${table.status} != 'timeout' OR (${table.timedOutAt} IS NOT NULL AND ${table.childWorkflowRunStatus} IS NULL AND ${table.childWorkflowRunStateTransitionId} IS NULL AND ${table.signalSequence} IS NULL)`
+			"chk_terminal_child_run_signal_or_wait_timeout_columns_by_type",
+			sql`(${table.type} = 'terminal_child_run_signal' AND ${table.childWorkflowRunStateTransitionId} IS NOT NULL AND ${table.signalSequence} IS NOT NULL AND ${table.timedOutAt} IS NULL) OR (${table.type} = 'timeout' AND ${table.timedOutAt} IS NOT NULL AND ${table.childWorkflowRunStateTransitionId} IS NULL AND ${table.signalSequence} IS NULL)`
 		),
 	]
 );

@@ -177,7 +177,7 @@ describe("processDueTimers", () => {
 					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: revisionWhenSuspended }),
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([]);
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,
@@ -263,7 +263,7 @@ describe("processDueTimers", () => {
 					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: revisionWhenSuspended }),
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([]);
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,

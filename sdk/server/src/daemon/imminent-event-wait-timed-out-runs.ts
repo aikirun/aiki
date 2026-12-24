@@ -10,7 +10,7 @@ import { ulid } from "ulidx";
 import { publishOutboxEntries, type RepublishBackoff } from "./publish-pending-outbox-entries";
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type { EventWaitRowInsert } from "../infra/db/types/event-wait";
+import type { EventOrWaitTimeoutRowInsert } from "../infra/db/types/event-or-wait-timeout";
 import type { WorkflowRow } from "../infra/db/types/workflow";
 import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
 import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
@@ -102,7 +102,7 @@ async function processChunk(
 ): Promise<void> {
 	const timedOutAt = Date.now() as TimestampMs;
 
-	const eventWaitEntries: Omit<EventWaitRowInsert, "signalSequence">[] = [];
+	const eventWaitEntries: Omit<EventOrWaitTimeoutRowInsert, "signalSequence">[] = [];
 	const stateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
 	const workflowRunUpdates: Array<{ filter: { id: string; revision: number }; update: { stateTransitionId: string } }> =
 		[];
@@ -127,7 +127,7 @@ async function processChunk(
 			id: ulid(),
 			workflowRunId: run.id,
 			name: fromState.eventName,
-			status: "timeout",
+			type: "timeout",
 			clientCodecApplied: false,
 			timedOutAt,
 		});
@@ -190,7 +190,7 @@ async function transitionToQueuedInTx(
 			filter: { id: string; revision: number };
 			update: { stateTransitionId: string };
 		}>;
-		eventWaitEntries: Omit<EventWaitRowInsert, "signalSequence">[];
+		eventWaitEntries: Omit<EventOrWaitTimeoutRowInsert, "signalSequence">[];
 		stateTransitionEntries: WorkflowRunStateTransitionRowInsert[];
 		outboxEntries: WorkflowRunOutboxRowInsertPending[];
 	},
@@ -244,7 +244,7 @@ async function transitionToQueuedInTx(
 		return { ...entry, signalSequence: incrementedRun.signalSequence };
 	});
 
-	await txRepos.eventWait.insert(sequenceStampedEventWaitEntries);
+	await txRepos.eventOrWaitTimeout.insert(sequenceStampedEventWaitEntries);
 	await txRepos.workflowRunOrTaskStateTransition.appendBatch(stateTransitionEntriesToInsert);
 	await txRepos.workflowRunOutbox.createBatch(context, outboxEntriesToInsert);
 	return outboxEntriesToInsert;

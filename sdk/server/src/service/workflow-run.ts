@@ -42,9 +42,9 @@ import { getOrCreateWorkflowInTx } from "./workflow";
 import { setAttributesOnNewRunInTx } from "./workflow-run-attribute";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type { ChildRunWaitWithState } from "../infra/db/types/child-workflow-run-wait";
-import type { EventWaitRow } from "../infra/db/types/event-wait";
+import type { EventOrWaitTimeoutRow } from "../infra/db/types/event-or-wait-timeout";
 import type { SleepRow } from "../infra/db/types/sleep";
+import type { TerminalChildRunSignalOrWaitTimeoutWithState } from "../infra/db/types/terminal-child-run-signal-or-wait-timeout";
 import type {
 	ChildRunWithWorkflow,
 	WorkflowRunRowInsert,
@@ -55,7 +55,7 @@ import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
 import { candidateHashes } from "../lib/hash";
 import type { NamespaceRequestContext } from "../middleware/context";
 import { type CancelledRunMeta, cancelChildRuns } from "../service/cancel-child-runs";
-import { deliverTerminatedSignalToParentRun, type TerminatedChildRun } from "../service/deliver-terminated-signals";
+import { deliverTerminalChildRunSignals, type TerminalChildRun } from "../service/deliver-terminal-child-run-signals";
 import { discardStaleTasks } from "../service/discard-stale-tasks";
 
 export interface WorkflowRunServiceDeps {
@@ -487,7 +487,7 @@ async function cancelByIdsInTx(
 		update: { stateTransitionId: string };
 	}[] = [];
 	const cancelledRunsMeta: CancelledRunMeta[] = [];
-	const cancelledRunsHavingParent: TerminatedChildRun[] = [];
+	const cancelledRunsHavingParent: TerminalChildRun[] = [];
 
 	for (const run of cancelledRuns) {
 		const stateTransitionId = ulid();
@@ -523,7 +523,7 @@ async function cancelByIdsInTx(
 	}
 
 	if (isNonEmptyArray(cancelledRunsHavingParent)) {
-		const parentWakeTimers = await deliverTerminatedSignalToParentRun(cancelledRunsHavingParent, now, txRepos, logger);
+		const parentWakeTimers = await deliverTerminalChildRunSignals(cancelledRunsHavingParent, now, txRepos, logger);
 		if (imminentTimerQueue && isNonEmptyArray(parentWakeTimers)) {
 			txRepos.onCommit(() => imminentTimerQueue.add(parentWakeTimers));
 		}
@@ -545,19 +545,19 @@ async function getWorkflowRun(
 	{ run, workflow, state }: WorkflowRunWithWorkflowAndState
 ): Promise<WorkflowRunRecord> {
 	// The run row (carrying signalSequence) is must be read before these rows.
-	// A signal landing between the two reads then shows up in the read event_wait/child_workflow_run_wait
+	// A signal landing between the two reads then shows up in the read event_or_wait_timeout/terminal_child_run_signal_or_wait_timeout
 	// rows but not in the read signalSequence (it will be stale).
 	// A suspend request using the stale signalSequence simply reschedules — safe.
 	// In the reverse order i.e. these rows being read before the run row, the signalSequence
-	// will be current but there will be no corresponding event_wait/child_workflow_run_wait rows is
+	// will be current but there will be no corresponding event_or_wait_timeout/terminal_child_run_signal_or_wait_timeout rows is
 	// catastrophic because the wait would find no rows to replay against, then attempt to suspend, which succeeds
 	// because the expectedSignalSequence matches, therefore, sleeping through a signal that is already recorded.
 	const [taskRows, sleepRows, eventWaitRows, childRunRows, childWorkflowRunWaitRows] = await Promise.all([
 		repos.task.listByWorkflowRunIdWithState(run.id),
 		repos.sleep.listByWorkflowRunId(run.id as WorkflowRunId),
-		repos.eventWait.listByWorkflowRunId(run.id),
+		repos.eventOrWaitTimeout.listByWorkflowRunId(run.id),
 		repos.workflowRun.getChildRunsWithWorkflow({ namespaceId, id: run.id }),
-		repos.childWorkflowRunWait.listByParentRunIdWithChildState(run.id),
+		repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(run.id),
 	]);
 
 	return {
@@ -658,7 +658,7 @@ function buildSleepsByDuration(sleepRows: SleepRow[]): Record<string, Sleep[]> {
 	return sleepsByDuration;
 }
 
-function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, EventWait[]> {
+function buildEventWaitsByName(eventWaitRows: EventOrWaitTimeoutRow[]): Record<string, EventWait[]> {
 	const eventWaitsByName: Record<string, EventWait[]> = {};
 
 	for (const row of eventWaitRows) {
@@ -668,10 +668,10 @@ function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, Ev
 			eventWaitsByName[row.name] = eventWaits;
 		}
 
-		switch (row.status) {
-			case "received":
+		switch (row.type) {
+			case "event":
 				eventWaits.push({
-					status: row.status,
+					status: "received",
 					data: row.data ?? undefined,
 					clientCodecApplied: row.clientCodecApplied,
 					sentAt: row.createdAt,
@@ -684,13 +684,13 @@ function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, Ev
 					throw Error(`Event wait ${row.id} timed out but no timeoutAt timestamp`);
 				}
 				eventWaits.push({
-					status: row.status,
+					status: "timeout",
 					timedOutAt: timedOutAt,
 				});
 				break;
 			}
 			default:
-				row.status satisfies never;
+				row.type satisfies never;
 		}
 	}
 
@@ -698,7 +698,7 @@ function buildEventWaitsByName(eventWaitRows: EventWaitRow[]): Record<string, Ev
 }
 
 function buildChildWorkflowRunWaitsByRunId(
-	childRunWaits: ChildRunWaitWithState[]
+	childRunWaits: TerminalChildRunSignalOrWaitTimeoutWithState[]
 ): Record<string, ChildWorkflowRunWaits> {
 	const waitsByChildRunId: Record<string, ChildWorkflowRunWaits> = {};
 
@@ -711,17 +711,14 @@ function buildChildWorkflowRunWaitsByRunId(
 			waitsByChildRunId[childRunId] = waits;
 		}
 
-		switch (childRunWait.status) {
-			case "completed": {
-				const { completedAt, childWorkflowRunState } = childRunWait;
-				if (completedAt === null) {
-					throw new Error(`Child workflow run wait ${childRunWait.id} completed but no completedAt timestamp`);
-				}
+		switch (childRunWait.type) {
+			case "terminal_child_run_signal": {
+				const { childWorkflowRunState } = childRunWait;
 				if (childWorkflowRunState === null) {
-					throw new Error(`Child workflow run wait ${childRunWait.id} completed but no child run state`);
+					throw new Error(`Terminal child run signal ${childRunWait.id} has no child run state`);
 				}
 
-				waits.terminal = { state: childWorkflowRunState as TerminalWorkflowRunState, completedAt };
+				waits.terminal = { state: childWorkflowRunState as TerminalWorkflowRunState };
 				break;
 			}
 			case "timeout": {
@@ -734,7 +731,7 @@ function buildChildWorkflowRunWaitsByRunId(
 				break;
 			}
 			default:
-				childRunWait.status satisfies never;
+				childRunWait.type satisfies never;
 		}
 	}
 

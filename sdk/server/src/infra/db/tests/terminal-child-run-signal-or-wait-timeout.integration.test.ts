@@ -37,7 +37,7 @@ async function completeChildRun(
 	});
 }
 
-describe("child workflow run wait repository listByParentRunIdWithChildState", () => {
+describe("terminal child run signal or wait timeout repository listByParentRunIdWithChildState", () => {
 	test("lists the parent's waits in id order with each child's state", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const deps = { context, repos, publisher };
@@ -68,14 +68,12 @@ describe("child workflow run wait repository listByParentRunIdWithChildState", (
 				})
 			);
 
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId)).toEqual([
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId)).toEqual([
 				expect.objectContaining({
 					parentWorkflowRunId: parent.runId,
 					childWorkflowRunId: firstChild.runId,
-					status: "completed",
-					completedAt: base,
+					type: "terminal_child_run_signal",
 					timedOutAt: null,
-					childWorkflowRunStatus: "completed",
 					signalSequence: 1,
 					childWorkflowRunState: {
 						status: "completed",
@@ -86,10 +84,8 @@ describe("child workflow run wait repository listByParentRunIdWithChildState", (
 				expect.objectContaining({
 					parentWorkflowRunId: parent.runId,
 					childWorkflowRunId: secondChild.runId,
-					status: "completed",
-					completedAt: base + ONE_MINUTE,
+					type: "terminal_child_run_signal",
 					timedOutAt: null,
-					childWorkflowRunStatus: "completed",
 					signalSequence: 2,
 					childWorkflowRunState: {
 						status: "completed",
@@ -111,7 +107,7 @@ describe("child workflow run wait repository listByParentRunIdWithChildState", (
 				output: undefined,
 			});
 
-			const waits = await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId);
+			const waits = await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId);
 
 			const childState = waits.find((wait) => wait.childWorkflowRunId === child.runId)?.childWorkflowRunState;
 			expect(childState).toHaveProperty("output");
@@ -124,24 +120,22 @@ describe("child workflow run wait repository listByParentRunIdWithChildState", (
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedChildRun(deps, parent);
 			const timedOutAt = 1_000_000 as TimestampMs;
-			await repos.childWorkflowRunWait.insert({
+			await repos.terminalChildRunSignalOrWaitTimeout.insert({
 				id: "01-timed-out-wait",
 				parentWorkflowRunId: parent.runId,
 				childWorkflowRunId: child.runId,
-				status: "timeout",
+				type: "timeout",
 				timedOutAt,
 			});
 
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId)).toEqual([
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId)).toEqual([
 				expect.objectContaining({
 					id: "01-timed-out-wait",
 					parentWorkflowRunId: parent.runId,
 					childWorkflowRunId: child.runId,
-					status: "timeout",
+					type: "timeout",
 					timedOutAt,
-					completedAt: null,
 					childWorkflowRunState: null,
-					childWorkflowRunStatus: null,
 					childWorkflowRunStateTransitionId: null,
 					signalSequence: null,
 				}),

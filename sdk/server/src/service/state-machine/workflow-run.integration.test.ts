@@ -727,8 +727,8 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 							state: { status: "scheduled", reason: "event", scheduledAt: suspendedAt },
 						})
 					);
-					expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-						expect.objectContaining({ workflowRunId: runId, name: "payment", status: "received" }),
+					expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
+						expect.objectContaining({ workflowRunId: runId, name: "payment", type: "event" }),
 					]);
 				})
 			)
@@ -995,12 +995,11 @@ describe("WorkflowRunStateMachine child terminal signals", () => {
 				const stateMachine = createStateMachine(repos);
 				await stateMachine.transitionState(context, request(child.runId, child.revisionWhenClaimed));
 
-				expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId)).toEqual([
+				expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId)).toEqual([
 					expect.objectContaining({
 						parentWorkflowRunId: parent.runId,
 						childWorkflowRunId: child.runId,
-						childWorkflowRunStatus: status,
-						status: "completed",
+						type: "terminal_child_run_signal",
 						childWorkflowRunState: expectedChildState,
 						signalSequence: 1,
 					}),
@@ -2010,7 +2009,9 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 									namespaceId: context.namespaceId,
 									id: parentRun.runId,
 								}),
-								childRunWaits: await txRepos.childWorkflowRunWait.listByParentRunIdWithChildState(parentRun.runId),
+								childRunWaits: await txRepos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(
+									parentRun.runId
+								),
 							};
 							throw new Error("parent transition append failed");
 						},
@@ -2031,7 +2032,9 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 			).rejects.toThrow("parent transition append failed");
 			expect(writtenBeforeFailure).toEqual({
 				parentRun: { id: parentRun.runId, status: "scheduled", revision: parentRun.revisionWhenSuspended + 1 },
-				childRunWaits: [expect.objectContaining({ childWorkflowRunId: parentRun.child.runId, status: "completed" })],
+				childRunWaits: [
+					expect.objectContaining({ childWorkflowRunId: parentRun.child.runId, type: "terminal_child_run_signal" }),
+				],
 			});
 
 			expect(
@@ -2057,7 +2060,9 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 					}),
 				})
 			);
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentRun.runId)).toEqual([]);
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentRun.runId)).toEqual(
+				[]
+			);
 		}));
 
 	test("adds the timer for a sleep only after the transaction commits", () =>
