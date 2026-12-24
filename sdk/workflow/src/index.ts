@@ -11,12 +11,13 @@ export type { Attribute, AttributeType } from "@aikirun/types/attribute";
 export type { Schedule, ScheduleActivateOptions, ScheduleSpec, ScheduleStatus } from "@aikirun/types/schedule";
 export { SchemaValidationError } from "@aikirun/types/validator";
 export type {
+	EventInfo,
 	EventName,
 	EventReceiveOptions,
 	EventReceiveResult,
 	EventReference,
 	EventSendOptions,
-	EventWait,
+	EventWaitTimeout,
 	ReplayManifest,
 	UnconsumedManifestEntries,
 	WorkflowRunId,

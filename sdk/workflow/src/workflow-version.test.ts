@@ -1985,12 +1985,9 @@ describe("creating a workflow run", () => {
 				});
 				const childRunRecord = runningWorkflowRunRecordFactory.build();
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[childRunRecord.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-							},
+							state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
 						},
 					},
 				});
@@ -2816,12 +2813,9 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({
 					childWorkflowRuns: { [address]: [recordedChildRun] },
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[recordedChildRun.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-							},
+							state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
 						},
 					},
 				});
@@ -2860,12 +2854,9 @@ describe("creating a workflow run", () => {
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({
 					childWorkflowRuns: { [address]: [recordedChildRun] },
-					childWorkflowRunWaits: {
+					terminalChildWorkflowRunSignals: {
 						[recordedChildRun.id]: {
-							timeouts: [],
-							terminal: {
-								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-							},
+							state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
 						},
 					},
 				});

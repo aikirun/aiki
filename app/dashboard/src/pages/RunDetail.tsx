@@ -157,9 +157,9 @@ export function RunDetail() {
 		if (!currentRun || !transitions?.transitions) return undefined;
 		return buildTimelineLookups(
 			transitions.transitions,
-			currentRun.eventWaits,
+			currentRun.eventsOrWaitTimeouts,
 			childWorkflowRuns,
-			currentRun.childWorkflowRunWaits,
+			currentRun.terminalChildWorkflowRunSignals,
 			taskById
 		);
 	}, [transitions?.transitions, currentRun, childWorkflowRuns, taskById]);

@@ -1,7 +1,7 @@
 import { type } from "arktype";
 
 import { durationObjectSchema } from "./duration";
-import { eventWaitSchema } from "./event";
+import { eventInfoSchema, eventWaitTimeoutSchema } from "./event";
 import { opaquePayloadSchema } from "./payload";
 import { retryStrategySchema } from "./retry";
 import { serializedErrorSchema } from "./serializable";
@@ -158,13 +158,12 @@ const childWorkflowRunInfoSchema = type({
 	inputHash: "string > 0",
 });
 
-const childWorkflowRunWaitsSchema = type({
-	timeouts: type({
-		timedOutAt: "number > 0",
-	}).array(),
-	"terminal?": type({
-		state: terminalWorkflowRunStateSchema,
-	}).or("undefined"),
+const terminalChildWorkflowRunSignalSchema = type({
+	state: terminalWorkflowRunStateSchema,
+});
+
+const childWorkflowRunWaitTimeoutSchema = type({
+	timedOutAt: "number > 0",
 });
 
 export const workflowRunRecordSchema = type({
@@ -187,9 +186,10 @@ export const workflowRunRecordSchema = type({
 	state: workflowRunStateSchema,
 	tasks: type({ "[string]": taskInfoSchema.array() }),
 	sleeps: type({ "[string]": sleepSchema.array() }),
-	eventWaits: type({ "[string]": eventWaitSchema.array() }),
+	eventsOrWaitTimeouts: type({ "[string]": eventInfoSchema.or(eventWaitTimeoutSchema).array() }),
 	childWorkflowRuns: type({ "[string]": childWorkflowRunInfoSchema.array() }),
-	childWorkflowRunWaits: type({ "[string]": childWorkflowRunWaitsSchema }),
+	terminalChildWorkflowRunSignals: type({ "[string]": terminalChildWorkflowRunSignalSchema }),
+	childWorkflowRunWaitTimeouts: type({ "[string]": childWorkflowRunWaitTimeoutSchema.array() }),
 	"parentWorkflowRunId?": "string > 0 | undefined",
 });
 

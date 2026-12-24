@@ -94,7 +94,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 					attempts: 1,
 					tasks: {},
 					sleeps: {},
-					eventWaits: {},
+					eventsOrWaitTimeouts: {},
 					childWorkflowRuns: {},
 					state: expect.objectContaining({
 						status: "scheduled",
@@ -238,7 +238,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			]);
 		}));
 
-	test("returns the run's received event waits with each sender's declaration", () =>
+	test("returns the run's events with each sender's declaration", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			// The seeded run declares no client codec; the sender declares one.
 			const { runId } = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
@@ -254,9 +254,78 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			});
 
 			const run = await service.getWorkflowRunById(context, runId, undefined);
-			expect(run.eventWaits).toEqual({
-				orderShipped: [expect.objectContaining({ status: "received", data: encodedData, clientCodecApplied: true })],
+			expect(run.eventsOrWaitTimeouts).toEqual({
+				orderShipped: [expect.objectContaining({ type: "event", data: encodedData, clientCodecApplied: true })],
 			});
+		}));
+
+	test("returns the event and child run fields that workers before 0.49.0 read", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			const child = await seedClaimedRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+			);
+			const { service, stateMachine } = createService(repos);
+			const eventData = asOpaquePayload({ trackingId: "TRK-1" });
+			const childOutput = asOpaquePayload({ receiptId: "rcp-1" });
+			const timedOutAt = 1_000_000 as TimestampMs;
+
+			await createEventService({ repos, workflowRunStateMachine: stateMachine }).sendEventToWorkflowRun(context, {
+				runId: parent.runId as WorkflowRunId,
+				eventName: "orderShipped",
+				data: eventData,
+				clientCodecApplied: false,
+				reference: undefined,
+			});
+			await repos.eventOrWaitTimeout.insert({
+				id: ulid(),
+				workflowRunId: parent.runId,
+				name: "orderShipped",
+				type: "timeout",
+				clientCodecApplied: false,
+				timedOutAt,
+				signalSequence: 2,
+			});
+			await repos.terminalChildRunSignalOrWaitTimeout.insert({
+				id: ulid(),
+				parentWorkflowRunId: parent.runId,
+				childWorkflowRunId: child.runId,
+				type: "timeout",
+				timedOutAt,
+			});
+			await stateMachine.transitionState(context, {
+				type: "optimistic",
+				id: child.runId,
+				state: { status: "completed", output: childOutput, definitionOutputCodecApplied: false },
+				expectedRevision: child.revisionWhenClaimed,
+			});
+
+			const run = await service.getWorkflowRunById(context, parent.runId, undefined);
+			expect(run).toEqual(
+				expect.objectContaining({
+					eventWaits: {
+						orderShipped: [
+							{
+								status: "received",
+								data: eventData,
+								clientCodecApplied: false,
+								sentAt: expect.any(Number),
+								reference: undefined,
+							},
+							{ status: "timeout", timedOutAt },
+						],
+					},
+					childWorkflowRunWaits: {
+						[child.runId]: {
+							timeouts: [{ timedOutAt }],
+							terminal: {
+								state: { status: "completed", output: childOutput, definitionOutputCodecApplied: false },
+							},
+						},
+					},
+				})
+			);
 		}));
 
 	test("returns the run's sleeps grouped by requested duration, in the order they were recorded", () =>

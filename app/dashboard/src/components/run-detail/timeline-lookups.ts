@@ -1,4 +1,9 @@
-import type { ChildWorkflowRunInfo, ChildWorkflowRunWaits, EventWait } from "@aikirun/types/workflow/run";
+import type {
+	ChildWorkflowRunInfo,
+	EventInfo,
+	EventWaitTimeout,
+	TerminalChildWorkflowRunSignal,
+} from "@aikirun/types/workflow/run";
 import type { TaskStateTransition, WorkflowRunStateTransition } from "@aikirun/types/workflow/state-transition";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 
@@ -30,9 +35,9 @@ export function formatDuration(ms: number): string {
 
 export function buildTimelineLookups(
 	transitions: Array<WorkflowRunStateTransition | TaskStateTransition>,
-	eventWaits: Record<string, EventWait[]>,
+	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>,
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo>,
-	childWorkflowRunWaits: Record<string, ChildWorkflowRunWaits>,
+	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>,
 	taskById: Map<string, TaskInfo>
 ): TimelineLookups {
 	const childWorkflowById = new Map<string, ChildWorkflowRunInfo>();
@@ -74,10 +79,10 @@ export function buildTimelineLookups(
 							context.eventTimedOut = true;
 							break;
 						}
-						// The wait row carries the event data; it also classifies rows written before the
+						// The event row carries the event data; it also classifies transitions written before the
 						// reason split, whose timed-out waits are labelled "event".
-						const nameEventWaits = eventWaits[eventName];
-						if (nameEventWaits && nameEventWaits.length > 0) {
+						const nameEventsOrWaitTimeouts = eventsOrWaitTimeouts[eventName];
+						if (nameEventsOrWaitTimeouts && nameEventsOrWaitTimeouts.length > 0) {
 							let eventIndex = 0;
 							for (let k = 0; k < j; k++) {
 								const t2 = transitions[k];
@@ -89,10 +94,10 @@ export function buildTimelineLookups(
 									eventIndex++;
 								}
 							}
-							const event = nameEventWaits[eventIndex];
-							if (event?.status === "received") {
-								context.eventData = event.data;
-							} else if (event?.status === "timeout") {
+							const eventOrWaitTimeout = nameEventsOrWaitTimeouts[eventIndex];
+							if (eventOrWaitTimeout?.type === "event") {
+								context.eventData = eventOrWaitTimeout.data;
+							} else if (eventOrWaitTimeout?.type === "timeout") {
 								context.eventTimedOut = true;
 							}
 						}
@@ -112,10 +117,10 @@ export function buildTimelineLookups(
 							context.childWorkflowTimedOut = true;
 							break;
 						}
-						// A wake means the child reached a terminal state; the terminal wait carries it.
-						const terminal = childWorkflowRunWaits[childId]?.terminal;
-						if (terminal) {
-							context.childWorkflowStatus = terminal.state.status;
+						// A wake means the child reached a terminal state; the terminal signal carries it.
+						const terminalSignal = terminalChildWorkflowRunSignals[childId];
+						if (terminalSignal) {
+							context.childWorkflowStatus = terminalSignal.state.status;
 						}
 						break;
 					}
