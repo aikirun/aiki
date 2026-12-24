@@ -2,11 +2,13 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
 	entry: {
+		"api/attribute": "src/api/attribute.ts",
 		"api/identity": "src/api/identity.ts",
 		"api/schedule": "src/api/schedule.ts",
 		"api/task": "src/api/task.ts",
 		"api/workflow": "src/api/workflow.ts",
 		"api/workflow-run": "src/api/workflow-run.ts",
+		attribute: "src/attribute.ts",
 		client: "src/client.ts",
 		iam: "src/iam.ts",
 		"infra/cache": "src/infra/cache.ts",

@@ -1,3 +1,4 @@
+import type { AttributeDefinitionRepository } from "./attribute-definition";
 import type { ChildWorkflowRunWaitRepository } from "./child-workflow-run-wait";
 import type { EventWaitRepository } from "./event-wait";
 import type { ScheduleRepository } from "./schedule";
@@ -20,6 +21,7 @@ export interface Repositories {
 	eventWait: EventWaitRepository;
 	childWorkflowRunWait: ChildWorkflowRunWaitRepository;
 	workflowRunOutbox: WorkflowRunOutboxRepository;
+	attributeDefinition: AttributeDefinitionRepository;
 	transaction<T>(fn: (txRepos: TxRepositories) => Promise<T>): Promise<T>;
 }
 

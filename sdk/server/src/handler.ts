@@ -21,6 +21,7 @@ import { createRepos } from "./infra/db/repo";
 import { createImminentTimerQueue } from "./infra/timer/imminent-timer-queue";
 import { createPublicRequestContext } from "./middleware/context";
 import { createNamespaceAuthedRouter } from "./router/index";
+import { createAttributeService } from "./service/attribute";
 import { createEventService } from "./service/event";
 import { createScheduleService } from "./service/schedule";
 import { createTaskStateMachine } from "./service/state-machine/task";
@@ -73,11 +74,13 @@ export async function createHandler(params: CreateHandlerParams) {
 	const workflowRunService = createWorkflowRunService({ repos, imminentTimerQueue });
 	const workflowService = createWorkflowService({ repos });
 	const scheduleService = createScheduleService({ repos, imminentTimerQueue });
+	const attributeService = createAttributeService({ repos });
 	const taskService = createTaskService({ repos });
 	const eventService = createEventService({ repos, workflowRunStateMachine });
 	const workflowRunOutboxService = createWorkflowRunOutboxService({ repos });
 
 	const namespaceAuthedRouter = createNamespaceAuthedRouter({
+		attributeService,
 		workflowRunService,
 		workflowRunStateMachine,
 		taskStateMachine,

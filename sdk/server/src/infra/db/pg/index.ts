@@ -1,4 +1,5 @@
 import { createPgHandle, type PgClient, type PgDb } from "./provider";
+import { createAttributeDefinitionRepository } from "./repository/attribute-definition";
 import { createChildWorkflowRunWaitRepository } from "./repository/child-workflow-run-wait";
 import { createEventWaitRepository } from "./repository/event-wait";
 import { createScheduleRepository } from "./repository/schedule";
@@ -22,6 +23,7 @@ const createRepos = (db: PgDb): Omit<Repositories, "transaction"> => ({
 	eventWait: createEventWaitRepository(db),
 	childWorkflowRunWait: createChildWorkflowRunWaitRepository(db),
 	workflowRunOutbox: createWorkflowRunOutboxRepository(db),
+	attributeDefinition: createAttributeDefinitionRepository(db),
 });
 
 export function createPgRepos(client: PgClient): Repositories {

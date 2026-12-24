@@ -254,6 +254,7 @@ describe("in-memory subscriber waiting for work", () => {
 				workflowRun: client.api.workflowRun,
 				task: client.api.task,
 				schedule: client.api.schedule,
+				attribute: client.api.attribute,
 			};
 			const queue = inMemoryQueue();
 			const controller = new AbortController();

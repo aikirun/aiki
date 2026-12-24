@@ -1,6 +1,7 @@
 import type { SqliteClient } from "@aikirun/lib/db/sqlite";
 
 import { createSqliteHandle, type SqliteDb } from "./provider";
+import { createAttributeDefinitionRepository } from "./repository/attribute-definition";
 import { createChildWorkflowRunWaitRepository } from "./repository/child-workflow-run-wait";
 import { createEventWaitRepository } from "./repository/event-wait";
 import { createScheduleRepository } from "./repository/schedule";
@@ -24,6 +25,7 @@ const createRepos = (db: SqliteDb): Omit<Repositories, "transaction"> => ({
 	eventWait: createEventWaitRepository(db),
 	childWorkflowRunWait: createChildWorkflowRunWaitRepository(db),
 	workflowRunOutbox: createWorkflowRunOutboxRepository(db),
+	attributeDefinition: createAttributeDefinitionRepository(db),
 });
 
 export function createSqliteRepos(client: SqliteClient): Repositories {

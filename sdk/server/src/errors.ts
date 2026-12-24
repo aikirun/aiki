@@ -1,4 +1,5 @@
 import { AikiError } from "@aikirun/lib/error";
+import type { AttributeType } from "@aikirun/types/attribute";
 import type { ScheduleStatus } from "@aikirun/types/schedule";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { TerminalWorkflowRunStatus, WorkflowRunId, WorkflowRunStatus } from "@aikirun/types/workflow/run";
@@ -150,5 +151,27 @@ export class WorkflowRunReferenceConflictError extends AikiError {
 		this.workflowName = workflowName;
 		this.workflowVersionId = workflowVersionId;
 		this.referenceId = referenceId;
+	}
+}
+
+export interface AttributeTypeConflict {
+	name: string;
+	definedType: AttributeType;
+	requestedType: AttributeType;
+}
+
+export class AttributeTypeConflictError extends AikiError {
+	override readonly name = "AttributeTypeConflictError";
+	readonly code = "ATTRIBUTE_TYPE_CONFLICT";
+	readonly status = 409;
+
+	public readonly conflicts: AttributeTypeConflict[];
+
+	constructor(conflicts: AttributeTypeConflict[]) {
+		const descriptions = conflicts.map(
+			({ name, definedType, requestedType }) => `${name} is ${definedType}, not ${requestedType}`
+		);
+		super(`Attributes already exist with another type: ${descriptions.join("; ")}`);
+		this.conflicts = conflicts;
 	}
 }

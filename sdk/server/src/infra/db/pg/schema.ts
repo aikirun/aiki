@@ -1,3 +1,4 @@
+import { ATTRIBUTE_DEFINITION_STATUSES, ATTRIBUTE_TYPES } from "@aikirun/types/attribute";
 import type { OpaquePayload } from "@aikirun/types/payload";
 import {
 	SCHEDULE_OVERLAP_POLICIES,
@@ -35,6 +36,9 @@ import { CHILD_WORKFLOW_RUN_WAIT_STATUSES } from "../constants/child-workflow-ru
 import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../constants/workflow-run-or-task-state-transition";
 import { WORKFLOW_RUN_OUTBOX_STATUSES } from "../constants/workflow-run-outbox";
 
+export const attributeTypeEnum = pgEnum("attribute_type", ATTRIBUTE_TYPES);
+export const attributeDefinitionStatusEnum = pgEnum("attribute_definition_status", ATTRIBUTE_DEFINITION_STATUSES);
+
 export const workflowSourceEnum = pgEnum("workflow_source", WORKFLOW_SOURCES);
 
 export const scheduleStatusEnum = pgEnum("schedule_status", SCHEDULE_STATUSES);
@@ -59,6 +63,28 @@ export const childWorkflowRunWaitStatusEnum = pgEnum(
 );
 
 export const workflowRunOutboxStatusEnum = pgEnum("workflow_run_outbox_status", WORKFLOW_RUN_OUTBOX_STATUSES);
+
+export const attributeDefinition = pgTable(
+	"attribute_definition",
+	{
+		id: text("id").primaryKey(),
+		/** Null for a system attribute, which every namespace shares. */
+		namespaceId: text("namespace_id"),
+		name: text("name").notNull(),
+		type: attributeTypeEnum("type").notNull(),
+		status: attributeDefinitionStatusEnum("status").notNull(),
+		createdAt: timestampMs("created_at").notNull().default(sql`now()`),
+		updatedAt: timestampMs("updated_at").notNull().default(sql`now()`),
+	},
+	(table) => [
+		uniqueIndex("uqidx_attribute_definition_namespace_name").on(table.namespaceId, table.name),
+		// A system attribute has no namespace, and the index above treats two nulls as different.
+		uniqueIndex("uqidx_attribute_definition_system_name").on(table.name).where(sql`${table.namespaceId} IS NULL`),
+		// `id` is unique by itself. This index lets another table's foreign key point at `id` and `type`
+		// together, so the database refuses a row whose type differs from its definition's.
+		uniqueIndex("uqidx_attribute_definition_id_type").on(table.id, table.type),
+	]
+);
 
 export const workflow = pgTable(
 	"workflow",

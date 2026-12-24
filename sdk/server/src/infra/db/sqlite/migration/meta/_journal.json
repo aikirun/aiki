@@ -85,6 +85,13 @@
 			"when": 1797999665793,
 			"tag": "0011_smooth_the_hood",
 			"breakpoints": true
+		},
+		{
+			"idx": 12,
+			"version": "6",
+			"when": 1798093824418,
+			"tag": "0012_complex_weapon_omega",
+			"breakpoints": true
 		}
 	]
 }

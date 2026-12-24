@@ -1,4 +1,5 @@
 import type { TimestampMs } from "@aikirun/lib/timestamp";
+import { ATTRIBUTE_DEFINITION_STATUSES, ATTRIBUTE_TYPES } from "@aikirun/types/attribute";
 import type { OpaquePayload } from "@aikirun/types/payload";
 import {
 	SCHEDULE_OVERLAP_POLICIES,
@@ -49,6 +50,30 @@ const updatedAtMs = () =>
 function isOneOf(column: SQLiteColumn | SQL, values: readonly string[]): SQL {
 	return sql`${column} IN (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
 }
+
+export const attributeDefinition = sqliteTable(
+	"attribute_definition",
+	{
+		id: text("id").primaryKey(),
+		/** Null for a system attribute, which every namespace shares. */
+		namespaceId: text("namespace_id"),
+		name: text("name").notNull(),
+		type: text("type", { enum: ATTRIBUTE_TYPES }).notNull(),
+		status: text("status", { enum: ATTRIBUTE_DEFINITION_STATUSES }).notNull(),
+		createdAt: timestampMs("created_at").notNull().default(NOW_MS),
+		updatedAt: updatedAtMs(),
+	},
+	(table) => [
+		uniqueIndex("uqidx_attribute_definition_namespace_name").on(table.namespaceId, table.name),
+		// A system attribute has no namespace, and the index above treats two nulls as different.
+		uniqueIndex("uqidx_attribute_definition_system_name").on(table.name).where(sql`${table.namespaceId} IS NULL`),
+		// `id` is unique by itself. This index lets another table's foreign key point at `id` and `type`
+		// together, so the database refuses a row whose type differs from its definition's.
+		uniqueIndex("uqidx_attribute_definition_id_type").on(table.id, table.type),
+		check("chk_attribute_definition_type", isOneOf(table.type, ATTRIBUTE_TYPES)),
+		check("chk_attribute_definition_status", isOneOf(table.status, ATTRIBUTE_DEFINITION_STATUSES)),
+	]
+);
 
 export const workflow = sqliteTable(
 	"workflow",

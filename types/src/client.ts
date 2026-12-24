@@ -1,5 +1,6 @@
 import type { Logger } from "@aikirun/lib/logger";
 
+import type { AttributeApi } from "./api/attribute";
 import type { IdentityApi } from "./api/identity";
 import type { ScheduleApi } from "./api/schedule";
 import type { TaskApi } from "./api/task";
@@ -50,9 +51,14 @@ type WithClientOptions<T> = {
 		: T[K];
 };
 
-export interface ApiClient {
-	identity: WithClientOptions<IdentityApi>;
-	workflowRun: WithClientOptions<WorkflowRunApi>;
-	task: WithClientOptions<TaskApi>;
-	schedule: WithClientOptions<ScheduleApi>;
+interface Apis {
+	identity: IdentityApi;
+	workflowRun: WorkflowRunApi;
+	task: TaskApi;
+	schedule: ScheduleApi;
+	attribute: AttributeApi;
 }
+
+export type ApiClient = {
+	[Api in keyof Apis]: WithClientOptions<Apis[Api]>;
+};

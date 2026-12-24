@@ -7,6 +7,7 @@ export type {
 	RetryStrategy,
 } from "@aikirun/lib/retry";
 export type { SerializableError } from "@aikirun/lib/serializable";
+export type { AttributeType } from "@aikirun/types/attribute";
 export type { Schedule, ScheduleActivateOptions, ScheduleSpec, ScheduleStatus } from "@aikirun/types/schedule";
 export { SchemaValidationError } from "@aikirun/types/validator";
 export type {
@@ -37,6 +38,8 @@ export {
 export type { TaskId, TaskInfo, TaskName, TaskState, TaskStatus } from "@aikirun/types/workflow/task";
 export { TaskDefinitionOutputCodecMissingError, TaskFailedError } from "@aikirun/types/workflow/task";
 
+export type { Attributes, AttributesDefinition } from "./attributes";
+export { attributes } from "./attributes";
 export type { WorkflowRegistry } from "./registry";
 export { workflowRegistry } from "./registry";
 export type { WorkflowRun } from "./run";

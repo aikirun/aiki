@@ -21,6 +21,10 @@
 		"node": ">=22.16"
 	},
 	"exports": {
+		"./api/attribute": {
+			"types": "./dist/api/attribute.d.ts",
+			"import": "./dist/api/attribute.js"
+		},
 		"./api/identity": {
 			"types": "./dist/api/identity.d.ts",
 			"import": "./dist/api/identity.js"
@@ -40,6 +44,10 @@
 		"./api/workflow-run": {
 			"types": "./dist/api/workflow-run.d.ts",
 			"import": "./dist/api/workflow-run.js"
+		},
+		"./attribute": {
+			"types": "./dist/attribute.d.ts",
+			"import": "./dist/attribute.js"
 		},
 		"./client": {
 			"types": "./dist/client.d.ts",
