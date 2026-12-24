@@ -28,7 +28,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -60,7 +59,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -91,7 +89,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -132,7 +129,6 @@ describe("childWorkflowRunHandle", () => {
 									output: asOpaquePayload("done"),
 									definitionOutputCodecApplied: false,
 								},
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -159,7 +155,6 @@ describe("childWorkflowRunHandle", () => {
 									output: asOpaquePayload({ def: "done" }),
 									definitionOutputCodecApplied: true,
 								},
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -191,7 +186,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: false },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -223,7 +217,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -246,7 +239,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -288,7 +280,6 @@ describe("childWorkflowRunHandle", () => {
 							timeouts: [{ timedOutAt: 1_000 }],
 							terminal: {
 								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-								completedAt: 2_000,
 							},
 						},
 					},

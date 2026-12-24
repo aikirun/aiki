@@ -7,13 +7,7 @@ import {
 	type ScheduleState,
 } from "@aikirun/types/schedule";
 import { WORKFLOW_SOURCES } from "@aikirun/types/workflow";
-import {
-	EVENT_WAIT_STATUSES,
-	SLEEP_STATUSES,
-	TERMINAL_WORKFLOW_RUN_STATUSES,
-	WORKFLOW_RUN_STATUSES,
-	type WorkflowRunOptions,
-} from "@aikirun/types/workflow/run";
+import { SLEEP_STATUSES, WORKFLOW_RUN_STATUSES, type WorkflowRunOptions } from "@aikirun/types/workflow/run";
 import { TASK_STATUSES, type TaskStartOptions } from "@aikirun/types/workflow/task";
 import { relations, type SQL, sql } from "drizzle-orm";
 import {
@@ -33,7 +27,8 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { timestampMs } from "./timestamp";
-import { CHILD_WORKFLOW_RUN_WAIT_STATUSES } from "../constants/child-workflow-run-wait";
+import { EVENT_OR_WAIT_TIMEOUT_TYPES } from "../constants/event-or-wait-timeout";
+import { TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES } from "../constants/terminal-child-run-signal-or-wait-timeout";
 import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../constants/workflow-run-or-task-state-transition";
 import { WORKFLOW_RUN_OUTBOX_STATUSES } from "../constants/workflow-run-outbox";
 
@@ -47,7 +42,6 @@ export const scheduleTypeEnum = pgEnum("schedule_type", SCHEDULE_TYPES);
 export const scheduleOverlapPolicyEnum = pgEnum("schedule_overlap_policy", SCHEDULE_OVERLAP_POLICIES);
 
 export const workflowRunStatusEnum = pgEnum("workflow_run_status", WORKFLOW_RUN_STATUSES);
-export const terminalWorkflowRunStatusEnum = pgEnum("terminal_workflow_run_status", TERMINAL_WORKFLOW_RUN_STATUSES);
 
 export const taskStatusEnum = pgEnum("task_status", TASK_STATUSES);
 
@@ -57,10 +51,10 @@ export const workflowRunOrTaskStateTransitionTypeEnum = pgEnum(
 );
 
 export const sleepStatusEnum = pgEnum("sleep_status", SLEEP_STATUSES);
-export const eventWaitStatusEnum = pgEnum("event_wait_status", EVENT_WAIT_STATUSES);
-export const childWorkflowRunWaitStatusEnum = pgEnum(
-	"child_workflow_run_wait_status",
-	CHILD_WORKFLOW_RUN_WAIT_STATUSES
+export const eventOrWaitTimeoutTypeEnum = pgEnum("event_or_wait_timeout_type", EVENT_OR_WAIT_TIMEOUT_TYPES);
+export const terminalChildRunSignalOrWaitTimeoutTypeEnum = pgEnum(
+	"terminal_child_run_signal_or_wait_timeout_type",
+	TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES
 );
 
 export const workflowRunOutboxStatusEnum = pgEnum("workflow_run_outbox_status", WORKFLOW_RUN_OUTBOX_STATUSES);
@@ -444,23 +438,24 @@ export const sleep = pgTable(
 	]
 );
 
-export const eventWait = pgTable(
-	"event_wait",
+export const eventOrWaitTimeout = pgTable(
+	"event_or_wait_timeout",
 	{
 		id: text("id").primaryKey(),
 		workflowRunId: text("workflow_run_id").notNull(),
 
 		name: text("name").notNull(),
-		status: eventWaitStatusEnum("status").notNull(),
+		type: eventOrWaitTimeoutTypeEnum("type").notNull(),
 		referenceId: text("reference_id"),
 
 		// The run's signal_sequence at the moment this row was written. Rows are handed to
 		// the workflow's waits in this order: the value is assigned under the run's row
 		// lock, so it is exactly the order the server accepted the sends — ids order only
 		// down to the millisecond and can invert two sends that land close together on
-		// different server replicas. Timeout rows sit in the same ordered queue as received
+		// different server replicas. Timeout rows sit in the same ordered queue as event
 		// rows, so they carry it too. It also lets a worker fetch just the rows written
-		// after the copy it loaded, the same catch-up the child wait column below serves.
+		// after the copy it loaded, the same catch-up the signal_sequence column of
+		// terminal_child_run_signal_or_wait_timeout serves.
 		signalSequence: integer("signal_sequence").notNull(),
 
 		data: jsonb("data").$type<OpaquePayload>(),
@@ -472,33 +467,35 @@ export const eventWait = pgTable(
 	},
 	(table) => [
 		foreignKey({
-			name: "fk_event_wait_workflow_run",
+			name: "fk_event_or_wait_timeout_workflow_run",
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
-		uniqueIndex("uqidx_event_wait_workflow_run_name_reference").on(table.workflowRunId, table.name, table.referenceId),
-		index("idx_event_wait_workflow_run_signal_sequence_id").on(table.workflowRunId, table.signalSequence, table.id),
-		check(
-			"chk_event_wait_timeout_requires_timed_out_at",
-			sql`${table.status} != 'timeout' OR ${table.timedOutAt} IS NOT NULL`
+		uniqueIndex("uqidx_event_or_wait_timeout_workflow_run_name_reference").on(
+			table.workflowRunId,
+			table.name,
+			table.referenceId
+		),
+		index("idx_event_or_wait_timeout_workflow_run_signal_sequence_id").on(
+			table.workflowRunId,
+			table.signalSequence,
+			table.id
 		),
 		check(
-			"chk_event_wait_timeout_not_codec_applied",
-			sql`${table.status} != 'timeout' OR ${table.clientCodecApplied} = false`
+			"chk_event_or_wait_timeout_columns_by_type",
+			sql`(${table.type} = 'event' AND ${table.timedOutAt} IS NULL) OR (${table.type} = 'timeout' AND ${table.timedOutAt} IS NOT NULL AND ${table.clientCodecApplied} = false AND ${table.data} IS NULL AND ${table.referenceId} IS NULL)`
 		),
 	]
 );
 
-export const childWorkflowRunWait = pgTable(
-	"child_workflow_run_wait",
+export const terminalChildRunSignalOrWaitTimeout = pgTable(
+	"terminal_child_run_signal_or_wait_timeout",
 	{
 		id: text("id").primaryKey(),
 		parentWorkflowRunId: text("parent_workflow_run_id").notNull(),
 		childWorkflowRunId: text("child_workflow_run_id").notNull(),
-		childWorkflowRunStatus: terminalWorkflowRunStatusEnum("child_workflow_run_status"),
 
-		status: childWorkflowRunWaitStatusEnum("status").notNull(),
-		completedAt: timestampMs("completed_at"),
+		type: terminalChildRunSignalOrWaitTimeoutTypeEnum("type").notNull(),
 		timedOutAt: timestampMs("timed_out_at"),
 
 		childWorkflowRunStateTransitionId: text("child_workflow_run_state_transition_id"),
@@ -515,28 +512,24 @@ export const childWorkflowRunWait = pgTable(
 	},
 	(table) => [
 		foreignKey({
-			name: "fk_child_workflow_run_wait_parent",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_parent",
 			columns: [table.parentWorkflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
 		foreignKey({
-			name: "fk_child_workflow_run_wait_child",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_child",
 			columns: [table.childWorkflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
 		foreignKey({
-			name: "fk_child_workflow_run_wait_state_transition",
+			name: "fk_terminal_child_run_signal_or_wait_timeout_state_transition",
 			columns: [table.childWorkflowRunStateTransitionId],
 			foreignColumns: [workflowRunOrTaskStateTransition.id],
 		}),
-		index("idx_child_workflow_run_wait_parent_id").on(table.parentWorkflowRunId, table.id),
+		index("idx_terminal_child_run_signal_or_wait_timeout_parent_id").on(table.parentWorkflowRunId, table.id),
 		check(
-			"chk_child_workflow_run_wait_completed_invariants",
-			sql`${table.status} != 'completed' OR (${table.completedAt} IS NOT NULL AND ${table.childWorkflowRunStateTransitionId} IS NOT NULL AND ${table.childWorkflowRunStatus} IS NOT NULL AND ${table.signalSequence} IS NOT NULL)`
-		),
-		check(
-			"chk_child_workflow_run_wait_timeout_invariants",
-			sql`${table.status} != 'timeout' OR (${table.timedOutAt} IS NOT NULL AND ${table.childWorkflowRunStatus} IS NULL AND ${table.childWorkflowRunStateTransitionId} IS NULL AND ${table.signalSequence} IS NULL)`
+			"chk_terminal_child_run_signal_or_wait_timeout_columns_by_type",
+			sql`(${table.type} = 'terminal_child_run_signal' AND ${table.childWorkflowRunStateTransitionId} IS NOT NULL AND ${table.signalSequence} IS NOT NULL AND ${table.timedOutAt} IS NULL) OR (${table.type} = 'timeout' AND ${table.timedOutAt} IS NOT NULL AND ${table.childWorkflowRunStateTransitionId} IS NULL AND ${table.signalSequence} IS NULL)`
 		),
 	]
 );

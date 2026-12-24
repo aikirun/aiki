@@ -36,11 +36,11 @@ describe("EventService sendEventToWorkflowRun", () => {
 				reference: undefined,
 			});
 
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
 					name: "orderShipped",
-					status: "received",
+					type: "event",
 					data: { trackingId: "TRK-1" },
 					clientCodecApplied: false,
 					referenceId: null,
@@ -63,11 +63,11 @@ describe("EventService sendEventToWorkflowRun", () => {
 				reference: undefined,
 			});
 
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
 					name: "orderShipped",
-					status: "received",
+					type: "event",
 					data: encodedData,
 					clientCodecApplied: true,
 				}),
@@ -91,11 +91,11 @@ describe("EventService sendEventToWorkflowRun", () => {
 			await send("TRK-1");
 			await send("TRK-2");
 
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
 					name: "orderShipped",
-					status: "received",
+					type: "event",
 					data: { trackingId: "TRK-1" },
 					referenceId: "carrier-callback-1",
 					// The deduplicated repeat send bumped the sequence but wrote no row; the
@@ -126,16 +126,16 @@ describe("EventService sendEventToWorkflowRun", () => {
 			await send("TRK-1");
 			await send("TRK-2");
 
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					name: "orderShipped",
-					status: "received",
+					type: "event",
 					data: { trackingId: "TRK-1" },
 					signalSequence: 1,
 				}),
 				expect.objectContaining({
 					name: "orderShipped",
-					status: "received",
+					type: "event",
 					data: { trackingId: "TRK-2" },
 					signalSequence: 2,
 				}),
@@ -237,8 +237,8 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 					state: { status: "awaiting_event", eventName: "orderShipped" },
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-				expect.objectContaining({ name: "orderCancelled", status: "received" }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
+				expect.objectContaining({ name: "orderCancelled", type: "event" }),
 			]);
 		}));
 
@@ -280,8 +280,8 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 					state: { status: "awaiting_event", eventName: "payment" },
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-				expect.objectContaining({ name: "payment", status: "received", referenceId: "payment-123" }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
+				expect.objectContaining({ name: "payment", type: "event", referenceId: "payment-123" }),
 			]);
 		}));
 
@@ -328,11 +328,11 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 				sentIds: [first.runId, second.runId].sort(),
 				failedIds: [],
 			});
-			expect(await repos.eventWait.listByWorkflowRunId(first.runId)).toEqual([
-				expect.objectContaining({ name: "orderShipped", status: "received", data: { trackingId: "TRK-1" } }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(first.runId)).toEqual([
+				expect.objectContaining({ name: "orderShipped", type: "event", data: { trackingId: "TRK-1" } }),
 			]);
-			expect(await repos.eventWait.listByWorkflowRunId(second.runId)).toEqual([
-				expect.objectContaining({ name: "orderShipped", status: "received", data: { trackingId: "TRK-1" } }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(second.runId)).toEqual([
+				expect.objectContaining({ name: "orderShipped", type: "event", data: { trackingId: "TRK-1" } }),
 			]);
 		}));
 
@@ -349,8 +349,8 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 			});
 
 			expect(result).toEqual({ sentIds: [runId], failedIds: [] });
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
-				expect.objectContaining({ name: "orderShipped", status: "received", data: { trackingId: "TRK-1" } }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
+				expect.objectContaining({ name: "orderShipped", type: "event", data: { trackingId: "TRK-1" } }),
 			]);
 		}));
 
@@ -368,8 +368,8 @@ describe("EventService multicastEventToWorkflowRuns", () => {
 			});
 
 			expect(result).toEqual({ sentIds: [reachable.runId], failedIds: [missingRunId] });
-			expect(await repos.eventWait.listByWorkflowRunId(reachable.runId)).toEqual([
-				expect.objectContaining({ name: "orderShipped", status: "received", data: { trackingId: "TRK-1" } }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(reachable.runId)).toEqual([
+				expect.objectContaining({ name: "orderShipped", type: "event", data: { trackingId: "TRK-1" } }),
 			]);
 		}));
 

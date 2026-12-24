@@ -14,7 +14,7 @@ import type { TxRepositories } from "../infra/db/types";
 import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { Timer } from "../infra/timer/types";
 
-export interface TerminatedChildRun {
+export interface TerminalChildRun {
 	namespaceId: NamespaceId;
 	id: string;
 	latestStateTransitionId: string;
@@ -24,12 +24,12 @@ export interface TerminatedChildRun {
 
 /**
  * Delivers the terminal signal of each child run to its parent, in one batch: writes the
- * terminal wait rows, bumps each parent's signal sequence once, and wakes the parents that
+ * terminal child run signal rows, bumps each parent's signal sequence once, and wakes the parents that
  * are suspended on one of the children, returning their timers. Every path that takes a run with a parent to a
  * terminal state must pass through here — a path that skips it opens a path to a lost-wakeup race.
  */
-export async function deliverTerminatedSignalToParentRun(
-	runs: NonEmptyArray<TerminatedChildRun>,
+export async function deliverTerminalChildRunSignals(
+	runs: NonEmptyArray<TerminalChildRun>,
 	now: TimestampMs,
 	txRepos: TxRepositories,
 	logger: Logger
@@ -50,7 +50,7 @@ export async function deliverTerminatedSignalToParentRun(
 	// The bump comes first so its returned value can stamp the rows: siblings in one
 	// batch share their parent's stamp.
 	const incrementedParentRunsById = new Map(incrementedParentsRuns.map((run) => [run.id, run]));
-	await txRepos.childWorkflowRunWait.insert(
+	await txRepos.terminalChildRunSignalOrWaitTimeout.insert(
 		runs.map((run) => {
 			const incrementedParentRun = incrementedParentRunsById.get(run.parentWorkflowRunId);
 			if (!incrementedParentRun) {
@@ -60,9 +60,7 @@ export async function deliverTerminatedSignalToParentRun(
 				id: ulid(),
 				parentWorkflowRunId: run.parentWorkflowRunId,
 				childWorkflowRunId: run.id,
-				childWorkflowRunStatus: run.status,
-				status: "completed",
-				completedAt: now,
+				type: "terminal_child_run_signal",
 				childWorkflowRunStateTransitionId: run.latestStateTransitionId,
 				signalSequence: incrementedParentRun.signalSequence,
 			};

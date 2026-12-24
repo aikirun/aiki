@@ -1990,7 +1990,6 @@ describe("creating a workflow run", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -2822,7 +2821,6 @@ describe("creating a workflow run", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: storedOutput, definitionOutputCodecApplied: true },
-								completedAt: 1_000,
 							},
 						},
 					},
@@ -2867,7 +2865,6 @@ describe("creating a workflow run", () => {
 							timeouts: [],
 							terminal: {
 								state: { status: "completed", output: asOpaquePayload("done"), definitionOutputCodecApplied: false },
-								completedAt: 1_000,
 							},
 						},
 					},

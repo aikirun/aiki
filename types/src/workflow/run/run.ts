@@ -353,6 +353,5 @@ export interface ChildWorkflowRunWaits {
 	}[];
 	terminal?: {
 		state: TerminalWorkflowRunState;
-		completedAt: number;
 	};
 }

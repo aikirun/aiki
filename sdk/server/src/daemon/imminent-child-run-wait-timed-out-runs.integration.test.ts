@@ -113,14 +113,12 @@ describe("processImminentChildRunWaitTimedOutRuns", () => {
 				)
 			);
 
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentRunId)).toEqual([
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentRunId)).toEqual([
 				expect.objectContaining({
 					parentWorkflowRunId: parentRunId,
 					childWorkflowRunId: childRunId,
-					status: "timeout",
+					type: "timeout",
 					timedOutAt,
-					completedAt: null,
-					childWorkflowRunStatus: null,
 					childWorkflowRunStateTransitionId: null,
 					childWorkflowRunState: null,
 					signalSequence: null,
@@ -258,7 +256,7 @@ describe("processImminentChildRunWaitTimedOutRuns", () => {
 					}),
 				})
 			);
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentRunId)).toEqual([]);
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentRunId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,
@@ -299,7 +297,7 @@ describe("processImminentChildRunWaitTimedOutRuns", () => {
 					}),
 				})
 			);
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentRunId)).toEqual([]);
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentRunId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,
@@ -425,9 +423,9 @@ describe("queueChildRunWaitTimedOutRuns", () => {
 			await queueChildRunWaitTimedOutRuns(context, repos, undefined, republishBackoff, [listedA, listedB]);
 
 			// A keeps the single first-pass timeout row and the single revision bump.
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentA.parentRunId)).toEqual([
-				expect.objectContaining({ parentWorkflowRunId: parentA.parentRunId, status: "timeout" }),
-			]);
+			expect(
+				await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentA.parentRunId)
+			).toEqual([expect.objectContaining({ parentWorkflowRunId: parentA.parentRunId, type: "timeout" })]);
 			const runA = await repos.workflowRun.getByIdWithState({
 				namespaceId: namespaceRequestContext.namespaceId,
 				id: parentA.parentRunId,
@@ -457,8 +455,8 @@ describe("queueChildRunWaitTimedOutRuns", () => {
 					state: { status: "queued", reason: "child_workflow_wait_timeout" },
 				})
 			);
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parentB.parentRunId)).toEqual([
-				expect.objectContaining({ parentWorkflowRunId: parentB.parentRunId, status: "timeout" }),
-			]);
+			expect(
+				await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parentB.parentRunId)
+			).toEqual([expect.objectContaining({ parentWorkflowRunId: parentB.parentRunId, type: "timeout" })]);
 		}));
 });

@@ -1,10 +1,10 @@
 import type { AttributeDefinitionRepository } from "./attribute-definition";
-import type { ChildWorkflowRunWaitRepository } from "./child-workflow-run-wait";
-import type { EventWaitRepository } from "./event-wait";
+import type { EventOrWaitTimeoutRepository } from "./event-or-wait-timeout";
 import type { ScheduleRepository } from "./schedule";
 import type { ScheduleStateTransitionRepository } from "./schedule-state-transition";
 import type { SleepRepository } from "./sleep";
 import type { TaskRepository } from "./task";
+import type { TerminalChildRunSignalOrWaitTimeoutRepository } from "./terminal-child-run-signal-or-wait-timeout";
 import type { WorkflowRepository } from "./workflow";
 import type { WorkflowRunRepository } from "./workflow-run";
 import type { WorkflowRunAttributeRepository } from "./workflow-run-attribute";
@@ -19,8 +19,8 @@ export interface Repositories {
 	scheduleStateTransition: ScheduleStateTransitionRepository;
 	workflow: WorkflowRepository;
 	sleep: SleepRepository;
-	eventWait: EventWaitRepository;
-	childWorkflowRunWait: ChildWorkflowRunWaitRepository;
+	eventOrWaitTimeout: EventOrWaitTimeoutRepository;
+	terminalChildRunSignalOrWaitTimeout: TerminalChildRunSignalOrWaitTimeoutRepository;
 	workflowRunOutbox: WorkflowRunOutboxRepository;
 	attributeDefinition: AttributeDefinitionRepository;
 	workflowRunAttribute: WorkflowRunAttributeRepository;

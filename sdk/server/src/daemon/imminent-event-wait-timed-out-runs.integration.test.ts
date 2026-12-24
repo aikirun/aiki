@@ -82,11 +82,11 @@ describe("processImminentEventWaitTimedOutRuns", () => {
 				)
 			);
 
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([
 				expect.objectContaining({
 					workflowRunId: runId,
 					name: "orderShipped",
-					status: "timeout",
+					type: "timeout",
 					timedOutAt,
 					data: null,
 					clientCodecApplied: false,
@@ -246,7 +246,7 @@ describe("processImminentEventWaitTimedOutRuns", () => {
 					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: revisionWhenSuspended }),
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([]);
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,
@@ -288,7 +288,7 @@ describe("processImminentEventWaitTimedOutRuns", () => {
 					run: expect.objectContaining({ id: runId, status: "awaiting_event", revision: revisionWhenSuspended }),
 				})
 			);
-			expect(await repos.eventWait.listByWorkflowRunId(runId)).toEqual([]);
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runId)).toEqual([]);
 			expect(
 				await repos.workflowRunOutbox.getByWorkflowRunId({
 					namespaceId: namespaceRequestContext.namespaceId,
@@ -432,8 +432,8 @@ describe("queueEventWaitTimedOutRuns", () => {
 			// revision guard settles. A must not get a second row, stamp, or bump.
 			await queueEventWaitTimedOutRuns(context, repos, undefined, republishBackoff, [listedA, listedB]);
 
-			expect(await repos.eventWait.listByWorkflowRunId(runA.runId)).toEqual([
-				expect.objectContaining({ workflowRunId: runA.runId, status: "timeout", signalSequence: 1 }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runA.runId)).toEqual([
+				expect.objectContaining({ workflowRunId: runA.runId, type: "timeout", signalSequence: 1 }),
 			]);
 			const rowA = await repos.workflowRun.getByIdWithState({
 				namespaceId: namespaceRequestContext.namespaceId,
@@ -445,8 +445,8 @@ describe("queueEventWaitTimedOutRuns", () => {
 				})
 			);
 
-			expect(await repos.eventWait.listByWorkflowRunId(runB.runId)).toEqual([
-				expect.objectContaining({ workflowRunId: runB.runId, status: "timeout", signalSequence: 1 }),
+			expect(await repos.eventOrWaitTimeout.listByWorkflowRunId(runB.runId)).toEqual([
+				expect.objectContaining({ workflowRunId: runB.runId, type: "timeout", signalSequence: 1 }),
 			]);
 			const rowB = await repos.workflowRun.getByIdWithState({
 				namespaceId: namespaceRequestContext.namespaceId,

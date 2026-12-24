@@ -28,7 +28,7 @@ import { computeRank } from "../lib/rank";
 import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { DaemonContext } from "../middleware/context";
 import { type CancelledRunMeta, cancelChildRuns } from "../service/cancel-child-runs";
-import { deliverTerminatedSignalToParentRun, type TerminatedChildRun } from "../service/deliver-terminated-signals";
+import { deliverTerminalChildRunSignals, type TerminalChildRun } from "../service/deliver-terminal-child-run-signals";
 import { discardStaleTasks } from "../service/discard-stale-tasks";
 import { getDueOccurrences, getReferenceId, scheduleRowToDomain } from "../service/schedule";
 
@@ -676,7 +676,7 @@ async function cancelPreviousAndInsertRunsInTx(
 			update: { stateTransitionId: string };
 		}[] = [];
 		const cancelledRunsMeta: CancelledRunMeta[] = [];
-		const cancelledRunsHavingParent: TerminatedChildRun[] = [];
+		const cancelledRunsHavingParent: TerminalChildRun[] = [];
 
 		for (const run of runsToCancel) {
 			const cancelledRun = cancelledRunsById.get(run.id);
@@ -715,7 +715,7 @@ async function cancelPreviousAndInsertRunsInTx(
 			await txRepos.workflowRun.bulkSetLatestStateTransitionId(cancelledRunStateTransitionIdUpdates);
 		}
 		if (isNonEmptyArray(cancelledRunsHavingParent)) {
-			const parentWakeTimers = await deliverTerminatedSignalToParentRun(
+			const parentWakeTimers = await deliverTerminalChildRunSignals(
 				cancelledRunsHavingParent,
 				now,
 				txRepos,

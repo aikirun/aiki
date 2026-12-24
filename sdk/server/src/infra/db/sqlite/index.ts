@@ -2,12 +2,12 @@ import type { SqliteClient } from "@aikirun/lib/db/sqlite";
 
 import { createSqliteHandle, type SqliteDb } from "./provider";
 import { createAttributeDefinitionRepository } from "./repository/attribute-definition";
-import { createChildWorkflowRunWaitRepository } from "./repository/child-workflow-run-wait";
-import { createEventWaitRepository } from "./repository/event-wait";
+import { createEventOrWaitTimeoutRepository } from "./repository/event-or-wait-timeout";
 import { createScheduleRepository } from "./repository/schedule";
 import { createScheduleStateTransitionRepository } from "./repository/schedule-state-transition";
 import { createSleepRepository } from "./repository/sleep";
 import { createTaskRepository } from "./repository/task";
+import { createTerminalChildRunSignalOrWaitTimeoutRepository } from "./repository/terminal-child-run-signal-or-wait-timeout";
 import { createWorkflowRepository } from "./repository/workflow";
 import { createWorkflowRunRepository } from "./repository/workflow-run";
 import { createWorkflowRunAttributeRepository } from "./repository/workflow-run-attribute";
@@ -23,8 +23,8 @@ const createRepos = (db: SqliteDb): Omit<Repositories, "transaction"> => ({
 	scheduleStateTransition: createScheduleStateTransitionRepository(db),
 	workflow: createWorkflowRepository(db),
 	sleep: createSleepRepository(db),
-	eventWait: createEventWaitRepository(db),
-	childWorkflowRunWait: createChildWorkflowRunWaitRepository(db),
+	eventOrWaitTimeout: createEventOrWaitTimeoutRepository(db),
+	terminalChildRunSignalOrWaitTimeout: createTerminalChildRunSignalOrWaitTimeoutRepository(db),
 	workflowRunOutbox: createWorkflowRunOutboxRepository(db),
 	attributeDefinition: createAttributeDefinitionRepository(db),
 	workflowRunAttribute: createWorkflowRunAttributeRepository(db),

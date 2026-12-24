@@ -474,12 +474,11 @@ describe("WorkflowRunService cancelByIds", () => {
 			const { service } = createService(repos);
 			await service.cancelByIds(context, { ids: [child.runId] });
 
-			expect(await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId)).toEqual([
+			expect(await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId)).toEqual([
 				expect.objectContaining({
 					parentWorkflowRunId: parent.runId,
 					childWorkflowRunId: child.runId,
-					childWorkflowRunStatus: "cancelled",
-					status: "completed",
+					type: "terminal_child_run_signal",
 					childWorkflowRunState: { status: "cancelled" },
 				}),
 			]);
@@ -544,19 +543,19 @@ describe("WorkflowRunService cancelByIds", () => {
 			// Both siblings were delivered by the one bump, so their rows share its stamp.
 			// The bulk cancellation decides which child's row is written first, so the set
 			// is compared sorted rather than in listing order.
-			const waitRows = await repos.childWorkflowRunWait.listByParentRunIdWithChildState(parent.runId);
+			const waitRows = await repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(parent.runId);
 			expect(
 				waitRows
 					.map((row) => ({
 						childWorkflowRunId: row.childWorkflowRunId,
-						status: row.status,
+						type: row.type,
 						signalSequence: row.signalSequence,
 					}))
 					.sort((a, b) => (a.childWorkflowRunId < b.childWorkflowRunId ? -1 : 1))
 			).toEqual(
 				[
-					{ childWorkflowRunId: firstChild.runId, status: "completed" as const, signalSequence: 1 },
-					{ childWorkflowRunId: secondChild.runId, status: "completed" as const, signalSequence: 1 },
+					{ childWorkflowRunId: firstChild.runId, type: "terminal_child_run_signal" as const, signalSequence: 1 },
+					{ childWorkflowRunId: secondChild.runId, type: "terminal_child_run_signal" as const, signalSequence: 1 },
 				].sort((a, b) => (a.childWorkflowRunId < b.childWorkflowRunId ? -1 : 1))
 			);
 		}));

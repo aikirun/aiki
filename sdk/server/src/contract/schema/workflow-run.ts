@@ -164,7 +164,6 @@ const childWorkflowRunWaitsSchema = type({
 	}).array(),
 	"terminal?": type({
 		state: terminalWorkflowRunStateSchema,
-		completedAt: "number > 0",
 	}).or("undefined"),
 });
 
