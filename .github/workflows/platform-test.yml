@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   platform-test:
-    name: Platform Test (${{ matrix.os }}, ${{ matrix.runtime }})
+    name: Platform Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -21,7 +21,6 @@ jobs:
         # there, and an older system's SQLite is the one more likely to lack something a migration
         # or a query needs.
         os: [macos-15, windows-latest]
-        runtime: [bun, node]
     defaults:
       run:
         shell: bash
@@ -40,18 +39,18 @@ jobs:
       - uses: ./.github/actions/setup-workspace
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        if: matrix.runtime == 'node'
+        id: setup-node
         with:
           node-version: 22
 
       # The file list is built here, not by the package script: run through `bun run` on Windows,
       # the script's quoted patterns reach find already expanded, and find rejects them.
       - name: Unit Test
-        if: matrix.runtime == 'bun'
         run: find . -name '*.test.ts' -not -name '*.integration.test.ts' -not -path '*/node_modules/*' -not -path '*/dist/*' -print0 | xargs -0 bun test --concurrent
 
+      # The Node tests run even when the Bun tests before them failed, so one run shows both results.
       - name: Unit Test (Node)
-        if: matrix.runtime == 'node'
+        if: ${{ !cancelled() && steps.setup-node.outcome == 'success' }}
         run: bun run test:unit:node
 
       # On macOS this is the system's SQLite, so it says which version the job tested.
@@ -63,25 +62,25 @@ jobs:
 
       # The Redis adapter's test needs a Redis server, which these runners do not have.
       - name: Find the integration tests that need only the database
+        id: integration-test-files
         run: |
           files=$(find . -name '*.integration.test.ts' -not -path '*/node_modules/*' -not -path '*/dist/*' -not -path './sdk/adapter/redis/*' | tr '\n' ' ')
           echo "INTEGRATION_TEST_FILES=$files" >> "$GITHUB_ENV"
 
       - name: Integration Test
-        if: matrix.runtime == 'bun'
         run: echo "$INTEGRATION_TEST_FILES" | xargs bun test
 
       - name: Integration Test (Node)
-        if: matrix.runtime == 'node'
+        if: ${{ !cancelled() && steps.integration-test-files.outcome == 'success' }}
         run: echo "$INTEGRATION_TEST_FILES" | xargs node node_modules/vitest/vitest.mjs run --project integration
 
       # The released macOS binary is compiled on Linux, where it cannot run. This one is compiled
       # here, so it migrates a database on the system's own SQLite.
       - name: Build the aiki binary
-        if: runner.os == 'macOS' && matrix.runtime == 'bun'
+        if: runner.os == 'macOS'
         run: bun run --cwd cli build
 
       - uses: ./.github/actions/smoke-test-binary-on-sqlite
-        if: runner.os == 'macOS' && matrix.runtime == 'bun'
+        if: runner.os == 'macOS'
         with:
           binary: cli/dist/aiki
