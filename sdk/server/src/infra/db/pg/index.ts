@@ -8,6 +8,7 @@ import { createSleepRepository } from "./repository/sleep";
 import { createTaskRepository } from "./repository/task";
 import { createWorkflowRepository } from "./repository/workflow";
 import { createWorkflowRunRepository } from "./repository/workflow-run";
+import { createWorkflowRunAttributeRepository } from "./repository/workflow-run-attribute";
 import { createWorkflowRunOrTaskStateTransitionRepository } from "./repository/workflow-run-or-task-state-transition";
 import { createWorkflowRunOutboxRepository } from "./repository/workflow-run-outbox";
 import type { Repositories, TxRepositories } from "../types";
@@ -24,6 +25,7 @@ const createRepos = (db: PgDb): Omit<Repositories, "transaction"> => ({
 	childWorkflowRunWait: createChildWorkflowRunWaitRepository(db),
 	workflowRunOutbox: createWorkflowRunOutboxRepository(db),
 	attributeDefinition: createAttributeDefinitionRepository(db),
+	workflowRunAttribute: createWorkflowRunAttributeRepository(db),
 });
 
 export function createPgRepos(client: PgClient): Repositories {

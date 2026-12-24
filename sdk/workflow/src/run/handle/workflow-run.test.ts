@@ -21,6 +21,7 @@ import {
 import { describe, expect, test } from "vitest";
 
 import { isRequestInvalid, isRequestUnanswered, type WorkflowRunHandle, workflowRunHandle } from "./workflow-run";
+import { attributes } from "../../attributes";
 
 describe("workflowRunHandle", () => {
 	describe("construction", () => {
@@ -495,6 +496,45 @@ describe("workflowRunHandle", () => {
 					await expect(call(handle)).rejects.toBe(error);
 				}));
 		}
+	});
+
+	describe("attributes", () => {
+		test("set sends the values made by from", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build();
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.setAttributesV1.once({
+					id: record.id,
+					attributes: [{ name: "reviewed", value: true }],
+				});
+
+				await handle.attributes.set(attributes({ reviewed: "boolean" }).from({ reviewed: true }));
+			}));
+
+		test("remove sends the names of the attributes", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build();
+				const handle = workflowRunHandle(client, record);
+
+				client.api.workflowRun.removeAttributesV1.once({ id: record.id, names: ["reviewed"] });
+
+				await handle.attributes.remove(["reviewed"]);
+			}));
+
+		test("get returns every attribute as a list", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build();
+				const handle = workflowRunHandle(client, record);
+				const runAttributes = [
+					{ name: "customer", type: "text" as const, value: "abc" },
+					{ name: "reviewed", type: "boolean" as const, value: false },
+				];
+
+				client.api.workflowRun.getAttributesV1.once({ id: record.id }, { attributes: runAttributes });
+
+				expect(await handle.attributes.get()).toEqual(runAttributes);
+			}));
 	});
 
 	describe("wait", () => {

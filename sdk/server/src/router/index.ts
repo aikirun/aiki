@@ -36,6 +36,7 @@ export function createNamespaceAuthedRouter(deps: NamespaceAuthedRouterDeps) {
 		workflowRun: createWorkflowRunRouter({
 			eventService: deps.eventService,
 			workflowRunService: deps.workflowRunService,
+			workflowRunAttributeService: deps.workflowRunAttributeService,
 			workflowRunStateMachine: deps.workflowRunStateMachine,
 			workflowRunOutboxService: deps.workflowRunOutboxService,
 		}),

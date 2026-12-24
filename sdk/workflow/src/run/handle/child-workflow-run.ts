@@ -48,7 +48,7 @@ export function childWorkflowRunHandle<Output, Context, TEvents extends EventsDe
 
 export type ChildWorkflowRunHandle<Output, Context, TEvents extends EventsDefinition> = Omit<
 	WorkflowRunHandle<Output, Context, TEvents>,
-	"wait"
+	"wait" | "attributes"
 > & {
 	/**
 	 * Waits for the child workflow run to reach a terminal status.

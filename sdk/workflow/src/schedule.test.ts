@@ -12,6 +12,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import { ClientHasherMissingError, CodecInitFailedError } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
+import { attributes } from "./attributes";
 import { schedule } from "./schedule";
 import { workflow } from "./workflow";
 
@@ -459,6 +460,13 @@ async function _startConfiguredWorkflowIsNotSchedulable(client: Client<null>) {
 		client,
 		// @ts-expect-error a schedule mints many runs, so a workflow bound to one start cannot back one
 		syncInventoryWorkflow.with("reference.id", "one-off"),
+		{ warehouseId: "wh-1" }
+	);
+
+	await schedule({ type: "interval", every: { seconds: 1 } }).activate(
+		client,
+		// @ts-expect-error a schedule cannot set attributes on the runs it creates yet
+		syncInventoryWorkflow.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" })),
 		{ warehouseId: "wh-1" }
 	);
 

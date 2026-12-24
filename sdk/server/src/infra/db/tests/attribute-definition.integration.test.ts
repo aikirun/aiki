@@ -169,7 +169,7 @@ describe("attribute definition repository", () => {
 	});
 
 	describe("deleteByName", () => {
-		test("deletes the name from its own namespace only, and reports whether it was there", () =>
+		test("deletes the attribute from its own namespace only", () =>
 			withHarness(async ({ context, repos }) => {
 				const { namespaceId } = context;
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
@@ -179,8 +179,7 @@ describe("attribute definition repository", () => {
 					{ name: "customer", type: "text" }
 				);
 
-				expect(await repos.attributeDefinition.deleteByName(namespaceId, "customer")).toBe(true);
-				expect(await repos.attributeDefinition.deleteByName(namespaceId, "customer")).toBe(false);
+				await repos.attributeDefinition.deleteByName(namespaceId, "customer");
 
 				expect(await repos.attributeDefinition.getByName(namespaceId, "customer")).toBeNull();
 				expect(await repos.attributeDefinition.getByName(otherNamespaceContext.namespaceId, "customer")).toEqual(

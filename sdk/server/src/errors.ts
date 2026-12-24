@@ -175,3 +175,62 @@ export class AttributeTypeConflictError extends AikiError {
 		this.conflicts = conflicts;
 	}
 }
+
+export class AttributeInUseError extends AikiError {
+	override readonly name = "AttributeInUseError";
+	readonly code = "ATTRIBUTE_IN_USE";
+	readonly status = 409;
+
+	public readonly attributeName: string;
+
+	constructor(attributeName: string) {
+		super(`Attribute cannot be deleted while workflow runs have it: ${attributeName}`);
+		this.attributeName = attributeName;
+	}
+}
+
+export type AttributeRejection =
+	| { reason: "not_found"; name: string }
+	| { reason: "inactive"; name: string }
+	| { reason: "wrong_type"; name: string; definedType: AttributeType; valueType: string }
+	| { reason: "text_too_long"; name: string; length: number; maxLength: number }
+	| { reason: "text_contains_nul"; name: string }
+	| { reason: "repeated"; name: string }
+	| { reason: "too_many_in_request"; count: number; maxCount: number }
+	| { reason: "too_many_on_run"; count: number; maxCount: number };
+
+export class AttributesRejectedError extends AikiError {
+	override readonly name = "AttributesRejectedError";
+	readonly code = "ATTRIBUTES_REJECTED";
+	readonly status = 400;
+
+	public readonly rejections: AttributeRejection[];
+
+	constructor(rejections: AttributeRejection[]) {
+		super(`Attributes were rejected: ${rejections.map(describeAttributeRejection).join("; ")}`);
+		this.rejections = rejections;
+	}
+}
+
+function describeAttributeRejection(rejection: AttributeRejection): string {
+	switch (rejection.reason) {
+		case "not_found":
+			return `${rejection.name} does not exist`;
+		case "inactive":
+			return `${rejection.name} is inactive`;
+		case "wrong_type":
+			return `${rejection.name} is ${rejection.definedType}, but its value is ${rejection.valueType}`;
+		case "text_too_long":
+			return `${rejection.name} is ${rejection.length} characters long, the maximum is ${rejection.maxLength}`;
+		case "text_contains_nul":
+			return `${rejection.name} contains a NUL character`;
+		case "repeated":
+			return `${rejection.name} is given more than once`;
+		case "too_many_in_request":
+			return `${rejection.count} were given, the maximum is ${rejection.maxCount}`;
+		case "too_many_on_run":
+			return `the run would have ${rejection.count} attributes, the maximum is ${rejection.maxCount}`;
+		default:
+			return rejection satisfies never;
+	}
+}

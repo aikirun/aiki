@@ -9,6 +9,7 @@ import type {
 	WorkflowRunTransitionStateRequestPessimistic,
 	WorkflowRunTransitionStateResponseV1,
 } from "@aikirun/types/api/workflow-run";
+import type { Attribute } from "@aikirun/types/attribute";
 import type { ApiClient, Client } from "@aikirun/types/client";
 import type { Codec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
@@ -28,6 +29,7 @@ import {
 } from "@aikirun/types/workflow/run";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 
+import type { AttributeGroupEntries } from "../../attributes";
 import {
 	composeCodecs,
 	type OpaquePayloadCodec,
@@ -100,6 +102,23 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 	run: Readonly<WorkflowRunRecord>;
 
 	events: EventSenders<TEvents>;
+
+	attributes: {
+		/**
+		 * Sets attributes on the run. An attribute the run already has gets the new value. The run's
+		 * other attributes do not change.
+		 */
+		set: (attributes: AttributeGroupEntries) => Promise<void>;
+
+		/**
+		 * Removes attributes from the run, by attribute name. An attribute the run does not have is
+		 * ignored. Throws if an attribute does not exist in the run's namespace.
+		 */
+		remove: (names: string[]) => Promise<void>;
+
+		/** Returns all of the run's attributes, sorted by attribute name. */
+		get: () => Promise<Attribute[]>;
+	};
 
 	refresh: () => Promise<void>;
 
@@ -222,6 +241,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 	private taskTransitionSequence = 0;
 	private executionEndedError: Error | undefined;
 	public readonly events: EventSenders<TEvents>;
+	public readonly attributes: WorkflowRunHandle<Output, Context, TEvents>["attributes"];
 	public readonly [INTERNAL]: WorkflowRunHandle<Output, Context, TEvents>[typeof INTERNAL];
 
 	constructor(
@@ -233,6 +253,11 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 	) {
 		this.api = client.api;
 		this.events = createEventSenders(client, this._run.id, eventsDefinition, this.logger);
+		this.attributes = {
+			set: this.setAttributes.bind(this),
+			remove: this.removeAttributes.bind(this),
+			get: this.getAttributes.bind(this),
+		};
 
 		this[INTERNAL] = {
 			client,
@@ -374,6 +399,19 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 	public async wakeup(): Promise<void> {
 		await this.transitionStatePessimistic({ status: "scheduled", scheduledInMs: 0, reason: "wakeup_early" });
 		this.logger.info("Workflow woken up");
+	}
+
+	private async setAttributes(attributes: AttributeGroupEntries): Promise<void> {
+		await this.api.workflowRun.setAttributesV1({ id: this.run.id, attributes: attributes[INTERNAL].entries });
+	}
+
+	private async removeAttributes(names: string[]): Promise<void> {
+		await this.api.workflowRun.removeAttributesV1({ id: this.run.id, names });
+	}
+
+	private async getAttributes(): Promise<Attribute[]> {
+		const { attributes } = await this.api.workflowRun.getAttributesV1({ id: this.run.id });
+		return attributes;
 	}
 
 	private async transitionStateOptimistic(

@@ -433,6 +433,19 @@ describe("childWorkflowRunHandle", () => {
 			}));
 	});
 
+	test("has no attributes, so a parent cannot branch on a child's attributes", () =>
+		withFakeClient(async (client) => {
+			const parentRunHandle = workflowRunHandle(client, runningWorkflowRunRecordFactory.build());
+			const handle = childWorkflowRunHandle(
+				client,
+				runningWorkflowRunRecordFactory.build(),
+				parentRunHandle,
+				client.logger
+			);
+
+			expect(handle).not.toHaveProperty("attributes");
+		}));
+
 	test("exposes the child run", () =>
 		withFakeClient((client) => {
 			const childRecord = runningWorkflowRunRecordFactory.build();

@@ -4,18 +4,26 @@ import { namespaceAuthedProcedureImplementer } from "./implementer";
 import type { EventService } from "../service/event";
 import type { WorkflowRunStateMachine } from "../service/state-machine/workflow-run";
 import type { WorkflowRunService } from "../service/workflow-run";
+import type { WorkflowRunAttributeService } from "../service/workflow-run-attribute";
 import type { WorkflowRunOutboxService } from "../service/workflow-run-outbox";
 
 export interface WorkflowRunRouterDeps {
 	eventService: EventService;
 	workflowRunService: WorkflowRunService;
+	workflowRunAttributeService: WorkflowRunAttributeService;
 	workflowRunStateMachine: WorkflowRunStateMachine;
 	workflowRunOutboxService: WorkflowRunOutboxService;
 }
 
 export function createWorkflowRunRouter(deps: WorkflowRunRouterDeps) {
 	const os = namespaceAuthedProcedureImplementer.workflowRun;
-	const { eventService, workflowRunService, workflowRunStateMachine, workflowRunOutboxService } = deps;
+	const {
+		eventService,
+		workflowRunService,
+		workflowRunAttributeService,
+		workflowRunStateMachine,
+		workflowRunOutboxService,
+	} = deps;
 
 	return os.router({
 		listV1: os.listV1.handler(async ({ input: request, context }) => {
@@ -105,6 +113,18 @@ export function createWorkflowRunRouter(deps: WorkflowRunRouterDeps) {
 
 		hasTerminatedV1: os.hasTerminatedV1.handler(async ({ input: request, context }) => {
 			return workflowRunService.hasTerminated(context, request.id);
+		}),
+
+		setAttributesV1: os.setAttributesV1.handler(async ({ input: request, context }) => {
+			await workflowRunAttributeService.setAttributes(context, request);
+		}),
+
+		removeAttributesV1: os.removeAttributesV1.handler(async ({ input: request, context }) => {
+			await workflowRunAttributeService.removeAttributes(context, request);
+		}),
+
+		getAttributesV1: os.getAttributesV1.handler(async ({ input: request, context }) => {
+			return { attributes: await workflowRunAttributeService.getAttributes(context, request.id) };
 		}),
 	});
 }

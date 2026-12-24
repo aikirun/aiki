@@ -29,6 +29,7 @@ import { createWorkflowRunStateMachine } from "./service/state-machine/workflow-
 import { createTaskService } from "./service/task";
 import { createWorkflowService } from "./service/workflow";
 import { createWorkflowRunService } from "./service/workflow-run";
+import { createWorkflowRunAttributeService } from "./service/workflow-run-attribute";
 import { createWorkflowRunOutboxService } from "./service/workflow-run-outbox";
 import packageJson from "../package.json";
 
@@ -72,6 +73,7 @@ export async function createHandler(params: CreateHandlerParams) {
 	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos, imminentTimerQueue });
 	const taskStateMachine = createTaskStateMachine({ repos });
 	const workflowRunService = createWorkflowRunService({ repos, imminentTimerQueue });
+	const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
 	const workflowService = createWorkflowService({ repos });
 	const scheduleService = createScheduleService({ repos, imminentTimerQueue });
 	const attributeService = createAttributeService({ repos });
@@ -82,6 +84,7 @@ export async function createHandler(params: CreateHandlerParams) {
 	const namespaceAuthedRouter = createNamespaceAuthedRouter({
 		attributeService,
 		workflowRunService,
+		workflowRunAttributeService,
 		workflowRunStateMachine,
 		taskStateMachine,
 		taskService,

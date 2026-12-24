@@ -1,15 +1,17 @@
-import { createBinaryLatch } from "@aikirun/lib/async";
+import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
 import { NotFoundError } from "@aikirun/lib/error";
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
 import { createAttributeService } from "./attribute";
-import { AttributeTypeConflictError } from "../errors";
+import { createWorkflowRunAttributeService } from "./workflow-run-attribute";
+import { AttributeInUseError, AttributeTypeConflictError } from "../errors";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../testing/harness";
 import { insertSystemAttributeDefinition } from "../testing/infra/db/attribute-definition";
 import { allowsConcurrentWriteTransactions } from "../testing/infra/db/transaction";
+import { seedCompletedRun, seedScheduledRun } from "../testing/seed/run";
 
 const withHarness = createServiceHarness();
 
@@ -283,6 +285,15 @@ describe("AttributeService deactivateAttribute", () => {
 			);
 		}));
 
+	test("does not find an attribute whose name breaks the name rule", () =>
+		withHarness(async ({ context, repos }) => {
+			const attributeService = createAttributeService({ repos });
+
+			await expect(attributeService.deactivateAttribute(context, "cust\0mer")).rejects.toThrow(
+				new NotFoundError("Attribute not found: cust\0mer")
+			);
+		}));
+
 	test("refuses a name that is added just after its first query", () =>
 		withHarness(async ({ context, repos }) => {
 			const activateCustomer = () =>
@@ -336,6 +347,83 @@ describe("AttributeService deleteAttribute", () => {
 				new NotFoundError("Attribute not found: custmer")
 			);
 		}));
+
+	test("does not find an attribute whose name breaks the name rule", () =>
+		withHarness(async ({ context, repos }) => {
+			const attributeService = createAttributeService({ repos });
+
+			await expect(attributeService.deleteAttribute(context, "cust\0mer")).rejects.toThrow(
+				new NotFoundError("Attribute not found: cust\0mer")
+			);
+		}));
+
+	test("refuses to delete an attribute while a completed run has it, and deletes it once no run does", () =>
+		withHarness(async ({ context, publisher, repos }) => {
+			const attributeService = createAttributeService({ repos });
+			const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			const { runId } = await seedCompletedRun({ namespaceRequestContext: context, publisher, repos });
+			await workflowRunAttributeService.setAttributes(context, {
+				id: runId,
+				attributes: [{ name: "customer", value: "abc" }],
+			});
+
+			await expect(attributeService.deleteAttribute(context, "customer")).rejects.toMatchObject({
+				code: "ATTRIBUTE_IN_USE",
+				status: 409,
+				attributeName: "customer",
+			});
+			expect(await attributeService.listAttributes(context, {})).toEqual({
+				attributes: [expect.objectContaining({ name: "customer", status: "active" })],
+			});
+
+			await workflowRunAttributeService.removeAttributes(context, { id: runId, names: ["customer"] });
+			await attributeService.deleteAttribute(context, "customer");
+			expect(await attributeService.listAttributes(context, {})).toEqual({ attributes: [] });
+		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"waits for a request that is setting the attribute on a run, then refuses the delete",
+		() =>
+			withHarness(async ({ context, repos }) =>
+				withRepos(async (secondaryRepos) => {
+					await createAttributeService({ repos }).activateAttributes(context, {
+						attributes: [{ name: "customer", type: "text" }],
+					});
+					const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos });
+
+					const attributeSet = createBinaryLatch();
+					const commitSet = createBinaryLatch();
+					const workflowRunAttributeService = createWorkflowRunAttributeService({
+						repos: {
+							...repos,
+							transaction: (fn) =>
+								repos.transaction(async (txRepos) => {
+									const result = await fn(txRepos);
+									attributeSet.signal();
+									await commitSet.wait();
+									return result;
+								}),
+						},
+					});
+					const setting = workflowRunAttributeService.setAttributes(context, {
+						id: runId,
+						attributes: [{ name: "customer", value: "abc" }],
+					});
+					await attributeSet.wait();
+
+					const deletion = Promise.allSettled([
+						createAttributeService({ repos: secondaryRepos }).deleteAttribute(context, "customer"),
+					]);
+					const deletionSettledBeforeCommit = await settleWithin(deletion, 100);
+
+					commitSet.signal();
+					await setting;
+					expect(deletionSettledBeforeCommit).toBe(false);
+					expect(await deletion).toEqual([{ status: "rejected", reason: expect.any(AttributeInUseError) }]);
+				})
+			)
+	);
 });
 
 describe("AttributeService listAttributes", () => {

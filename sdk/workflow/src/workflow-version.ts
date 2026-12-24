@@ -11,6 +11,7 @@ import type { RetryStrategy } from "@aikirun/lib/retry";
 import { getRetryParams } from "@aikirun/lib/retry";
 import { createSerializableError } from "@aikirun/lib/serializable";
 import type { WorkflowRunStateAwaitingRetryRequest } from "@aikirun/types/api/workflow-run";
+import type { AttributeEntry } from "@aikirun/types/attribute";
 import type { Client } from "@aikirun/types/client";
 import { isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
@@ -26,6 +27,7 @@ import type {
 	WorkflowStartOptions,
 } from "@aikirun/types/workflow/run";
 import {
+	AttributesRejectedError,
 	ChildWorkflowRunClientCodecSkippedError,
 	ClientHasherMissingError,
 	NonDeterminismError,
@@ -37,6 +39,7 @@ import {
 import { TaskFailedError } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
+import type { AttributeGroupEntries } from "./attributes";
 import type { WorkflowRun } from "./run";
 import {
 	type CreateWorkflowDefinitionCodec,
@@ -92,6 +95,17 @@ export interface WorkflowVersionParams<
 	codec?: CreateWorkflowDefinitionCodec<EncodedInput, EncodedOutput>;
 }
 
+interface WorkflowStartOptionsWithAttributes extends WorkflowStartOptions {
+	/**
+	 * Attributes for the run, made with `attributes({ ... }).from({ ... })`. Pass a list to use
+	 * attributes from several groups.
+	 *
+	 * They are only given to a new run. When `reference.id` belongs to a run that already exists,
+	 * the start returns that run and ignores these attributes.
+	 */
+	attributes?: AttributeGroupEntries | AttributeGroupEntries[];
+}
+
 export interface WorkflowVersion<Input, Output, Context, TEvents extends EventsDefinition = EventsDefinition> {
 	name: WorkflowName;
 	versionId: WorkflowVersionId;
@@ -110,10 +124,13 @@ export interface WorkflowVersion<Input, Output, Context, TEvents extends EventsD
 	 * Both are about one particular run, so setting one returns a {@link WorkflowVersionStart}:
 	 * that single start, and nothing else. Anything that mints or executes many runs from one version
 	 * e.g. a schedule or a worker, will not accept {@link WorkflowVersionStart}.
+	 *
+	 * Setting `attributes` also returns a {@link WorkflowVersionStart}, because a schedule cannot set
+	 * attributes on the runs it creates yet.
 	 */
-	with<Path extends PathFromObject<WorkflowStartOptions>>(
+	with<Path extends PathFromObject<WorkflowStartOptionsWithAttributes>>(
 		path: Path,
-		value: TypeOfValueAtPath<WorkflowStartOptions, Path>
+		value: TypeOfValueAtPath<WorkflowStartOptionsWithAttributes, Path>
 	): WorkflowVersionWith<Path, Input, Output, Context, TEvents>;
 
 	start(
@@ -158,9 +175,9 @@ export type WorkflowVersionWith<Path, Input, Output, Context, TEvents extends Ev
  */
 export interface WorkflowVersionStart<Input, Output, Context, TEvents extends EventsDefinition = EventsDefinition>
 	extends Omit<WorkflowVersion<Input, Output, Context, TEvents>, typeof INTERNAL | "with"> {
-	with<Path extends PathFromObject<WorkflowStartOptions>>(
+	with<Path extends PathFromObject<WorkflowStartOptionsWithAttributes>>(
 		path: Path,
-		value: TypeOfValueAtPath<WorkflowStartOptions, Path>
+		value: TypeOfValueAtPath<WorkflowStartOptionsWithAttributes, Path>
 	): WorkflowVersionStart<Input, Output, Context, TEvents>;
 }
 
@@ -172,18 +189,18 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 {
 	public readonly events: EventMulticasters<TEvents>;
 	public readonly [INTERNAL]: WorkflowVersion<Input, Output, Context, TEvents>[typeof INTERNAL];
-	private readonly startOptionsBuilder: ObjectBuilder<WorkflowStartOptions>;
+	private readonly optionsBuilder: ObjectBuilder<WorkflowStartOptionsWithAttributes>;
 
 	constructor(
 		public readonly name: WorkflowName,
 		public readonly versionId: WorkflowVersionId,
 		private readonly params: WorkflowVersionParams<Input, Output, Context, TEvents, unknown, unknown>,
-		startOptionsBuilder?: ObjectBuilder<WorkflowStartOptions>
+		optionsBuilder?: ObjectBuilder<WorkflowStartOptionsWithAttributes>
 	) {
 		const eventsDefinition = this.params.events ?? ({} as TEvents);
 		this.events = createEventMulticasters(this.name, this.versionId, eventsDefinition);
-		this.startOptionsBuilder =
-			startOptionsBuilder ?? objectOverrider<WorkflowStartOptions>({ retry: this.params.retry })();
+		this.optionsBuilder =
+			optionsBuilder ?? objectOverrider<WorkflowStartOptionsWithAttributes>({ retry: this.params.retry })();
 		this[INTERNAL] = {
 			eventsDefinition,
 			handler: this.handler.bind(this),
@@ -193,19 +210,19 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	}
 
 	private runOptions(): WorkflowRunOptions {
-		const { retry, pool, priority, clientCodecPolicy } = this.startOptionsBuilder.build();
+		const { retry, pool, priority, clientCodecPolicy } = this.optionsBuilder.build();
 		return { retry, pool, priority, clientCodecPolicy };
 	}
 
-	public with<Path extends PathFromObject<WorkflowStartOptions>>(
+	public with<Path extends PathFromObject<WorkflowStartOptionsWithAttributes>>(
 		path: Path,
-		value: TypeOfValueAtPath<WorkflowStartOptions, Path>
+		value: TypeOfValueAtPath<WorkflowStartOptionsWithAttributes, Path>
 	): WorkflowVersionWith<Path, Input, Output, Context, TEvents> {
 		return new WorkflowVersionImpl(
 			this.name,
 			this.versionId,
 			this.params,
-			this.startOptionsBuilder.with(path, value)
+			this.optionsBuilder.with(path, value)
 		) as WorkflowVersionWith<Path, Input, Output, Context, TEvents>;
 	}
 
@@ -213,12 +230,12 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		client: Client<Context>,
 		...args: Input extends void ? [] : [Input]
 	): Promise<WorkflowRunHandle<Output, Context, TEvents>> {
-		return this.startWithOptions(client, this.startOptionsBuilder.build(), ...args);
+		return this.startWithOptions(client, this.optionsBuilder.build(), ...args);
 	}
 
 	private async startWithOptions(
 		client: Client<Context>,
-		startOptions: WorkflowStartOptions,
+		{ attributes, ...startOptions }: WorkflowStartOptionsWithAttributes,
 		...args: Input extends void ? [] : [Input]
 	): Promise<WorkflowRunHandle<Output, Context, TEvents>> {
 		let input = args[0];
@@ -255,6 +272,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			clientHasherApplied,
 			clientCodecApplied,
 			definitionInputCodecApplied,
+			...(attributes !== undefined ? { attributes: toAttributeEntries(attributes) } : {}),
 			options: startOptions,
 		});
 
@@ -275,13 +293,13 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		...args: Input extends void ? [] : [Input]
 	): Promise<ChildWorkflowRunHandle<Output, Context, TEvents>> {
 		return parentRun[INTERNAL].handle[INTERNAL].executeIfAllowed(() =>
-			this.startAsChildWithOptions(parentRun, this.startOptionsBuilder.build(), ...args)
+			this.startAsChildWithOptions(parentRun, this.optionsBuilder.build(), ...args)
 		);
 	}
 
 	private async startAsChildWithOptions(
 		parentRun: WorkflowRun<Context, EventsDefinition>,
-		startOptions: WorkflowStartOptions,
+		{ attributes, ...startOptions }: WorkflowStartOptionsWithAttributes,
 		...args: Input extends void ? [] : [Input]
 	): Promise<ChildWorkflowRunHandle<Output, Context, TEvents>> {
 		const {
@@ -377,6 +395,7 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 				clientCodecApplied,
 				definitionInputCodecApplied,
 				parent: { workflowRunId: parentRun.id, expectedRevision: parentRunHandle.run.revision },
+				...(attributes !== undefined ? { attributes: toAttributeEntries(attributes) } : {}),
 				options: {
 					...startOptions,
 					pool: startOptions.pool ?? parentRun.options.pool,
@@ -387,6 +406,9 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		} catch (err) {
 			if (isWorkflowRunRevisionConflictError(err)) {
 				throw new WorkflowRunRevisionConflictError(parentRun.id);
+			}
+			if (isAttributesRejectedError(err)) {
+				throw new AttributesRejectedError(this.name, this.versionId, err);
 			}
 			if (isRequestUnanswered(err)) {
 				throw new WorkflowRunStateUnknownError(parentRun.id, err);
@@ -639,4 +661,13 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			error: createSerializableError(err),
 		};
 	}
+}
+
+function toAttributeEntries(attributes: AttributeGroupEntries | AttributeGroupEntries[]): AttributeEntry[] {
+	const groups = Array.isArray(attributes) ? attributes : [attributes];
+	return groups.flatMap((group) => group[INTERNAL].entries);
+}
+
+function isAttributesRejectedError(err: unknown): boolean {
+	return err != null && typeof err === "object" && "code" in err && err.code === "ATTRIBUTES_REJECTED";
 }
