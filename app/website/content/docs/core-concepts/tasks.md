@@ -5,7 +5,7 @@ description: The boundary for side effects and nondeterministic work, recorded o
 
 Tasks are the boundary for side effects and nondeterministic work in a workflow. A task handler is where network requests, database writes, reading the clock, and generating random values belong.
 
-When your workflow calls a task, the handler runs then and there, on the worker executing the run. Nothing is queued and nothing is handed to another process - a task is an ordinary function call, with its result recorded. [Child workflows](./workflows.md#child-workflows) are what gets dispatched.
+When your workflow calls a task, the handler runs then and there, on the worker executing the run. Nothing is queued and nothing is handed to another process - a task is an ordinary function call, with its result recorded. [Child workflows](./workflows/child-workflows.md) are what gets dispatched.
 
 Once a task completes, its result is recorded and reused on replay instead of running the handler again. A task can still execute more than once - a worker may fail after the side effect lands but before the result is durably recorded - so task handlers should be idempotent.
 
@@ -67,7 +67,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 });
 ```
 
-Starting several tasks with `Promise.all` works, and interleaves them the way any async code interleaves in one process - useful for overlapping I/O, but it does not spread the work across workers. Reach for [child workflows](./workflows.md#child-workflows) when you want that.
+Starting several tasks with `Promise.all` works, and interleaves them the way any async code interleaves in one process - useful for overlapping I/O, but it does not spread the work across workers. Reach for [child workflows](./workflows/child-workflows.md) when you want that.
 
 ## Defining a Task Inside a Workflow
 
@@ -167,7 +167,7 @@ A task moves through these states:
 
 A task's retry delay is durable unless it is short. When the delay is longer than the worker's [`workflowRun.maxInlineWaitMs`](./workers.md#configuration) setting (10ms by default), it is recorded: the task moves to `awaiting_retry`, its run is suspended in `awaiting_task_retry` and releases its worker, and the run is re-queued when the task is due. A shorter delay is not durable: the worker waits it out in memory, the task stays `running`, the run is not suspended, and the failed attempt is not recorded.
 
-A task's attempts are its own, separate from the run's, so a task backing off does not move the run's attempt count. When the task runs out of attempts it goes `failed`, and the workflow attempt fails too, unless the workflow handler [catches the error the task's `start` throws](#handling-a-failed-task). The run then moves to [`awaiting_retry`](./workflows.md#states) if the workflow has attempts left, or to `failed` if it does not, with cause `task` either way.
+A task's attempts are its own, separate from the run's, so a task backing off does not move the run's attempt count. When the task runs out of attempts it goes `failed`, and the workflow attempt fails too, unless the workflow handler [catches the error the task's `start` throws](#handling-a-failed-task). The run then moves to [`awaiting_retry`](./workflows/runs-and-handles.md#states) if the workflow has attempts left, or to `failed` if it does not, with cause `task` either way.
 
 A task whose output fails its [output schema](#schema-validation), or cannot be stored as JSON, is not retried: it goes `failed` at once, and the run goes `failed` with cause `task` without a workflow retry.
 
@@ -204,7 +204,7 @@ Schemas work with any validation library that implements [Standard Schema](https
 
 ## Task Input and Output
 
-A task receives its input directly and returns its output. Both must be plain JSON data; see [Inputs and Outputs](./workflows.md#inputs-and-outputs).
+A task receives its input directly and returns its output. Both must be plain JSON data; see [Inputs and Outputs](./workflows/index.md#inputs-and-outputs).
 
 ```typescript
 const exampleTask = task({
@@ -227,7 +227,7 @@ const exampleTask = task({
 
 ## Next Steps
 
-- **[Workflows](./workflows.md)** - Learn about workflow orchestration
+- **[Workflows](./workflows/index.md)** - Learn about workflow orchestration
 - **[Determinism](../guides/determinism.md)** - Workflow determinism and task idempotency
 - **[Reference IDs](../guides/reference-ids.md)** - Custom identifiers for workflows and events
 - **[Dependency Injection](../guides/dependency-injection.md)** - Inject dependencies into tasks

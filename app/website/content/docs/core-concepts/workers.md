@@ -148,6 +148,6 @@ const handle = aikiWorker.with("pools", ["tenant-acme"]).start(aikiClient);
 ## Next Steps
 
 - **[Client](./client.mdx)** — Connect to Aiki server
-- **[Workflows](./workflows.md)** — Define workflow logic
+- **[Workflows](./workflows/index.md)** — Define workflow logic
 - **[Tasks](./tasks.md)** — Create reusable task units
 - **[Workflow Run Claims](../architecture/workflow-run-claims.md)** — How runs are owned and recovered

@@ -121,7 +121,7 @@ const aikiClient = client({ handler: aikiServer.handler });
 const workerHandle = worker({ workflows: [orderWorkflowV1] }).start(aikiClient);
 ```
 
-The client calls the server inside the same process, with no network hop. The [worker](../core-concepts/workers.md) executes the workflows you list, here the `orderWorkflowV1` from [Workflows](../core-concepts/workflows.md). When it has no work, the worker checks for new runs once a second. Because the worker and the server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) can deliver each run the moment it's ready instead.
+The client calls the server inside the same process, with no network hop. The [worker](../core-concepts/workers.md) executes the workflows you list, here the `orderWorkflowV1` from [Workflows](../core-concepts/workflows/index.md). When it has no work, the worker checks for new runs once a second. Because the worker and the server share a process, [`inMemoryQueue()`](../core-concepts/workers.md#pluggable-subscribers) can deliver each run the moment it's ready instead.
 
 ## Start workflows
 

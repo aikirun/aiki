@@ -88,5 +88,5 @@ A call whose duration matches no recorded sleep, while recorded sleeps or tasks 
 
 ## Next Steps
 
-- **[Workflows](./workflows.md)** - Workflow orchestration
+- **[Workflows](./workflows/index.md)** - Workflow orchestration
 - **[Refactoring Workflows](../guides/refactoring-workflows.md)** - Which sleep changes are safe while runs are in flight

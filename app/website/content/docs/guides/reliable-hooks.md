@@ -32,4 +32,4 @@ The `if` decides when the hook runs. Check for `failed` or `cancelled` to run it
 
 ## Next Steps
 
-- **[Workflows](../core-concepts/workflows.md)** - Child workflows
+- **[Child Workflows](../core-concepts/workflows/child-workflows.md)** - Start workflows from a workflow

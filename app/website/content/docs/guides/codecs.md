@@ -56,7 +56,7 @@ the server stores    "H4sIAAAAAAAA..."
 your handler gets    { csv: "id,name,price\n1,Lamp,40\n2,Desk,310\n..." }
 ```
 
-`encode()` can return any [plain JSON data](../core-concepts/workflows.md#inputs-and-outputs), such as the string here.
+`encode()` can return any [plain JSON data](../core-concepts/workflows/index.md#inputs-and-outputs), such as the string here.
 
 Give every client the same codec: the ones in your workers and endpoints, and the ones that start workflows, send events or wait for results.
 

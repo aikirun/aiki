@@ -7,7 +7,7 @@ Events let external systems communicate with running workflows.
 
 Each workflow run has a durable mailbox. Sending an event drops it in the mailbox and returns; the workflow picks it up when it asks for one. The two are independent, and that is what makes events safe to use from the outside world: an event sent before the workflow reaches its `receive()` call sits in the mailbox until the workflow is ready for it.
 
-So `receive()` has two outcomes. If the event is already in the mailbox, the workflow takes it and carries on. If not, the run moves to [`awaiting_event`](./workflows.md#states) and releases its worker until the event arrives or the timeout elapses.
+So `receive()` has two outcomes. If the event is already in the mailbox, the workflow takes it and carries on. If not, the run moves to [`awaiting_event`](./workflows/runs-and-handles.md#states) and releases its worker until the event arrives or the timeout elapses.
 
 ## Defining Events
 
@@ -28,7 +28,7 @@ const orderWorkflowV1 = orderWorkflow.v("1.0.0", {
 });
 ```
 
-Event data must be plain JSON data, like workflow inputs. See [Inputs and Outputs](./workflows.md#inputs-and-outputs).
+Event data must be plain JSON data, like workflow inputs. See [Inputs and Outputs](./workflows/index.md#inputs-and-outputs).
 
 ## Event Schemas
 
@@ -261,6 +261,6 @@ The other way round is to keep one event name and put the ordering in the data -
 
 ## Next Steps
 
-- **[Workflows](./workflows.md)** - Workflow orchestration
+- **[Workflows](./workflows/index.md)** - Workflow orchestration
 - **[Sleeps](./sleeps.md)** - Durable timers
 - **[Reference IDs](../guides/reference-ids.md)** - Deduplication patterns

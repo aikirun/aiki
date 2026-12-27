@@ -6,7 +6,7 @@ import { replaceSource } from "fumadocs-core/mdx-plugins/stringifier";
  * `.md`/`.mdx` files, and relative paths into `public/` for assets. GitHub's
  * file browser resolves those directly. This remark plugin runs at build time
  * and rewrites them into the website's URLs:
- *   - relative `./installation.md` / `../core-concepts/workflows.md`  → `/docs/...` routes
+ *   - relative `./installation.md` / `../core-concepts/tasks.md`  → `/docs/...` routes
  *   - relative `../../public/assets/logo.svg`                         → `/assets/logo.svg`
  * Absolute (`/docs/...`, `http…`) and anchor-only (`#…`) links are left alone.
  * The Markdown copy of each page, served to agents, gets the same URLs.

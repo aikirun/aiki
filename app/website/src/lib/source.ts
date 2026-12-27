@@ -38,10 +38,9 @@ export function buildSectionIndex(): SectionIndex {
 		}
 		const pages: SectionPage[] = [];
 		for (const child of node.children) {
-			if (child.type !== "page") {
-				continue;
-			}
-			const page = byUrl.get(child.url);
+			// A nested folder is listed by its own index page.
+			const url = child.type === "folder" ? child.index?.url : child.type === "page" ? child.url : undefined;
+			const page = url && byUrl.get(url);
 			if (!page) {
 				continue;
 			}

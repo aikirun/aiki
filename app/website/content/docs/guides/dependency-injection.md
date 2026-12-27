@@ -88,5 +88,5 @@ export const orderWorkflowV1 = createOrderWorkflow(db);
 
 - **[Context](./context.md)** - Per-execution context for workflow runs
 - **[Tasks](../core-concepts/tasks.md)** - Task definition and execution
-- **[Workflows](../core-concepts/workflows.md)** - Workflow orchestration
+- **[Workflows](../core-concepts/workflows/index.md)** - Workflow orchestration
 - **[Retry Strategies](./retry-strategies.md)** - Configure automatic retries

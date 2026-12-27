@@ -125,7 +125,7 @@ await hourlySync.activate(
 );
 ```
 
-Only `retry`, `pool`, `priority`, and [`clientCodecPolicy`](../guides/codecs.md#leave-a-workflow-out) travel this way. `reference` or `delay` answers something about one particular run — which run it is, when execution begins — and a schedule fires a fresh run every tick, so passing a workflow that carries either will not compile. See [Workflow Options](./workflows.md#workflow-options).
+Only `retry`, `pool`, `priority`, and [`clientCodecPolicy`](../guides/codecs.md#leave-a-workflow-out) travel this way. `reference` or `delay` answers something about one particular run — which run it is, when execution begins — and a schedule fires a fresh run every tick, so passing a workflow that carries either will not compile. See [Workflow Options](./workflows/options.md).
 
 Run options are part of a schedule's identity, so changing them is a different schedule — or, with a [reference ID](#reference-ids), a conflict.
 
@@ -234,5 +234,5 @@ await dailyReport.activate(client, reportWorkflowV1, { tenantId: "globex" });
 
 ## Next Steps
 
-- **[Workflows](./workflows.md)** - Define the workflows your schedules trigger
+- **[Workflows](./workflows/index.md)** - Define the workflows your schedules trigger
 - **[Workers](./workers.md)** - Run workers to execute scheduled workflows

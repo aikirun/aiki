@@ -150,5 +150,5 @@ See the [Determinism Guide](./determinism.md) for more on writing reliable workf
 ## Next Steps
 
 - **[Tasks](../core-concepts/tasks.md)** - Task configuration and execution
-- **[Workflows](../core-concepts/workflows.md)** - Workflow orchestration
+- **[Workflows](../core-concepts/workflows/index.md)** - Workflow orchestration
 - **[Determinism](./determinism.md)** - Workflow determinism and task idempotency

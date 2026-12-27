@@ -171,5 +171,5 @@ Following these principles makes your workflows easier to debug, test, and reaso
 
 - **[Refactoring Workflows](./refactoring-workflows.md)** - Learn what's safe to change in running workflows
 - **[Tasks](../core-concepts/tasks.md)** - Task definition and execution
-- **[Workflows](../core-concepts/workflows.md)** - Workflow orchestration
+- **[Workflows](../core-concepts/workflows/index.md)** - Workflow orchestration
 - **[Retry Strategies](./retry-strategies.md)** - Configure automatic retries
