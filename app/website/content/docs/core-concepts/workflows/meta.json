@@ -1,4 +1,4 @@
 {
 	"title": "Workflows",
-	"pages": ["index", "versioning", "options", "runs-and-handles", "child-workflows"]
+	"pages": ["index", "runs-and-handles", "options", "child-workflows", "versioning"]
 }

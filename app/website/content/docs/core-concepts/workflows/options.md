@@ -3,7 +3,7 @@ title: Options
 description: Route a run to a worker pool, delay its start, or give it a priority.
 ---
 
-Options change how a workflow is run: which workers pick it up, when it starts, and what happens when it fails.
+Options change how a workflow is run: which [workers](../workers.md) pick it up, when it starts, and what happens when it fails.
 
 ## Setting Options
 
@@ -29,10 +29,11 @@ Look at what each option answers and they fall into two groups.
 
 `reference` answers "this particular run is order-123" - a second run cannot be referenced as order-123. `delay` answers "execute this particular run five minutes from now" - scheduled runs are triggered on a pre-configured cadence. Both are about one particular run — which one it is, when it goes. Set one and you get back a single start — you can `start()` it, and that is all.
 
-The difference is important because some things make or execute many runs out of one workflow: a schedule fires a run every tick, a worker executes whatever runs turn up. Hand either of them a single start and it will not compile:
+The difference is important because some things make or execute many runs out of one workflow: a [schedule](../schedules.md) fires a run every tick, a worker executes whatever runs turn up. Hand either of them a single start and it will not compile:
 
 ```typescript
 const oneOff = orderWorkflowV1.with("reference.id", "order-123");
+const hourlySync = schedule({ type: "interval", every: { hours: 1 } });
 
 await oneOff.start(client, { orderId: "123" });        // ✅︎ fine
 await hourlySync.activate(client, oneOff);             // ❌ does not compile

@@ -35,10 +35,10 @@ export const notifyCustomer = createNotifyCustomer(emailService);
 
 ### Workflows
 
-The same pattern works for workflows:
+The same pattern works for workflows. The database calls still go in [tasks](./determinism.md), which here are defined next to the workflow that uses them:
 
 ```typescript
-import { workflow } from "@aikirun/workflow";
+import { task, workflow } from "@aikirun/workflow";
 
 interface Database {
 	orders: {
@@ -48,15 +48,29 @@ interface Database {
 }
 
 const createOrderWorkflow = (db: Database) => {
+	const findOrder = task({
+		name: "find-order",
+		handler(input: { orderId: string }) {
+			return db.orders.findById(input.orderId);
+		},
+	});
+
+	const completeOrder = task({
+		name: "complete-order",
+		async handler(input: { orderId: string }) {
+			await db.orders.update(input.orderId, { status: "completed" });
+		},
+	});
+
 	const orderWorkflow = workflow({ name: "order-processing" });
 
 	return orderWorkflow.v("1.0.0", {
 		async handler(run, input: { orderId: string }) {
-			const order = await db.orders.findById(input.orderId);
+			const order = await findOrder.start(run, { orderId: input.orderId });
 
 			// Process order...
 
-			await db.orders.update(input.orderId, { status: "completed" });
+			await completeOrder.start(run, { orderId: input.orderId });
 			return { success: true };
 		},
 	});

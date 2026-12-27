@@ -33,7 +33,7 @@ Worker definitions are static and reusable. The `worker()` function creates a de
 
 When you call `start()`, the worker begins discovering ready workflow runs through its subscriber — claiming them from the server by default. When a workflow run is triggered, the worker picks it up, looks up the workflow definition in its registry, and begins execution.
 
-During execution, the worker periodically refreshes its claim on the run. This prevents other workers from thinking it's stuck. If a worker crashes mid-execution, the claim expires after a configurable idle time (default: 45 seconds) and the run is handed to a healthy worker. The workflow then re-executes from its last checkpoint. [Workflow Run Claims](../architecture/workflow-run-claims.md) covers this ownership and recovery in full.
+During execution, the worker periodically refreshes its claim on the run. This prevents other workers from thinking it's stuck. If a worker crashes mid-execution, the claim expires after a configurable idle time (default: 45 seconds) and the run is handed to a healthy worker. The workflow then [replays](./workflows/index.md#how-a-workflow-runs) there and continues from where it stopped. [Workflow Run Claims](../architecture/workflow-run-claims.md) covers this ownership and recovery in full.
 
 When execution completes or fails, the worker reports the terminal state to the server.
 
@@ -147,7 +147,6 @@ const handle = aikiWorker.with("pools", ["tenant-acme"]).start(aikiClient);
 
 ## Next Steps
 
-- **[Client](./client.mdx)** — Connect to Aiki server
-- **[Workflows](./workflows/index.md)** — Define workflow logic
-- **[Tasks](./tasks.md)** — Create reusable task units
+- **[Sleeps](./sleeps.md)** — Make a workflow wait for a set time
+- **[Events](./events.md)** — Make a workflow wait for something from outside
 - **[Workflow Run Claims](../architecture/workflow-run-claims.md)** — How runs are owned and recovered

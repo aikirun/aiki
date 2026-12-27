@@ -56,7 +56,7 @@ if (!result.success) {
 }
 ```
 
-Like sleeps and events, child workflow waits have an internal queue. On replay, if the parent already waited for a child to complete, the cached result is returned immediately instead of waiting again.
+On replay, a wait that already finished returns its recorded result at once instead of waiting again.
 
 ## Parallel Child Workflows
 

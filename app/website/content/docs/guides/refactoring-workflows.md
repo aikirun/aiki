@@ -25,7 +25,7 @@ This gives you flexibility to evolve your workflows without breaking running exe
 
 Whether a refactoring operation is safe depends on one rule:
 
-> When the runtime encounters a task with no remaining memoized result — either a brand-new address, or an existing address whose recorded results have all been consumed — it checks whether unconsumed entries remain in the manifest from the previous execution. If they do, it errors immediately — before the new task executes.
+> When the runtime encounters a task with no remaining memoized result — either a brand-new address, or an existing address whose recorded results have all been consumed — it checks whether unconsumed entries remain in the **manifest**, the list of tasks, child workflows and sleeps the previous execution recorded. If they do, it errors immediately — before the new task executes.
 
 In other words: a new task can only execute when all previously-recorded entries have been consumed. This single rule determines whether reordering, removal, appending, and insertion are safe.
 
@@ -415,6 +415,5 @@ When in doubt, create a new workflow version.
 
 ## Next Steps
 
-- **[Determinism and Idempotency](./determinism.md)** - Best practices for reliable workflows
-- **[Reference IDs](./reference-ids.md)** - Custom identifiers for workflows and events
-- **[Retry Strategies](./retry-strategies.md)** - Configure automatic retries
+- **[Versioning](../core-concepts/workflows/versioning.md)** - Publish a new version instead of changing one in place
+- **[Crash Recovery (CAM)](../architecture/cam.md)** - How replay finds recorded results, in full

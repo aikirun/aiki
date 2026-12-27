@@ -58,6 +58,8 @@ if (result.state.status === "completed") {
 }
 ```
 
+The run is executed by a [worker](../workers.md), so one has to be running for it to finish.
+
 The handle can also pause, resume and cancel the run. See [Runs and Handles](./runs-and-handles.md).
 
 Use reference IDs for idempotent workflow starts:
@@ -150,9 +152,9 @@ For detailed guidance on retry strategies, see the **[Retry Strategies Guide](..
 
 ## Next Steps
 
-- **[Versioning](./versioning.md)** - Change a workflow while old runs are still in flight
-- **[Options](./options.md)** - Set a worker pool, a delay or a priority
 - **[Runs and Handles](./runs-and-handles.md)** - Check on a run, wait for it, pause it or cancel it
+- **[Options](./options.md)** - Set a worker pool, a delay or a priority
 - **[Child Workflows](./child-workflows.md)** - Start workflows from a workflow
+- **[Versioning](./versioning.md)** - Change a workflow while old runs are still in flight
 - **[Tasks](../tasks.md)** - Learn about task execution
 - **[Determinism](../../guides/determinism.md)** - Write reliable workflows

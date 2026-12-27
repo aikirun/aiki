@@ -35,7 +35,7 @@ const userOnboardingV2 = userOnboardingWorkflow.v("2.0.0", {
 
 ## Registering Versions
 
-A worker runs only the versions it registers. List every version you still need to serve in the `workflows` array. Versions coexist, on the same worker or across separate ones:
+A [worker](../workers.md) runs only the versions it registers. List every version you still need to serve in the `workflows` array. Versions coexist, on the same worker or across separate ones:
 
 ```typescript
 const onboardingWorker = worker({

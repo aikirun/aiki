@@ -61,6 +61,24 @@
 }
 
 /*
+ * Sidebar group labels take the homepage's eyebrow style, so they don't read as links. They are
+ * grey because violet marks the current page here.
+ */
+p:has(> .fd-page-tree-item-name) {
+	margin-top: 22px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--color-fd-muted-foreground);
+}
+
+p:has(> .fd-page-tree-item-name):first-child {
+	margin-top: 10px;
+}
+
+/*
  * Headings follow the homepage: weight 800 only at display size, 700 below it. The page
  * title sits outside .prose and takes the homepage's section-heading size.
  */

@@ -1,17 +1,19 @@
 {
 	"title": "Guides",
 	"pages": [
-		"dependency-injection",
-		"context",
-		"reference-ids",
-		"retry-strategies",
+		"---Writing Workflows---",
 		"determinism",
-		"refactoring-workflows",
+		"dependency-injection",
+		"retry-strategies",
+		"reference-ids",
+		"context",
 		"reliable-hooks",
-		"configuration",
+		"refactoring-workflows",
+		"---Customizing Aiki---",
 		"logging",
+		"iam",
+		"configuration",
 		"codecs",
-		"hashers",
-		"iam"
+		"hashers"
 	]
 }

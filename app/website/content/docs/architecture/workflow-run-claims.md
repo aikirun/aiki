@@ -3,7 +3,7 @@ title: Workflow Run Claims
 description: How an executor takes sole ownership of a run, and how the server recovers one whose owner died.
 ---
 
-An executor — a worker or a serverless endpoint — owns a workflow run by **claiming** it. The claim guarantees a single live owner: while one executor holds a run, no other executor runs it. If the owner dies mid-execution, the server hands the run to a healthy executor, which resumes from the last checkpoint.
+An executor — a worker or a serverless endpoint — owns a workflow run by **claiming** it. The claim guarantees a single live owner: while one executor holds a run, no other executor runs it. If the owner dies mid-execution, the server hands the run to a healthy executor, which [replays](../core-concepts/workflows/index.md#how-a-workflow-runs) it and continues from where it stopped.
 
 Claims are driven by the server and work the same regardless of how a run was delivered. A worker claiming over HTTP or Redis and an endpoint receiving a signed HTTP push hold and refresh the claim identically.
 
@@ -24,9 +24,9 @@ A claim refresh is separate from a subscriber's optional `heartbeat`, which rene
 When an executor crashes mid-execution:
 
 1. The run's claim goes stale (no refreshes)
-2. After `claimIdleTimeoutMs`, the server's recovery daemon releases the run — it goes back to the queue, and it is deliverable again through every route: the next polling worker, or the work queue when a publisher is configured (if the run was queued more than `maxAgeMs` ago, the recovery daemon moves it to `stalled` instead of returning it to the queue; see [Stalled Runs](./stalled-runs.md))
+2. After `claimIdleTimeoutMs`, the server's recovery daemon releases the run — it goes back to the queue, and it is deliverable again through every route: the next polling worker, or the work queue when a publisher is configured (if the run was queued more than `maxAgeMs` ago, 24 hours by default, the recovery daemon moves it to `stalled` instead of returning it to the queue; see [Stalled Runs](./stalled-runs.md))
 3. A healthy executor picks up the released run
-4. The workflow re-executes from its last checkpoint
+4. The workflow replays there and continues from where it stopped
 
 **`claimIdleTimeoutMs`** is a server-side config, 45 seconds by default. It's how long the server waits after the last claim refresh before treating a run as abandoned. Keep it above the claim refresh interval, so a run only goes idle when an executor actually stops refreshing. The default 45 seconds against 15-second refreshes lets a claim miss two refreshes before it goes idle. The recovery daemon reads it from the server runtime config under `daemons.recoverOverdueOutboxEntries`. See [Runtime Configuration](../guides/configuration.md).
 

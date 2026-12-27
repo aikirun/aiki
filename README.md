@@ -168,7 +168,7 @@ There is no binary for Windows or Intel Macs yet; use Docker Compose there. You 
 
 | Feature | Description |
 |---------|-------------|
-| **Durable Execution** | Workflows survive crashes and resume from the last checkpoint |
+| **Durable Execution** | Workflows survive crashes and continue from where they stopped |
 | **Workflow Versioning** | Ship new workflow versions without breaking in-flight runs |
 | **Pull or Push** | Long-lived workers pull work today — push to serverless endpoints is coming soon |
 | **Flexible Topology** | One process or many — split the server, workers, and endpoints apart with a config change, not a rewrite |

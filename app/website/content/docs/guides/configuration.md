@@ -3,7 +3,7 @@ title: Runtime Configuration
 description: Tune the server, workers and endpoints at construction, or live without a redeploy.
 ---
 
-The server runtime, workers, and endpoints each expose runtime tunables — concurrency, polling cadence, timeouts. Every setting has a default, and all three components accept configuration the same way: a `config` parameter that takes either a plain overrides object or a config provider.
+The server runtime, workers, and [endpoints](../architecture/overview.mdx#5-endpoints) each expose runtime tunables — concurrency, polling cadence, timeouts. Every setting has a default, and all three components accept configuration the same way: a `config` parameter that takes either a plain overrides object or a config provider.
 
 The full set of settings for each component is its config type — `ServerRuntimeConfig` in `@aikirun/server`, `WorkerConfig` in `@aikirun/worker`, `EndpointConfig` in `@aikirun/endpoint`. Explore them in your editor; they are plain typed objects.
 
@@ -59,7 +59,7 @@ interface ConfigProviderContext {
 
 The factory runs once, when the component starts — the worker's `start()` or the server runtime's `start()`. The context's `signal` aborts when that same component shuts down (the worker handle's `stop()`, the server runtime handle's `stop()`), so register any teardown your provider needs on it. The `logger` is the component's own logger; the bundled helpers use it to report failed refreshes, and a custom provider can log through it the same way.
 
-From then on, the component reads values where it uses them: the worker checks its concurrency limit on each claim iteration, the server's daemons read their cadence each tick, the endpoint reads per request, and workflow-execution settings are read live even by runs already in flight. A new snapshot simply takes effect at the next read.
+From then on, the component reads values where it uses them: the worker checks its concurrency limit on each claim iteration, the server's [background daemons](../architecture/server.md#background-daemons) read their cadence each tick, the endpoint reads per request, and workflow-execution settings are read live even by runs already in flight. A new snapshot simply takes effect at the next read.
 
 ### The interval-refresh helper
 
@@ -122,4 +122,3 @@ Configure endpoints with a static overrides object, or bring a provider whose li
 
 - **[Workers](../core-concepts/workers.md)** - How workers claim and execute runs
 - **[Server](../architecture/server.md)** - The runtime's daemons and what they poll
-- **[Reliable Hooks](./reliable-hooks.md)** - Durable follow-up actions on workflow completion

@@ -1,4 +1,4 @@
 {
 	"title": "Core Concepts",
-	"pages": ["workflows", "tasks", "events", "sleeps", "schedules", "workers", "client"]
+	"pages": ["workflows", "tasks", "client", "workers", "sleeps", "events", "schedules"]
 }

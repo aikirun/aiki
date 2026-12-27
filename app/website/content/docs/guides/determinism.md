@@ -8,7 +8,7 @@ Aiki has two guiding principles for reliable workflows:
 1. **Wrap non-deterministic operations in tasks** - operations like generating random numbers or fetching the current time should happen inside tasks, not in workflow code
 2. **Tasks should be idempotent** - running a task multiple times should produce the same side effects
 
-Unlike platforms that enforce strict determinism, Aiki's content-addressable design provides flexibility for real-world code changes. See [Refactoring Workflows](./refactoring-workflows.md) for what's safe to change.
+Aiki finds a task's recorded result by the task's name and input, not by its position in your code. So you can make some changes to a workflow even while it has runs in flight. See [Refactoring Workflows](./refactoring-workflows.md) for what's safe to change.
 
 ## Why Wrap Non-Deterministic Operations?
 
