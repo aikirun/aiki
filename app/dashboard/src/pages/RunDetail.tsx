@@ -290,26 +290,8 @@ export function RunDetail() {
 						{currentRun.parentWorkflowRunId && <span style={chipStatus("var(--accent-purple)")}>child</span>}
 					</div>
 
-					{canCancel && isConfirmingCancel && (
-						<ConfirmPrompt
-							question="Cancel this run? This cannot be undone."
-							cancelLabel="Keep"
-							onConfirm={() => {
-								setConfirmingCancelRunId(null);
-								handleAction("cancel", () =>
-									namespaceAuthedClient.workflowRun.transitionStateV1({
-										type: "pessimistic",
-										id: currentRun.id,
-										state: { status: "cancelled" },
-									})
-								);
-							}}
-							onCancel={() => setConfirmingCancelRunId(null)}
-						/>
-					)}
-
 					{/* Action buttons — only shown for non-terminal runs */}
-					{!isTerminal && !isConfirmingCancel && (
+					{!isTerminal && (
 						<div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", flexShrink: 0 }}>
 							{canResume && (
 								<ActionBtn
@@ -376,12 +358,31 @@ export function RunDetail() {
 								/>
 							)}
 							{canCancel && (
-								<ActionBtn
-									label="Cancel"
-									color="var(--accent-red)"
-									loading={actionLoading === "cancel"}
-									onClick={() => setConfirmingCancelRunId(currentRun.id)}
-								/>
+								<ConfirmPrompt
+									isOpen={isConfirmingCancel}
+									question="Cancel this run?"
+									detail="This cannot be undone."
+									confirmLabel="Cancel run"
+									cancelLabel="Keep"
+									onConfirm={() => {
+										setConfirmingCancelRunId(null);
+										handleAction("cancel", () =>
+											namespaceAuthedClient.workflowRun.transitionStateV1({
+												type: "pessimistic",
+												id: currentRun.id,
+												state: { status: "cancelled" },
+											})
+										);
+									}}
+									onCancel={() => setConfirmingCancelRunId(null)}
+								>
+									<ActionBtn
+										label="Cancel"
+										color="var(--accent-red)"
+										loading={actionLoading === "cancel"}
+										onClick={() => setConfirmingCancelRunId(currentRun.id)}
+									/>
+								</ConfirmPrompt>
 							)}
 						</div>
 					)}

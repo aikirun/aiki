@@ -652,36 +652,33 @@ function ScheduleRow({
 							justifyContent: "space-between",
 						}}
 					>
-						{schedule.status !== "inactive" && isConfirmingDeactivate ? (
-							<ConfirmPrompt
-								question="Deactivate this schedule? It can only be activated again from code."
-								onConfirm={() => {
-									setIsConfirmingDeactivate(false);
-									onAction("deactivate", schedule.id);
-								}}
-								onCancel={() => setIsConfirmingDeactivate(false)}
-							/>
-						) : (
-							<div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-								{schedule.status === "active" && (
-									<ActionBtn label="Pause" color="var(--accent-amber)" onClick={() => onAction("pause", schedule.id)} />
-								)}
-								{schedule.status === "paused" && (
-									<ActionBtn
-										label="Resume"
-										color="var(--accent-green)"
-										onClick={() => onAction("resume", schedule.id)}
-									/>
-								)}
-								{schedule.status !== "inactive" && (
+						<div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+							{schedule.status === "active" && (
+								<ActionBtn label="Pause" color="var(--accent-amber)" onClick={() => onAction("pause", schedule.id)} />
+							)}
+							{schedule.status === "paused" && (
+								<ActionBtn label="Resume" color="var(--accent-green)" onClick={() => onAction("resume", schedule.id)} />
+							)}
+							{schedule.status !== "inactive" && (
+								<ConfirmPrompt
+									isOpen={isConfirmingDeactivate}
+									question="Deactivate this schedule?"
+									detail="It can only be activated again from code."
+									confirmLabel="Deactivate"
+									onConfirm={() => {
+										setIsConfirmingDeactivate(false);
+										onAction("deactivate", schedule.id);
+									}}
+									onCancel={() => setIsConfirmingDeactivate(false)}
+								>
 									<ActionBtn
 										label="Deactivate"
 										color="var(--accent-red)"
 										onClick={() => setIsConfirmingDeactivate(true)}
 									/>
-								)}
-							</div>
-						)}
+								</ConfirmPrompt>
+							)}
+						</div>
 						<button
 							type="button"
 							onClick={() => onViewRuns(schedule.id)}

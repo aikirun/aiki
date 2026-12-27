@@ -38,12 +38,7 @@ interface FullOrganization {
 	invitations: Invitation[];
 }
 
-type PageState =
-	| { mode: "idle" }
-	| { mode: "creating-org" }
-	| { mode: "inviting" }
-	| { mode: "creating-namespace" }
-	| { mode: "confirming-remove"; memberId: string };
+type PageState = { mode: "idle" } | { mode: "creating-org" } | { mode: "inviting" } | { mode: "creating-namespace" };
 
 type SettingsTab = "members" | "namespaces";
 
@@ -264,25 +259,6 @@ export function OrganizationSettings() {
 								orgData?.members.map((member) => {
 									const isOwner = member.role === "owner";
 									const isSelf = member.userId === user?.id;
-									const isConfirmingRemove = state.mode === "confirming-remove" && state.memberId === member.id;
-
-									if (isConfirmingRemove) {
-										return (
-											<ConfirmRemoveRow
-												key={member.id}
-												name={member.user.name}
-												onConfirm={async () => {
-													await authClient.organization.removeMember({
-														memberIdOrEmail: member.id,
-														organizationId: activeOrganization.id,
-													});
-													fetchOrgData();
-													setState({ mode: "idle" });
-												}}
-												onCancel={() => setState({ mode: "idle" })}
-											/>
-										);
-									}
 
 									return (
 										<MemberRow
@@ -293,12 +269,7 @@ export function OrganizationSettings() {
 											canManage={canInvite}
 											organizationId={activeOrganization.id}
 											onRoleChanged={() => fetchOrgData()}
-											onRemove={() =>
-												setState({
-													mode: "confirming-remove",
-													memberId: member.id,
-												})
-											}
+											onRemoved={() => fetchOrgData()}
 										/>
 									);
 								})
@@ -641,7 +612,7 @@ function MemberRow({
 	canManage,
 	organizationId,
 	onRoleChanged,
-	onRemove,
+	onRemoved,
 }: {
 	member: Member;
 	isOwner: boolean;
@@ -649,9 +620,11 @@ function MemberRow({
 	canManage: boolean;
 	organizationId: string;
 	onRoleChanged: () => void;
-	onRemove: () => void;
+	onRemoved: () => void;
 }) {
 	const [isUpdating, setIsUpdating] = useState(false);
+	const [isRemoving, setIsRemoving] = useState(false);
+	const [isConfirmingRemove, setIsConfirmingRemove] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	const handleRoleChange = async (newRole: string) => {
@@ -668,6 +641,19 @@ function MemberRow({
 			setError(err instanceof Error ? err.message : "Failed to update role");
 		} finally {
 			setIsUpdating(false);
+		}
+	};
+
+	const handleRemove = async () => {
+		setIsRemoving(true);
+		setError(null);
+		try {
+			await authClient.organization.removeMember({ memberIdOrEmail: member.id, organizationId });
+			onRemoved();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Failed to remove member");
+		} finally {
+			setIsRemoving(false);
 		}
 	};
 
@@ -697,50 +683,24 @@ function MemberRow({
 						<option value="member">member</option>
 					</select>
 				)}
-				{canManage && !isOwner && !isSelf && <DangerButton onClick={onRemove}>Remove</DangerButton>}
+				{canManage && !isOwner && !isSelf && (
+					<ConfirmPrompt
+						isOpen={isConfirmingRemove}
+						question={`Remove ${member.user.name}?`}
+						confirmLabel="Remove member"
+						onConfirm={() => {
+							setIsConfirmingRemove(false);
+							handleRemove();
+						}}
+						onCancel={() => setIsConfirmingRemove(false)}
+					>
+						<DangerButton onClick={() => setIsConfirmingRemove(true)} disabled={isRemoving}>
+							{isRemoving ? "Removing..." : "Remove"}
+						</DangerButton>
+					</ConfirmPrompt>
+				)}
 			</div>
 			{error && <span style={{ fontSize: 11, color: "var(--accent-red)", flexShrink: 0 }}>{error}</span>}
-		</div>
-	);
-}
-
-function ConfirmRemoveRow({
-	name,
-	onConfirm,
-	onCancel,
-}: {
-	name: string;
-	onConfirm: () => Promise<void>;
-	onCancel: () => void;
-}) {
-	const [isRemoving, setIsRemoving] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-
-	return (
-		<div style={rowStyle}>
-			<div style={{ flex: 1 }}>
-				<span style={{ fontSize: 12.5, color: "var(--t1)" }}>Remove {name}?</span>
-				{error && <p style={{ fontSize: 11, color: "var(--accent-red)", marginTop: 4 }}>{error}</p>}
-			</div>
-			<div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-				<DangerButton
-					onClick={async () => {
-						setIsRemoving(true);
-						setError(null);
-						try {
-							await onConfirm();
-						} catch (err) {
-							setError(err instanceof Error ? err.message : "Failed to remove member");
-						} finally {
-							setIsRemoving(false);
-						}
-					}}
-					disabled={isRemoving}
-				>
-					{isRemoving ? "Removing..." : "Confirm"}
-				</DangerButton>
-				<CancelButton onClick={onCancel} />
-			</div>
 		</div>
 	);
 }
@@ -791,43 +751,41 @@ function InvitationRow({ invitation, onCancelled }: { invitation: Invitation; on
 				<div style={{ fontSize: 11, color: "var(--t3)" }}>as {invitation.role}</div>
 				{error && <p style={{ fontSize: 11, color: "var(--accent-red)", marginTop: 4 }}>{error}</p>}
 			</div>
-			{isConfirmingCancel ? (
-				<ConfirmPrompt
-					question="Cancel this invitation?"
-					cancelLabel="Keep"
-					onConfirm={() => {
-						setIsConfirmingCancel(false);
-						handleCancel();
-					}}
-					onCancel={() => setIsConfirmingCancel(false)}
-				/>
-			) : (
-				<>
-					<button
-						type="button"
-						onClick={handleCopyLink}
-						style={{
-							background: "none",
-							border: "1px solid var(--b1)",
-							borderRadius: "var(--r-chip)",
-							padding: "3px 10px",
-							fontSize: 11,
-							fontWeight: 600,
-							color: isCopied ? "var(--accent-green)" : "var(--t1)",
-							cursor: "pointer",
-							whiteSpace: "nowrap",
-							flexShrink: 0,
-							transition: "color 0.15s, border-color 0.15s",
-							borderColor: isCopied ? "var(--accent-green)" : "var(--b1)",
-						}}
-					>
-						{isCopied ? "Copied!" : "Copy Link"}
-					</button>
-					<DangerButton onClick={() => setIsConfirmingCancel(true)} disabled={isCancelling}>
-						{isCancelling ? "Cancelling..." : "Cancel"}
-					</DangerButton>
-				</>
-			)}
+			<button
+				type="button"
+				onClick={handleCopyLink}
+				style={{
+					background: "none",
+					border: "1px solid var(--b1)",
+					borderRadius: "var(--r-chip)",
+					padding: "3px 10px",
+					fontSize: 11,
+					fontWeight: 600,
+					color: isCopied ? "var(--accent-green)" : "var(--t1)",
+					cursor: "pointer",
+					whiteSpace: "nowrap",
+					flexShrink: 0,
+					transition: "color 0.15s, border-color 0.15s",
+					borderColor: isCopied ? "var(--accent-green)" : "var(--b1)",
+				}}
+			>
+				{isCopied ? "Copied!" : "Copy Link"}
+			</button>
+			<ConfirmPrompt
+				isOpen={isConfirmingCancel}
+				question="Cancel this invitation?"
+				confirmLabel="Cancel invitation"
+				cancelLabel="Keep"
+				onConfirm={() => {
+					setIsConfirmingCancel(false);
+					handleCancel();
+				}}
+				onCancel={() => setIsConfirmingCancel(false)}
+			>
+				<DangerButton onClick={() => setIsConfirmingCancel(true)} disabled={isCancelling}>
+					{isCancelling ? "Cancelling..." : "Cancel"}
+				</DangerButton>
+			</ConfirmPrompt>
 		</div>
 	);
 }
@@ -990,41 +948,42 @@ function NamespaceRow({
 						</span>
 					</span>
 				</div>
-				{isConfirmingRemove ? (
-					<ConfirmPrompt
-						question="Remove this namespace and revoke its API keys?"
-						onConfirm={() => {
-							setIsConfirmingRemove(false);
-							handleRemove();
-						}}
-						onCancel={() => setIsConfirmingRemove(false)}
-					/>
-				) : (
-					<div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-						{canViewMembers && !isPersonal && (
-							<button
-								type="button"
-								onClick={() => {
-									setShowMembers((prev) => !prev);
-									loadMembers();
-								}}
-								style={{
-									background: "var(--accent-tint)",
-									border: `1px solid ${showMembers ? "var(--accent-tint-border)" : "transparent"}`,
-									borderRadius: "var(--r-chip)",
-									padding: "3px 10px",
-									fontSize: 11,
-									fontWeight: 600,
-									color: "var(--accent-ink)",
-									cursor: "pointer",
-									whiteSpace: "nowrap",
-									transition: "background 0.15s, border-color 0.15s",
-								}}
-							>
-								{showMembers ? "Hide members" : "Members"}
-							</button>
-						)}
-						{canManage && (
+				<div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+					{canViewMembers && !isPersonal && (
+						<button
+							type="button"
+							onClick={() => {
+								setShowMembers((prev) => !prev);
+								loadMembers();
+							}}
+							style={{
+								background: "var(--accent-tint)",
+								border: `1px solid ${showMembers ? "var(--accent-tint-border)" : "transparent"}`,
+								borderRadius: "var(--r-chip)",
+								padding: "3px 10px",
+								fontSize: 11,
+								fontWeight: 600,
+								color: "var(--accent-ink)",
+								cursor: "pointer",
+								whiteSpace: "nowrap",
+								transition: "background 0.15s, border-color 0.15s",
+							}}
+						>
+							{showMembers ? "Hide members" : "Members"}
+						</button>
+					)}
+					{canManage && (
+						<ConfirmPrompt
+							isOpen={isConfirmingRemove}
+							question="Remove this namespace?"
+							detail="Its API keys are revoked too."
+							confirmLabel="Remove namespace"
+							onConfirm={() => {
+								setIsConfirmingRemove(false);
+								handleRemove();
+							}}
+							onCancel={() => setIsConfirmingRemove(false)}
+						>
 							<DangerButton
 								onClick={() => setIsConfirmingRemove(true)}
 								disabled={isLast || isRemoving}
@@ -1032,9 +991,9 @@ function NamespaceRow({
 							>
 								{isRemoving ? "Removing..." : "Remove"}
 							</DangerButton>
-						)}
-					</div>
-				)}
+						</ConfirmPrompt>
+					)}
+				</div>
 			</div>
 			{showMembers && canViewMembers && (
 				<div
@@ -1059,16 +1018,7 @@ function NamespaceRow({
 									style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, flexWrap: "wrap" }}
 								>
 									<Identity name={m.name} email={m.email} />
-									{isNsAdmin && confirmingRemoveMemberUserId === m.userId ? (
-										<ConfirmPrompt
-											question={`Remove from ${namespace.name}?`}
-											onConfirm={() => {
-												setConfirmingRemoveMemberUserId(null);
-												handleRemoveMember(m.userId);
-											}}
-											onCancel={() => setConfirmingRemoveMemberUserId(null)}
-										/>
-									) : isNsAdmin ? (
+									{isNsAdmin ? (
 										<div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
 											<select
 												value={m.role}
@@ -1089,9 +1039,20 @@ function NamespaceRow({
 												<option value="member">member</option>
 												<option value="viewer">viewer</option>
 											</select>
-											<DangerButton onClick={() => setConfirmingRemoveMemberUserId(m.userId)} disabled={isSaving}>
-												Remove
-											</DangerButton>
+											<ConfirmPrompt
+												isOpen={confirmingRemoveMemberUserId === m.userId}
+												question={`Remove from ${namespace.name}?`}
+												confirmLabel="Remove"
+												onConfirm={() => {
+													setConfirmingRemoveMemberUserId(null);
+													handleRemoveMember(m.userId);
+												}}
+												onCancel={() => setConfirmingRemoveMemberUserId(null)}
+											>
+												<DangerButton onClick={() => setConfirmingRemoveMemberUserId(m.userId)} disabled={isSaving}>
+													Remove
+												</DangerButton>
+											</ConfirmPrompt>
 										</div>
 									) : (
 										<Badge>{m.role}</Badge>

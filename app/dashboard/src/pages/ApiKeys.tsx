@@ -361,12 +361,9 @@ function ApiKeyRow({
 				display: "flex",
 				alignItems: "center",
 				gap: 10,
-				// The question that confirms a revoke is wider than the button. Wrapping gives it a line of
-				// its own on a narrow screen, where it would otherwise squeeze the key's name out of the row.
-				flexWrap: "wrap",
 			}}
 		>
-			<div style={{ flex: "1 1 160px", minWidth: 0 }}>
+			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
 					<span
 						style={{
@@ -425,18 +422,18 @@ function ApiKeyRow({
 
 			{error && <span style={{ fontSize: 11, color: "var(--accent-red)", flexShrink: 0 }}>{error}</span>}
 
-			{canManage &&
-				apiKey.status === "active" &&
-				(isConfirmingRevoke ? (
-					<ConfirmPrompt
-						question="Revoke this key? This cannot be undone."
-						onConfirm={() => {
-							setIsConfirmingRevoke(false);
-							handleRevoke();
-						}}
-						onCancel={() => setIsConfirmingRevoke(false)}
-					/>
-				) : (
+			{canManage && apiKey.status === "active" && (
+				<ConfirmPrompt
+					isOpen={isConfirmingRevoke}
+					question="Revoke this key?"
+					detail="This cannot be undone."
+					confirmLabel="Revoke key"
+					onConfirm={() => {
+						setIsConfirmingRevoke(false);
+						handleRevoke();
+					}}
+					onCancel={() => setIsConfirmingRevoke(false)}
+				>
 					<button
 						type="button"
 						onClick={() => setIsConfirmingRevoke(true)}
@@ -458,7 +455,8 @@ function ApiKeyRow({
 					>
 						{isRevoking ? "Revoking..." : "Revoke"}
 					</button>
-				))}
+				</ConfirmPrompt>
+			)}
 		</div>
 	);
 }
