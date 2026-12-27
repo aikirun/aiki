@@ -38,13 +38,14 @@ export function buildSectionIndex(): SectionIndex {
 		}
 		const pages: SectionPage[] = [];
 		for (const child of node.children) {
-			// A nested folder is listed by its own index page.
-			const url = child.type === "folder" ? child.index?.url : child.type === "page" ? child.url : undefined;
-			const page = url && byUrl.get(url);
+			// A nested folder is one entry: its own name, linking to its first page.
+			const entry = child.type === "folder" ? child.children[0] : child;
+			const page = entry?.type === "page" && byUrl.get(entry.url);
 			if (!page) {
 				continue;
 			}
-			pages.push({ title: page.data.title, description: page.data.description, url: page.url });
+			const title = child.type === "folder" && typeof child.name === "string" ? child.name : page.data.title;
+			pages.push({ title, description: page.data.description, url: page.url });
 		}
 		const folder = pages[0] && byUrl.get(pages[0].url)?.slugs[0];
 		if (folder && pages.length > 0) {

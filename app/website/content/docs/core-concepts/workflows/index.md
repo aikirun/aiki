@@ -1,11 +1,11 @@
 ---
-title: Workflows
-description: Define a workflow as a versioned async function, start it, and see how its runs replay and retry.
+title: Defining Workflows
+description: Create a workflow, start it, validate its input and output, and set up automatic retries.
 ---
 
 A workflow is a recipe for a business process - it defines the steps needed to complete an operation. Workflows in Aiki are durable, versioned, and can contain complex logic.
 
-## Defining a Workflow
+## Creating a Workflow
 
 Workflows are created in two steps:
 

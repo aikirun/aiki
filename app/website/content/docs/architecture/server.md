@@ -92,4 +92,4 @@ For the bundled standalone server's environment variables, see [Standalone serve
 
 - **[Subscribers](./subscribers.md)** - How workers discover work
 - **[Runtime Configuration](../guides/configuration.md)** - Tune the server statically or live
-- **[Overview](./overview.mdx)** - High-level architecture
+- **[Components](./overview.mdx)** - How the parts of Aiki fit together

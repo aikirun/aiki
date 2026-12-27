@@ -26,7 +26,7 @@ const handler = endpoint({
 
 ## Documentation
 
-See the [Architecture Overview](https://aiki.run/docs/architecture/overview) for how endpoints fit into work delivery.
+See [Components](https://aiki.run/docs/architecture/overview) for how endpoints fit into work delivery.
 
 ## License
 

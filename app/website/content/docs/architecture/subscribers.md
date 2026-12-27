@@ -159,4 +159,4 @@ When you provide a custom subscriber — the in-memory and Redis subscribers inc
 
 - **[Workflow Run Claims](./workflow-run-claims.md)** - How runs are owned and recovered
 - **[Workers](../core-concepts/workers.md)** - Worker configuration
-- **[Overview](./overview.mdx)** - High-level architecture
+- **[Components](./overview.mdx)** - How the parts of Aiki fit together
