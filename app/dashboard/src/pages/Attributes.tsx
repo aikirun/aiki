@@ -38,7 +38,7 @@ export function Attributes() {
 						Attributes
 					</h1>
 					<p style={{ margin: "4px 0 0", fontSize: 13, lineHeight: 1.5, color: "var(--t2)" }}>
-						Labels that workflow runs can have, and that you can find them by.
+						Labels that workflow runs can have.
 					</p>
 				</div>
 				{!isAdding && (
