@@ -99,6 +99,7 @@ function AttributeField({ field, focusOnMount, onChange, onRemove }: AttributeFi
 				flex: type === "string" ? "1 1 220px" : "0 1 auto",
 				width: "auto",
 				minWidth: 0,
+				maxWidth: 320,
 			}}
 			{...inputFocusProps}
 		>

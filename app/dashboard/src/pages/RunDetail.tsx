@@ -1,4 +1,3 @@
-import type { Attribute } from "@aikirun/types/attribute";
 import type { ChildWorkflowRunInfo } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { useQueryClient } from "@tanstack/react-query";
@@ -6,27 +5,19 @@ import { useCallback, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 
 import { namespaceAuthedClient } from "../api/client";
-import { useWorkflowRun, useWorkflowRunAttributes, useWorkflowRunTransitions } from "../api/hooks";
+import { useWorkflowRun, useWorkflowRunTransitions } from "../api/hooks";
 import { ConfirmPrompt } from "../components/common/ConfirmPrompt";
 import { CopyButton } from "../components/common/CopyButton";
-import { SearchIcon, SpinnerIcon } from "../components/common/Icons";
+import { SpinnerIcon } from "../components/common/Icons";
 import { NotFound } from "../components/common/NotFound";
 import { RelativeTime } from "../components/common/RelativeTime";
 import { StatusBadge, StatusDot } from "../components/common/StatusBadge";
-import {
-	btnSecondary,
-	btnTinted,
-	card,
-	chipNeutral,
-	chipStatus,
-	fieldLabel,
-	secondaryHover,
-} from "../components/common/ui";
+import { btnSecondary, btnTinted, card, chipStatus, fieldLabel, secondaryHover } from "../components/common/ui";
 import { DataTab } from "../components/run-detail/DataTab";
 import { ExecutionTab } from "../components/run-detail/ExecutionTab";
+import { RunAttributes } from "../components/run-detail/RunAttributes";
 import { TimelineTab } from "../components/run-detail/TimelineTab";
 import { buildTimelineLookups } from "../components/run-detail/timeline-lookups";
-import { toAttributesParam } from "../components/runs/attribute-filter";
 import { edge, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
 
 const POLLING_INTERVAL_MS = 2000;
@@ -90,48 +81,6 @@ function Meta({ label, children }: MetaProps) {
 	);
 }
 
-function AttributeChip({ attribute }: { attribute: Attribute }) {
-	const { name, value } = attribute;
-	return (
-		<span
-			style={{
-				...chipNeutral(),
-				fontSize: 11,
-				padding: typeof value === "string" ? "2px 3px 2px 8px" : "2px 8px",
-				minHeight: 28,
-				gap: 2,
-				maxWidth: "100%",
-			}}
-		>
-			<Link
-				to={{ pathname: "/", search: new URLSearchParams({ attributes: toAttributesParam([attribute]) }).toString() }}
-				title={`Find runs with ${name} = ${value}`}
-				style={{
-					display: "inline-flex",
-					alignItems: "center",
-					gap: 6,
-					minWidth: 0,
-					color: "var(--accent-ink)",
-					textDecoration: "none",
-					textUnderlineOffset: 3,
-				}}
-				onMouseEnter={(e) => {
-					e.currentTarget.style.textDecoration = "underline";
-				}}
-				onMouseLeave={(e) => {
-					e.currentTarget.style.textDecoration = "none";
-				}}
-			>
-				<SearchIcon className="w-3 h-3 flex-shrink-0" />
-				<span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-					{name} = {value === "" ? '""' : String(value)}
-				</span>
-			</Link>
-			{typeof value === "string" && <CopyButton text={value} title={`Copy the value of ${name}`} />}
-		</span>
-	);
-}
-
 /**
  * The active pill nests inside the tab bar, so its radius is the bar's own minus the padding
  * between them. Any other value leaves the two curves fighting at the first and last tab.
@@ -181,11 +130,6 @@ export function RunDetail() {
 		{ sort: { order: "asc" } },
 		{ refetchInterval: isLive ? POLLING_INTERVAL_MS : false }
 	);
-
-	const { data: attributesData } = useWorkflowRunAttributes(id || "", {
-		refetchInterval: isLive ? POLLING_INTERVAL_MS : false,
-	});
-	const attributes = attributesData?.attributes ?? [];
 
 	const childWorkflowRuns = useMemo(() => {
 		if (!currentRun) return {};
@@ -468,7 +412,6 @@ export function RunDetail() {
 						flexWrap: "wrap",
 						gap: 20,
 						alignItems: "flex-start",
-						marginBottom: attributes.length > 0 || tasks.length > 0 ? 14 : 0,
 					}}
 				>
 					<Meta label="Version">
@@ -535,21 +478,15 @@ export function RunDetail() {
 					)}
 				</div>
 
-				{attributes.length > 0 && (
-					<div style={{ marginBottom: tasks.length > 0 ? 14 : 0 }}>
-						<Meta label="Attributes">
-							<div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-								{attributes.map((attribute) => (
-									<AttributeChip key={attribute.name} attribute={attribute} />
-								))}
-							</div>
-						</Meta>
-					</div>
-				)}
+				<RunAttributes
+					key={currentRun.id}
+					runId={currentRun.id}
+					refetchInterval={isLive ? POLLING_INTERVAL_MS : false}
+				/>
 
 				{/* Task dots */}
 				{tasks.length > 0 && (
-					<div style={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap" }}>
+					<div style={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap", marginTop: 14 }}>
 						{tasks.map((task) => (
 							<StatusDot
 								key={task.id}

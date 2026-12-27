@@ -11,9 +11,10 @@ const SIDEBAR_COLLAPSED_KEY = "aiki-sidebar-collapsed";
 const NAV_ITEMS = [
 	{ key: "/", label: "Runs", icon: "runs", end: true },
 	{ key: "/schedules", label: "Schedules", icon: "schedules", end: false },
+	{ key: "/attributes", label: "Attributes", icon: "attributes", end: false },
 ] as const;
 
-type IconName = "runs" | "schedules" | "settings";
+type IconName = "runs" | "schedules" | "attributes" | "settings";
 
 /** One stroked set at a single weight, so the rail reads as a family. */
 function NavIcon({ name }: { name: IconName }) {
@@ -40,6 +41,14 @@ function NavIcon({ name }: { name: IconName }) {
 			<svg {...common} aria-hidden="true">
 				<circle cx="8" cy="8" r="6" />
 				<path d="M8 4.8V8l2.2 1.6" />
+			</svg>
+		);
+	}
+	if (name === "attributes") {
+		return (
+			<svg {...common} aria-hidden="true">
+				<path d="M8.4 2.5H3.5a1 1 0 0 0-1 1v4.9l5.3 5.3a1 1 0 0 0 1.4 0l4.5-4.5a1 1 0 0 0 0-1.4L8.4 2.5Z" />
+				<circle cx="5.5" cy="5.5" r="0.6" />
 			</svg>
 		);
 	}

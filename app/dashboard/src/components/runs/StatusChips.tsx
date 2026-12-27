@@ -6,6 +6,8 @@ import { WORKFLOW_STATUS_CONFIG } from "../../constants/workflow-status";
 interface StatusChipsProps {
 	selected: WorkflowRunStatus[];
 	onChange: (statuses: WorkflowRunStatus[]) => void;
+	/** Clears every filter on the page. Undefined when none is set. */
+	onClearFilters: (() => void) | undefined;
 }
 
 const restingChip = {
@@ -25,7 +27,7 @@ const restingChip = {
 	whiteSpace: "nowrap" as const,
 };
 
-export function StatusChips({ selected, onChange }: StatusChipsProps) {
+export function StatusChips({ selected, onChange, onClearFilters }: StatusChipsProps) {
 	const toggle = (status: WorkflowRunStatus) => {
 		if (selected.includes(status)) {
 			onChange(selected.filter((s) => s !== status));
@@ -33,8 +35,6 @@ export function StatusChips({ selected, onChange }: StatusChipsProps) {
 			onChange([...selected, status]);
 		}
 	};
-
-	const hasActive = selected.length > 0;
 
 	return (
 		<div style={{ display: "flex", flexWrap: "wrap", gap: 5, alignItems: "center" }}>
@@ -70,13 +70,14 @@ export function StatusChips({ selected, onChange }: StatusChipsProps) {
 				);
 			})}
 
-			{hasActive && (
+			{onClearFilters && (
 				<button
 					type="button"
-					onClick={() => onChange([])}
-					style={{ ...restingChip, color: "var(--accent-ink)", background: "var(--accent-tint)" }}
+					onClick={onClearFilters}
+					// No chip background, so that it does not read as a selected status.
+					style={{ ...restingChip, color: "var(--accent-ink)", background: "none" }}
 				>
-					Clear
+					Clear filters
 				</button>
 			)}
 		</div>

@@ -7,6 +7,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { SettingsLayout } from "./components/layout/SettingsLayout";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
 import { ApiKeys } from "./pages/ApiKeys";
+import { Attributes } from "./pages/Attributes";
 import { SignIn } from "./pages/auth/SignIn";
 import { SignUp } from "./pages/auth/SignUp";
 import { OrganizationSettings } from "./pages/OrganizationSettings";
@@ -70,6 +71,7 @@ export default function App() {
 				<Route path="/" element={<RunsList />} />
 				<Route path="/runs/:id" element={<RunDetail />} />
 				<Route path="/schedules" element={<SchedulesList />} />
+				<Route path="/attributes" element={<Attributes />} />
 
 				{iam.dashboard ? (
 					<Route path="/settings" element={<SettingsLayout />}>

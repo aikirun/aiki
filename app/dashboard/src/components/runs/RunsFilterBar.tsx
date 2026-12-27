@@ -23,6 +23,7 @@ interface RunsFilterBarProps {
 	onAttributeFieldsChange: (v: AttributeFilterField[]) => void;
 	selectedStatuses: WorkflowRunStatus[];
 	onSelectedStatusesChange: (v: WorkflowRunStatus[]) => void;
+	onClearFilters: (() => void) | undefined;
 }
 
 interface FilterInputProps {
@@ -63,6 +64,7 @@ export function RunsFilterBar({
 	onAttributeFieldsChange,
 	selectedStatuses,
 	onSelectedStatusesChange,
+	onClearFilters,
 }: RunsFilterBarProps) {
 	const [addedAttributeName, setAddedAttributeName] = useState<string | null>(null);
 	const { data: versionsData } = useWorkflowVersions(workflowFilter);
@@ -120,7 +122,7 @@ export function RunsFilterBar({
 			)}
 
 			{/* Row 4: Status chips */}
-			<StatusChips selected={selectedStatuses} onChange={onSelectedStatusesChange} />
+			<StatusChips selected={selectedStatuses} onChange={onSelectedStatusesChange} onClearFilters={onClearFilters} />
 		</div>
 	);
 }

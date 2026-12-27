@@ -115,6 +115,17 @@ export function RunsList() {
 		}
 	};
 
+	const hasFilters =
+		idFilter !== "" ||
+		referenceIdFilter !== "" ||
+		scheduleIdFilter !== "" ||
+		workflowFilter !== "" ||
+		attributeFields.length > 0 ||
+		selectedStatuses.length > 0;
+
+	// Pushed rather than replaced, so that the filters reset from the URL and Back brings them back.
+	const handleClearFilters = () => setSearchParams({});
+
 	// Build API request
 	const apiParams = useMemo(() => {
 		const filters: Record<string, unknown> = {};
@@ -202,6 +213,7 @@ export function RunsList() {
 					onAttributeFieldsChange={handleAttributesChange}
 					selectedStatuses={selectedStatuses}
 					onSelectedStatusesChange={handleStatusChange}
+					onClearFilters={hasFilters ? handleClearFilters : undefined}
 				/>
 			</div>
 
@@ -226,6 +238,16 @@ export function RunsList() {
 					>
 						{emptyMessage}
 					</p>
+					{hasFilters && !error && (
+						<button
+							type="button"
+							onClick={handleClearFilters}
+							style={{ ...btnSecondary(), marginTop: 18 }}
+							{...secondaryHover}
+						>
+							Clear filters
+						</button>
+					)}
 				</div>
 			) : (
 				<div className={LIST_ROWS} style={cardGrid}>

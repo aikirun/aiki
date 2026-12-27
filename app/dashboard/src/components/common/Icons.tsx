@@ -112,6 +112,19 @@ export function SearchIcon({ className = "w-4 h-4" }: IconProps) {
 	);
 }
 
+export function PencilIcon({ className = "w-4 h-4" }: IconProps) {
+	return (
+		<svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+			<path
+				strokeLinecap="round"
+				strokeLinejoin="round"
+				strokeWidth={2}
+				d="M15.232 5.232l3.536 3.536M4 20l.9-4.2L16.6 4.1a2.5 2.5 0 013.5 3.5L8.4 19.3 4 20z"
+			/>
+		</svg>
+	);
+}
+
 export function CopyIcon({ className = "w-4 h-4" }: IconProps) {
 	return (
 		<svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -1,7 +1,7 @@
-import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type ReactNode, type RefObject, useId, useRef } from "react";
 
 import { WarningIcon } from "./Icons";
+import { PopoverCard } from "./PopoverCard";
 import { btnSecondary } from "./ui";
 import { tint } from "../../constants/status-colors";
 
@@ -58,40 +58,6 @@ export function ConfirmPrompt({
 	);
 }
 
-const VIEWPORT_MARGIN_PX = 12;
-const TRIGGER_GAP_PX = 10;
-const NOTCH_INSET_PX = 16;
-
-interface CardPlacement {
-	side: "below" | "above";
-	topPx: number;
-	leftPx: number;
-	notchLeftPx: number;
-}
-
-function clamp(value: number, min: number, max: number): number {
-	return Math.min(Math.max(value, min), max);
-}
-
-function placeCard(trigger: DOMRect, cardWidthPx: number, cardHeightPx: number): CardPlacement {
-	const viewportWidthPx = document.documentElement.clientWidth;
-	const viewportHeightPx = document.documentElement.clientHeight;
-	// With the right edges lined up, the confirm button in the card's corner sits under the trigger.
-	const leftPx = clamp(
-		trigger.right - cardWidthPx,
-		VIEWPORT_MARGIN_PX,
-		viewportWidthPx - VIEWPORT_MARGIN_PX - cardWidthPx
-	);
-	const notchLeftPx = clamp(trigger.left + trigger.width / 2 - leftPx, NOTCH_INSET_PX, cardWidthPx - NOTCH_INSET_PX);
-	const belowTopPx = trigger.bottom + TRIGGER_GAP_PX;
-	const aboveTopPx = trigger.top - TRIGGER_GAP_PX - cardHeightPx;
-	const fitsBelow = belowTopPx + cardHeightPx <= viewportHeightPx - VIEWPORT_MARGIN_PX;
-	if (fitsBelow || aboveTopPx < VIEWPORT_MARGIN_PX) {
-		return { side: "below", topPx: belowTopPx, leftPx, notchLeftPx };
-	}
-	return { side: "above", topPx: aboveTopPx, leftPx, notchLeftPx };
-}
-
 interface ConfirmCardProps {
 	triggerRef: RefObject<HTMLSpanElement>;
 	question: string;
@@ -111,38 +77,9 @@ function ConfirmCard({
 	onConfirm,
 	onCancel,
 }: ConfirmCardProps) {
-	const cardRef = useRef<HTMLDivElement>(null);
 	const cancelButtonRef = useRef<HTMLButtonElement>(null);
-	const [placement, setPlacement] = useState<CardPlacement | null>(null);
 	const questionId = useId();
 	const detailId = useId();
-
-	useLayoutEffect(() => {
-		const place = () => {
-			const trigger = triggerRef.current?.firstElementChild;
-			const card = cardRef.current;
-			if (!trigger || !card) {
-				return;
-			}
-			setPlacement(placeCard(trigger.getBoundingClientRect(), card.offsetWidth, card.offsetHeight));
-		};
-		place();
-		// The dashboard scrolls inside its main pane rather than the window. A capturing listener hears that scroll.
-		window.addEventListener("scroll", place, true);
-		window.addEventListener("resize", place);
-		return () => {
-			window.removeEventListener("scroll", place, true);
-			window.removeEventListener("resize", place);
-		};
-	}, [triggerRef]);
-
-	// The card stays hidden until it is placed, and a hidden button cannot take focus.
-	const isPlaced = placement !== null;
-	useEffect(() => {
-		if (isPlaced) {
-			cancelButtonRef.current?.focus({ preventScroll: true });
-		}
-	}, [isPlaced]);
 
 	const backOut = () => {
 		onCancel();
@@ -152,73 +89,18 @@ function ConfirmCard({
 		}
 	};
 
-	useEffect(() => {
-		const handlePointerDown = (event: PointerEvent) => {
-			if (!(event.target instanceof Node)) {
-				return;
-			}
-			if (cardRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) {
-				return;
-			}
-			onCancel();
-		};
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== "Escape") {
-				return;
-			}
-			onCancel();
-			const trigger = triggerRef.current?.firstElementChild;
-			if (trigger instanceof HTMLElement) {
-				trigger.focus({ preventScroll: true });
-			}
-		};
-		document.addEventListener("pointerdown", handlePointerDown);
-		document.addEventListener("keydown", handleKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", handlePointerDown);
-			document.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [triggerRef, onCancel]);
-
-	const notchBorder = "1px solid var(--b0)";
-
-	return createPortal(
-		<div
-			ref={cardRef}
+	return (
+		<PopoverCard
+			triggerRef={triggerRef}
+			// With the right edges lined up, the confirm button in the card's corner sits under the trigger.
+			alignment="right"
 			role="alertdialog"
-			aria-labelledby={questionId}
-			aria-describedby={detail === undefined ? undefined : detailId}
-			className="anim-in"
-			style={{
-				position: "fixed",
-				top: placement?.topPx ?? 0,
-				left: placement?.leftPx ?? 0,
-				visibility: placement ? "visible" : "hidden",
-				zIndex: 60,
-				width: `min(300px, calc(100vw - ${2 * VIEWPORT_MARGIN_PX}px))`,
-				background: "var(--s1)",
-				border: "1px solid var(--b0)",
-				borderRadius: "var(--r-panel)",
-				boxShadow: "0 20px 44px -18px rgba(23, 23, 26, 0.32), 0 2px 6px var(--shadow)",
-				padding: "14px 14px 12px",
-			}}
+			labelledBy={questionId}
+			describedBy={detail === undefined ? undefined : detailId}
+			initialFocusRef={cancelButtonRef}
+			onEscape={backOut}
+			onClickOutside={onCancel}
 		>
-			{placement && (
-				<div
-					aria-hidden="true"
-					style={{
-						position: "absolute",
-						left: placement.notchLeftPx - 5,
-						width: 10,
-						height: 10,
-						background: "var(--s1)",
-						transform: "rotate(45deg)",
-						...(placement.side === "below"
-							? { top: -6, borderLeft: notchBorder, borderTop: notchBorder }
-							: { bottom: -6, borderRight: notchBorder, borderBottom: notchBorder }),
-					}}
-				/>
-			)}
 			<div style={{ display: "flex", gap: 11 }}>
 				<div
 					style={{
@@ -273,7 +155,6 @@ function ConfirmCard({
 					{confirmLabel}
 				</button>
 			</div>
-		</div>,
-		document.body
+		</PopoverCard>
 	);
 }
