@@ -12,7 +12,7 @@ import type { WorkflowRunAttributeValues } from "../infra/db/types/workflow-run-
 import { getAttributeColumn, isValidAttributeName, MAX_ATTRIBUTES_PER_REQUEST } from "../lib/attribute";
 import type { NamespaceRequestContext } from "../middleware/context";
 
-const MAX_TEXT_VALUE_LENGTH = 256;
+const MAX_STRING_VALUE_LENGTH = 256;
 
 export interface WorkflowRunAttributeServiceDeps {
 	repos: Repositories;
@@ -53,7 +53,7 @@ export const createWorkflowRunAttributeService = ({ repos }: WorkflowRunAttribut
 		const attributes: Attribute[] = [];
 		for (const { name, type, columnNumber } of definitions) {
 			switch (type) {
-				case "text": {
+				case "string": {
 					const value = values[getAttributeColumn(type, columnNumber)];
 					if (value !== null) {
 						attributes.push({ name, type, value });
@@ -142,13 +142,18 @@ async function validateAndBuildAttributeValuesInTx(
 			definition.status satisfies "active";
 			const { type, columnNumber } = definition;
 			switch (type) {
-				case "text":
+				case "string":
 					if (typeof value !== "string") {
 						rejections.push({ reason: "wrong_type", name, definedType: type, valueType: describeValueType(value) });
-					} else if (value.length > MAX_TEXT_VALUE_LENGTH) {
-						rejections.push({ reason: "text_too_long", name, length: value.length, maxLength: MAX_TEXT_VALUE_LENGTH });
+					} else if (value.length > MAX_STRING_VALUE_LENGTH) {
+						rejections.push({
+							reason: "string_too_long",
+							name,
+							length: value.length,
+							maxLength: MAX_STRING_VALUE_LENGTH,
+						});
 					} else if (value.includes("\0")) {
-						rejections.push({ reason: "text_contains_nul", name });
+						rejections.push({ reason: "string_contains_nul", name });
 					} else {
 						values[getAttributeColumn(type, columnNumber)] = value;
 					}

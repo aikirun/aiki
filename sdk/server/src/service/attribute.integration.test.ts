@@ -25,13 +25,13 @@ describe("AttributeService activateAttributes", () => {
 			await attributeService.activateAttributes(context, {
 				attributes: [
 					{ name: "reviewed", type: "boolean" },
-					{ name: "customer", type: "text" },
+					{ name: "customer", type: "string" },
 				],
 			});
 
 			expect(await attributeService.listAttributes(context, {})).toEqual({
 				attributes: [
-					expect.objectContaining({ name: "customer", type: "text", status: "active" }),
+					expect.objectContaining({ name: "customer", type: "string", status: "active" }),
 					expect.objectContaining({ name: "reviewed", type: "boolean", status: "active" }),
 				],
 			});
@@ -40,11 +40,11 @@ describe("AttributeService activateAttributes", () => {
 	test("changes nothing for a name that is already active", () =>
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			const definition = await repos.attributeDefinition.getByName(context.namespaceId, "customer");
 
 			await withFakeClock(Date.now() + ONE_HOUR_MS, () =>
-				attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] })
+				attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] })
 			);
 
 			expect(definition).toEqual(expect.objectContaining({ status: "active" }));
@@ -54,13 +54,13 @@ describe("AttributeService activateAttributes", () => {
 	test("makes an inactive name active again, beside a name it adds", () =>
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			await attributeService.deactivateAttribute(context, "customer");
 
 			await attributeService.activateAttributes(context, {
 				attributes: [
-					{ name: "customer", type: "text" },
-					{ name: "region", type: "text" },
+					{ name: "customer", type: "string" },
+					{ name: "region", type: "string" },
 				],
 			});
 
@@ -77,8 +77,8 @@ describe("AttributeService activateAttributes", () => {
 			const attributeService = createAttributeService({ repos });
 			await attributeService.activateAttributes(context, {
 				attributes: [
-					{ name: "customer", type: "text" },
-					{ name: "region", type: "text" },
+					{ name: "customer", type: "string" },
+					{ name: "region", type: "string" },
 					{ name: "reviewed", type: "boolean" },
 				],
 			});
@@ -88,18 +88,18 @@ describe("AttributeService activateAttributes", () => {
 			await expect(
 				attributeService.activateAttributes(context, {
 					attributes: [
-						{ name: "channel", type: "text" },
+						{ name: "channel", type: "string" },
 						{ name: "customer", type: "boolean" },
-						{ name: "region", type: "text" },
-						{ name: "reviewed", type: "text" },
+						{ name: "region", type: "string" },
+						{ name: "reviewed", type: "string" },
 					],
 				})
 			).rejects.toMatchObject({
 				code: "ATTRIBUTE_TYPE_CONFLICT",
 				status: 409,
 				conflicts: expect.arrayContaining([
-					{ name: "customer", definedType: "text", requestedType: "boolean" },
-					{ name: "reviewed", definedType: "boolean", requestedType: "text" },
+					{ name: "customer", definedType: "string", requestedType: "boolean" },
+					{ name: "reviewed", definedType: "boolean", requestedType: "string" },
 				]),
 			});
 
@@ -123,10 +123,10 @@ describe("AttributeService activateAttributes", () => {
 				attributes: [{ name: "customer", type: "boolean" }],
 			});
 
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 
 			expect(await repos.attributeDefinition.getByName(context.namespaceId, "customer")).toEqual(
-				expect.objectContaining({ type: "text", status: "active" })
+				expect.objectContaining({ type: "string", status: "active" })
 			);
 		}));
 
@@ -134,7 +134,7 @@ describe("AttributeService activateAttributes", () => {
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
 			await attributeService.activateAttributes(context, {
-				attributes: Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, type: "text" as const })),
+				attributes: Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, type: "string" as const })),
 			});
 			await attributeService.deactivateAttribute(context, "label-8");
 			const listed = await attributeService.listAttributes(context, {});
@@ -142,10 +142,10 @@ describe("AttributeService activateAttributes", () => {
 			await expect(
 				attributeService.activateAttributes(context, {
 					attributes: [
-						{ name: "customer", type: "text" },
-						{ name: "label-0", type: "text" },
-						{ name: "label-8", type: "text" },
-						{ name: "region", type: "text" },
+						{ name: "customer", type: "string" },
+						{ name: "label-0", type: "string" },
+						{ name: "label-8", type: "string" },
+						{ name: "region", type: "string" },
 						{ name: "reviewed", type: "boolean" },
 					],
 				})
@@ -153,8 +153,8 @@ describe("AttributeService activateAttributes", () => {
 				code: "ATTRIBUTE_LIMIT_EXCEEDED",
 				status: 409,
 				message:
-					'Cannot activate "customer", "region": a namespace can have at most 10 text attributes, including inactive ones, and this one has room for 1 more.',
-				excesses: [{ type: "text", names: ["customer", "region"], remainingCount: 1, maxCount: 10 }],
+					'Cannot activate "customer", "region": a namespace can have at most 10 string attributes, including inactive ones, and this one has room for 1 more.',
+				excesses: [{ type: "string", names: ["customer", "region"], remainingCount: 1, maxCount: 10 }],
 			});
 
 			expect(await attributeService.listAttributes(context, {})).toEqual(listed);
@@ -165,7 +165,7 @@ describe("AttributeService activateAttributes", () => {
 			const attributeService = createAttributeService({ repos });
 			const attributes = [
 				...Array.from({ length: 3 }, (_, index) => ({ name: `flag-${index}`, type: "boolean" as const })),
-				...Array.from({ length: 10 }, (_, index) => ({ name: `label-${index}`, type: "text" as const })),
+				...Array.from({ length: 10 }, (_, index) => ({ name: `label-${index}`, type: "string" as const })),
 			];
 			await attributeService.activateAttributes(context, { attributes });
 			await attributeService.deactivateAttribute(context, "label-4");
@@ -180,14 +180,14 @@ describe("AttributeService activateAttributes", () => {
 	test("keeps the time a name was first activated when it is activated again", () =>
 		withHarness(async ({ context, db, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			await attributeService.deactivateAttribute(context, "customer");
 			await setAttributeDefinitionsCreatedAt(db, 1 as TimestampMs);
 
 			await attributeService.activateAttributes(context, {
 				attributes: [
-					{ name: "customer", type: "text" },
-					{ name: "region", type: "text" },
+					{ name: "customer", type: "string" },
+					{ name: "region", type: "string" },
 				],
 			});
 
@@ -195,10 +195,10 @@ describe("AttributeService activateAttributes", () => {
 			expect(region?.createdAt).toBeGreaterThan(1);
 			expect(await attributeService.listAttributes(context, {})).toEqual({
 				attributes: [
-					{ name: "customer", type: "text", status: "active", createdAt: 1, updatedAt: region?.createdAt },
+					{ name: "customer", type: "string", status: "active", createdAt: 1, updatedAt: region?.createdAt },
 					{
 						name: "region",
-						type: "text",
+						type: "string",
 						status: "active",
 						createdAt: region?.createdAt,
 						updatedAt: region?.createdAt,
@@ -210,7 +210,7 @@ describe("AttributeService activateAttributes", () => {
 	for (const { title, secondaryType, expectedSecondaryOutcome, expectedNames } of [
 		{
 			title: "of the same type, and both succeed",
-			secondaryType: "text" as const,
+			secondaryType: "string" as const,
 			expectedSecondaryOutcome: { status: "fulfilled", value: undefined },
 			expectedNames: ["channel", "customer"],
 		},
@@ -250,13 +250,13 @@ describe("AttributeService activateAttributes", () => {
 						// The first activation adds the name and stays open. It is committed only after
 						// the second has started adding its own names.
 						const primaryActivation = createAttributeService({ repos: primary.repos }).activateAttributes(context, {
-							attributes: [{ name: "customer", type: "text" }],
+							attributes: [{ name: "customer", type: "string" }],
 						});
 						await primary.workDone.wait();
 						const secondaryActivation = Promise.allSettled([
 							secondaryService.activateAttributes(context, {
 								attributes: [
-									{ name: "channel", type: "text" },
+									{ name: "channel", type: "string" },
 									{ name: "customer", type: secondaryType },
 								],
 							}),
@@ -276,7 +276,7 @@ describe("AttributeService activateAttributes", () => {
 
 	for (const { title, existingAttributes } of [
 		{ title: "a new namespace", existingAttributes: [] },
-		{ title: "a namespace that has attributes", existingAttributes: [{ name: "channel", type: "text" as const }] },
+		{ title: "a namespace that has attributes", existingAttributes: [{ name: "channel", type: "string" as const }] },
 	]) {
 		test.skipIf(!allowsConcurrentWriteTransactions())(
 			`keeps the names of both of two activations at the same moment in ${title}`,
@@ -309,7 +309,7 @@ describe("AttributeService activateAttributes", () => {
 						});
 						const primaryActivation = primaryService.activateAttributes(context, {
 							attributes: [
-								{ name: "customer", type: "text" },
+								{ name: "customer", type: "string" },
 								{ name: "reviewed", type: "boolean" },
 							],
 						});
@@ -317,7 +317,7 @@ describe("AttributeService activateAttributes", () => {
 						const secondaryActivation = createAttributeService({ repos: secondaryRepos }).activateAttributes(context, {
 							attributes: [
 								{ name: "approved", type: "boolean" },
-								{ name: "region", type: "text" },
+								{ name: "region", type: "string" },
 							],
 						});
 						const settledBeforePrimary = await settleWithin(secondaryActivation, 100);
@@ -330,8 +330,8 @@ describe("AttributeService activateAttributes", () => {
 						expect(attributes.map(({ name, type }) => ({ name, type }))).toEqual([
 							{ name: "approved", type: "boolean" },
 							...existingAttributes,
-							{ name: "customer", type: "text" },
-							{ name: "region", type: "text" },
+							{ name: "customer", type: "string" },
+							{ name: "region", type: "string" },
 							{ name: "reviewed", type: "boolean" },
 						]);
 					})
@@ -345,14 +345,14 @@ describe("AttributeService activateAttributes", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const attributeService = createAttributeService({ repos });
-					await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+					await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 					await attributeService.deactivateAttribute(context, "customer");
 
 					const held = holdTransactionsOpen(repos);
 					const deletion = createAttributeService({ repos: held.repos }).deleteAttribute(context, "customer");
 					await held.workDone.wait();
 					const activation = createAttributeService({ repos: secondaryRepos }).activateAttributes(context, {
-						attributes: [{ name: "customer", type: "text" }],
+						attributes: [{ name: "customer", type: "string" }],
 					});
 					const settledBeforeCommit = await settleWithin(activation, 100);
 
@@ -361,7 +361,7 @@ describe("AttributeService activateAttributes", () => {
 					await activation;
 					expect(settledBeforeCommit).toBe(false);
 					expect(await attributeService.listAttributes(context, {})).toEqual({
-						attributes: [expect.objectContaining({ name: "customer", type: "text", status: "active" })],
+						attributes: [expect.objectContaining({ name: "customer", type: "string", status: "active" })],
 					});
 				})
 			)
@@ -372,7 +372,7 @@ describe("AttributeService deactivateAttribute", () => {
 	test("makes an active name inactive", () =>
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 
 			await attributeService.deactivateAttribute(context, "customer");
 
@@ -384,7 +384,7 @@ describe("AttributeService deactivateAttribute", () => {
 	test("changes nothing when the name is already inactive", () =>
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			await attributeService.deactivateAttribute(context, "customer");
 			const definition = await repos.attributeDefinition.getByName(context.namespaceId, "customer");
 
@@ -416,7 +416,7 @@ describe("AttributeService deactivateAttribute", () => {
 		withHarness(async ({ context, repos }) => {
 			const activateCustomer = () =>
 				createAttributeService({ repos }).activateAttributes(context, {
-					attributes: [{ name: "customer", type: "text" }],
+					attributes: [{ name: "customer", type: "string" }],
 				});
 			const attributeService = createAttributeService({
 				repos: {
@@ -450,10 +450,10 @@ describe("AttributeService deleteAttribute", () => {
 
 			await attributeService.deleteAttribute(context, "customer");
 
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 
 			expect(await repos.attributeDefinition.getByName(context.namespaceId, "customer")).toEqual(
-				expect.objectContaining({ type: "text", status: "active" })
+				expect.objectContaining({ type: "string", status: "active" })
 			);
 		}));
 
@@ -479,7 +479,7 @@ describe("AttributeService deleteAttribute", () => {
 		withHarness(async ({ context, publisher, repos }) => {
 			const attributeService = createAttributeService({ repos });
 			const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			const { runId } = await seedCompletedRun({ namespaceRequestContext: context, publisher, repos });
 			await workflowRunAttributeService.setAttributes(context, {
 				id: runId,
@@ -506,7 +506,7 @@ describe("AttributeService deleteAttribute", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					await createAttributeService({ repos }).activateAttributes(context, {
-						attributes: [{ name: "customer", type: "text" }],
+						attributes: [{ name: "customer", type: "string" }],
 					});
 					const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos });
 
@@ -536,7 +536,7 @@ describe("AttributeService deleteAttribute", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const attributeService = createAttributeService({ repos });
-					await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+					await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 					const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos });
 					await createWorkflowRunAttributeService({ repos }).setAttributes(context, {
 						id: runId,
@@ -571,9 +571,9 @@ describe("AttributeService listAttributes", () => {
 			await attributeService.activateAttributes(context, {
 				attributes: [
 					{ name: "reviewed", type: "boolean" },
-					{ name: "customer", type: "text" },
-					{ name: "region", type: "text" },
-					{ name: "channel", type: "text" },
+					{ name: "customer", type: "string" },
+					{ name: "region", type: "string" },
+					{ name: "channel", type: "string" },
 				],
 			});
 
@@ -589,9 +589,9 @@ describe("AttributeService listAttributes", () => {
 	test("leaves out other namespaces' names", () =>
 		withHarness(async ({ context, repos }) => {
 			const attributeService = createAttributeService({ repos });
-			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "text" }] });
+			await attributeService.activateAttributes(context, { attributes: [{ name: "customer", type: "string" }] });
 			await attributeService.activateAttributes(namespaceRequestContextFactory.build(), {
-				attributes: [{ name: "region", type: "text" }],
+				attributes: [{ name: "region", type: "string" }],
 			});
 
 			expect(await attributeService.listAttributes(context, {})).toEqual({

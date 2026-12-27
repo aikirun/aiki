@@ -1,8 +1,8 @@
-export const ATTRIBUTE_TYPES = ["text", "boolean"] as const;
+export const ATTRIBUTE_TYPES = ["string", "boolean"] as const;
 export type AttributeType = (typeof ATTRIBUTE_TYPES)[number];
 
 export interface AttributeValueByType {
-	text: string;
+	string: string;
 	boolean: boolean;
 }
 

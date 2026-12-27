@@ -527,7 +527,7 @@ describe("workflowRunHandle", () => {
 				const record = runningWorkflowRunRecordFactory.build();
 				const handle = workflowRunHandle(client, record);
 				const runAttributes = [
-					{ name: "customer", type: "text" as const, value: "abc" },
+					{ name: "customer", type: "string" as const, value: "abc" },
 					{ name: "reviewed", type: "boolean" as const, value: false },
 				];
 

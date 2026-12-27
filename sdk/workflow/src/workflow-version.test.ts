@@ -1395,8 +1395,8 @@ describe("creating a workflow run", () => {
 						return `Hello ${name}`;
 					},
 				});
-				const sharedAttributes = attributes({ customer: "text", region: "text" });
-				const orderAttributes = attributes({ customer: "text", reviewed: "boolean" });
+				const sharedAttributes = attributes({ customer: "string", region: "string" });
+				const orderAttributes = attributes({ customer: "string", reviewed: "boolean" });
 				const newRunRecord = runningWorkflowRunRecordFactory.build();
 
 				client.api.workflowRun.createV1.once(
@@ -1824,7 +1824,7 @@ describe("creating a workflow run", () => {
 				client.api.workflowRun.getByIdV1.once({ id: childRunRecord.id }, { run: childRunRecord });
 
 				await childWorkflow
-					.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" }))
+					.with("attributes", attributes({ customer: "string" }).from({ customer: "abc" }))
 					.startAsChild(parentRun, "payload");
 			}));
 
@@ -1849,7 +1849,7 @@ describe("creating a workflow run", () => {
 
 				await expect(
 					childWorkflow
-						.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" }))
+						.with("attributes", attributes({ customer: "string" }).from({ customer: "abc" }))
 						.startAsChild(parentRun, "payload")
 				).rejects.toMatchObject({
 					name: "AttributesRejectedError",

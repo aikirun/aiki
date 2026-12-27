@@ -2,7 +2,7 @@ import { type } from "arktype";
 
 import { ATTRIBUTE_NAME_PATTERN, MAX_ATTRIBUTES_PER_REQUEST } from "../../lib/attribute";
 
-export const attributeTypeSchema = type("'text' | 'boolean'");
+export const attributeTypeSchema = type("'string' | 'boolean'");
 
 export const attributeDefinitionStatusSchema = type("'active' | 'inactive'");
 
@@ -35,7 +35,7 @@ export const attributeEntriesSchema = type({ name: "string", "value?": "unknown"
 
 export const attributeNamesSchema = type("string").array().atMostLength(MAX_ATTRIBUTES_PER_REQUEST);
 
-export const attributeSchema = type({ name: "string > 0", type: "'text'", value: "string" }).or({
+export const attributeSchema = type({ name: "string > 0", type: "'string'", value: "string" }).or({
 	name: "string > 0",
 	type: "'boolean'",
 	value: "boolean",

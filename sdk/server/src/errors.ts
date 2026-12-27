@@ -217,8 +217,8 @@ export type AttributeRejection =
 	| { reason: "not_found"; name: string }
 	| { reason: "inactive"; name: string }
 	| { reason: "wrong_type"; name: string; definedType: AttributeType; valueType: string }
-	| { reason: "text_too_long"; name: string; length: number; maxLength: number }
-	| { reason: "text_contains_nul"; name: string }
+	| { reason: "string_too_long"; name: string; length: number; maxLength: number }
+	| { reason: "string_contains_nul"; name: string }
 	| { reason: "repeated"; name: string }
 	| { reason: "too_many_in_request"; count: number; maxCount: number };
 
@@ -243,9 +243,9 @@ function describeAttributeRejection(rejection: AttributeRejection): string {
 			return `${rejection.name} is inactive`;
 		case "wrong_type":
 			return `${rejection.name} is ${rejection.definedType}, but its value is ${rejection.valueType}`;
-		case "text_too_long":
+		case "string_too_long":
 			return `${rejection.name} is ${rejection.length} characters long, the maximum is ${rejection.maxLength}`;
-		case "text_contains_nul":
+		case "string_contains_nul":
 			return `${rejection.name} contains a NUL character`;
 		case "repeated":
 			return `${rejection.name} is given more than once`;

@@ -6,14 +6,14 @@ import { attributes } from "./attributes";
 import type { WorkflowRunHandle } from "./run/handle/workflow-run";
 import { workflow } from "./workflow";
 
-const orderAttributes = attributes({ customer: "text", reviewed: "boolean" });
+const orderAttributes = attributes({ customer: "string", reviewed: "boolean" });
 
 describe("attributes", () => {
 	test("activate sends the whole group as a list", () =>
 		withFakeClient(async (client) => {
 			client.api.attribute.activateV1.once({
 				attributes: [
-					{ name: "customer", type: "text" },
+					{ name: "customer", type: "string" },
 					{ name: "reviewed", type: "boolean" },
 				],
 			});
@@ -62,8 +62,8 @@ describe("attributes", () => {
 				{ id: "run-1" },
 				{
 					attributes: [
-						{ name: "customer", type: "text", value: "abc" },
-						{ name: "region", type: "text", value: "eu" },
+						{ name: "customer", type: "string", value: "abc" },
+						{ name: "region", type: "string", value: "eu" },
 					],
 				}
 			);
@@ -83,7 +83,7 @@ describe("attributes", () => {
 			);
 
 			await expect(orderAttributes.run.get(client, "run-1")).rejects.toThrow(
-				"Attribute customer is boolean, but the group defines it as text"
+				"Attribute customer is boolean, but the group defines it as string"
 			);
 		}));
 
@@ -100,7 +100,7 @@ async function _onlyCheckedValuesAreAccepted(client: Client<null>, handle: Workf
 
 	// @ts-expect-error custmer is not in the group
 	orderAttributes.from({ custmer: "abc" });
-	// @ts-expect-error customer is text
+	// @ts-expect-error customer is a string
 	orderAttributes.from({ customer: true });
 	// @ts-expect-error not made by from
 	orderV1.with("attributes", { customer: "abc" });

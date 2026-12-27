@@ -107,7 +107,7 @@ async function activateAttributesInTx(
 	);
 
 	const conflicts: AttributeTypeConflict[] = [];
-	const newNamesByType: Record<AttributeType, string[]> = { text: [], boolean: [] };
+	const newNamesByType: Record<AttributeType, string[]> = { string: [], boolean: [] };
 	const entriesToActivate: { id: string; type: AttributeType; columnNumber: number; name: string }[] = [];
 	for (const { name, type } of attributeEntries) {
 		const definition = definitionByName.get(name);

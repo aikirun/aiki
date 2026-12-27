@@ -8,7 +8,7 @@ describe("attributeActivateEntriesSchema", () => {
 
 	for (const name of ["Customer", "a", "order.line_item-2", longestName]) {
 		test(`accepts the name ${name}`, () => {
-			const entries = [{ name, type: "text" }];
+			const entries = [{ name, type: "string" }];
 
 			expect(attributeActivateEntriesSchema(entries)).toEqual(entries);
 		});
@@ -17,8 +17,8 @@ describe("attributeActivateEntriesSchema", () => {
 	for (const name of ["customer ", "customer\n", "1st", "café", `${longestName}a`]) {
 		test(`rejects the name ${JSON.stringify(name)}, saying what a name can be`, () => {
 			const result = attributeActivateEntriesSchema([
-				{ name: "region", type: "text" },
-				{ name, type: "text" },
+				{ name: "region", type: "string" },
+				{ name, type: "string" },
 			]);
 
 			expect(result).toBeInstanceOf(type.errors);
@@ -28,11 +28,11 @@ describe("attributeActivateEntriesSchema", () => {
 		});
 	}
 
-	for (const repeatedType of ["text", "boolean"]) {
-		test(`rejects a text attribute's name repeated as ${repeatedType}, naming it`, () => {
+	for (const repeatedType of ["string", "boolean"]) {
+		test(`rejects a string attribute's name repeated as ${repeatedType}, naming it`, () => {
 			const result = attributeActivateEntriesSchema([
-				{ name: "customer", type: "text" },
-				{ name: "region", type: "text" },
+				{ name: "customer", type: "string" },
+				{ name: "region", type: "string" },
 				{ name: "customer", type: repeatedType },
 			]);
 
@@ -42,10 +42,10 @@ describe("attributeActivateEntriesSchema", () => {
 	}
 
 	test("accepts 13 names and rejects 14", () => {
-		const entries = Array.from({ length: 13 }, (_, index) => ({ name: `label-${index}`, type: "text" }));
+		const entries = Array.from({ length: 13 }, (_, index) => ({ name: `label-${index}`, type: "string" }));
 
 		expect(attributeActivateEntriesSchema(entries)).toEqual(entries);
-		expect(attributeActivateEntriesSchema([...entries, { name: "label-13", type: "text" }])).toBeInstanceOf(
+		expect(attributeActivateEntriesSchema([...entries, { name: "label-13", type: "string" }])).toBeInstanceOf(
 			type.errors
 		);
 	});

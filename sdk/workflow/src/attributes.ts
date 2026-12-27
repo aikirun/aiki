@@ -69,7 +69,7 @@ export interface AttributeGroup<Types extends Record<string, AttributeType>> {
  * @example
  * ```typescript
  * const orderAttributes = attributes({
- *   customer: "text",
+ *   customer: "string",
  *   reviewed: "boolean",
  * });
  *

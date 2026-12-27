@@ -466,7 +466,7 @@ async function _startConfiguredWorkflowIsNotSchedulable(client: Client<null>) {
 	await schedule({ type: "interval", every: { seconds: 1 } }).activate(
 		client,
 		// @ts-expect-error a schedule cannot set attributes on the runs it creates yet
-		syncInventoryWorkflow.with("attributes", attributes({ customer: "text" }).from({ customer: "abc" })),
+		syncInventoryWorkflow.with("attributes", attributes({ customer: "string" }).from({ customer: "abc" })),
 		{ warehouseId: "wh-1" }
 	);
 

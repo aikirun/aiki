@@ -18,7 +18,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 	test("replaces a value the run has and leaves its other attributes alone, without moving the run's revision", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
 			const { runId, revisionWhenScheduled } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
@@ -33,7 +33,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			await service.setAttributes(context, { id: runId, attributes: [{ name: "reviewed", value: true }] });
 
 			expect(await service.getAttributes(context, runId)).toEqual([
-				{ name: "customer", type: "text", value: "abc" },
+				{ name: "customer", type: "string", value: "abc" },
 				{ name: "reviewed", type: "boolean", value: true },
 			]);
 			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(
@@ -56,10 +56,10 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 	test("sets none of the attributes when some are rejected, and says why each one was", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
-			await seedInactiveAttribute(deps, { name: "region", type: "text" });
-			await seedActiveAttribute({ repos }, { name: "channel", type: "text" });
+			await seedInactiveAttribute(deps, { name: "region", type: "string" });
+			await seedActiveAttribute({ repos }, { name: "channel", type: "string" });
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
 
@@ -83,11 +83,11 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			expect(await service.getAttributes(context, runId)).toEqual([]);
 		}));
 
-	test("rejects a value that is neither text nor boolean, and one that is missing", () =>
+	test("rejects a value that is neither string nor boolean, and one that is missing", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			for (const name of ["channel", "customer", "label", "region"]) {
-				await seedActiveAttribute(deps, { name, type: "text" });
+				await seedActiveAttribute(deps, { name, type: "string" });
 			}
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
@@ -105,7 +105,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			).rejects.toMatchObject({
 				code: "ATTRIBUTES_REJECTED",
 				message:
-					"Attributes were rejected: channel is text, but its value is null; customer is text, but its value is number; label is text, but its value is object; region is text, but its value is undefined",
+					"Attributes were rejected: channel is string, but its value is null; customer is string, but its value is number; label is string, but its value is object; region is string, but its value is undefined",
 			});
 		}));
 
@@ -122,17 +122,17 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			});
 		}));
 
-	test("accepts a request with 13 attributes, one of them a text of 256 characters", () =>
+	test("accepts a request with 13 attributes, one of them a string of 256 characters", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			const attributes: AttributeEntry[] = [{ name: "customer", value: "a".repeat(256) }];
-			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			for (let index = 0; index < 3; index++) {
 				await seedActiveAttribute(deps, { name: `flag-${index}`, type: "boolean" });
 				attributes.push({ name: `flag-${index}`, value: true });
 			}
 			for (let index = 0; index < 9; index++) {
-				await seedActiveAttribute(deps, { name: `label-${index}`, type: "text" });
+				await seedActiveAttribute(deps, { name: `label-${index}`, type: "string" });
 				attributes.push({ name: `label-${index}`, value: `value-${index}` });
 			}
 			const { runId } = await seedScheduledRun(deps);
@@ -161,11 +161,11 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			});
 		}));
 
-	test("rejects a text that is too long or contains NUL, and an attribute given twice even with the same value", () =>
+	test("rejects a string that is too long or contains NUL, and an attribute given twice even with the same value", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			for (const name of ["channel", "customer", "region"]) {
-				await seedActiveAttribute(deps, { name, type: "text" });
+				await seedActiveAttribute(deps, { name, type: "string" });
 			}
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
@@ -193,7 +193,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			const attributeService = createAttributeService({ repos });
-			const customer = await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			const customer = await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
@@ -207,7 +207,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			await service.removeAttributes(context, { id: runId, names: ["customer"] });
 			await attributeService.deleteAttribute(context, "customer");
 
-			const region = await seedActiveAttribute(deps, { name: "region", type: "text" });
+			const region = await seedActiveAttribute(deps, { name: "region", type: "string" });
 
 			expect(region.columnNumber).toBe(customer.columnNumber);
 			expect(await service.getAttributes(context, runId)).toEqual([{ name: "reviewed", type: "boolean", value: true }]);
@@ -219,8 +219,8 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const deps = { namespaceRequestContext: context, repos };
-					await seedActiveAttribute(deps, { name: "customer", type: "text" });
-					await seedActiveAttribute(deps, { name: "region", type: "text" });
+					await seedActiveAttribute(deps, { name: "customer", type: "string" });
+					await seedActiveAttribute(deps, { name: "region", type: "string" });
 					const { runId } = await seedScheduledRun(deps);
 
 					const held = holdTransactionsOpen(repos);
@@ -239,8 +239,8 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 					await settingCustomer;
 					await settingRegion;
 					expect(await createWorkflowRunAttributeService({ repos }).getAttributes(context, runId)).toEqual([
-						{ name: "customer", type: "text", value: "abc" },
-						{ name: "region", type: "text", value: "eu" },
+						{ name: "customer", type: "string", value: "abc" },
+						{ name: "region", type: "string", value: "eu" },
 					]);
 				})
 			)
@@ -250,12 +250,12 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 		withHarness(async ({ context, repos }) =>
 			withRepos(async (secondaryRepos) => {
 				const deps = { namespaceRequestContext: context, repos };
-				await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				await seedActiveAttribute(deps, { name: "customer", type: "string" });
 				const { runId } = await seedScheduledRun(deps);
 
 				const held = holdTransactionsOpen(repos);
 				const activation = createAttributeService({ repos: held.repos }).activateAttributes(context, {
-					attributes: [{ name: "region", type: "text" }],
+					attributes: [{ name: "region", type: "string" }],
 				});
 				await held.workDone.wait();
 				const setting = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
@@ -282,10 +282,10 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 					withRepos(async (settingRepos) => {
 						const deps = { namespaceRequestContext: context, repos };
 						const { runId } = await seedScheduledRun(deps);
-						// "label" takes text column 1, which every activation locks first.
-						await seedActiveAttribute(deps, { name: "label", type: "text" });
-						await seedActiveAttribute(deps, { name: "region", type: "text" });
-						await seedActiveAttribute(deps, { name: "customer", type: "text" });
+						// "label" takes string column 1, which every activation locks first.
+						await seedActiveAttribute(deps, { name: "label", type: "string" });
+						await seedActiveAttribute(deps, { name: "region", type: "string" });
+						await seedActiveAttribute(deps, { name: "customer", type: "string" });
 						await seedInactiveAttribute(deps, { name: "approved", type: "boolean" });
 
 						const regionDelete = holdTransactionsOpen(regionDeleteRepos);
@@ -318,7 +318,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 							createAttributeService({ repos }).activateAttributes(context, {
 								attributes: [
 									{ name: "approved", type: "boolean" },
-									{ name: "channel", type: "text" },
+									{ name: "channel", type: "string" },
 								],
 							}),
 						]);
@@ -345,7 +345,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const deps = { namespaceRequestContext: context, repos };
-					await seedActiveAttribute(deps, { name: "customer", type: "text" });
+					await seedActiveAttribute(deps, { name: "customer", type: "string" });
 					const { runId } = await seedScheduledRun(deps);
 
 					const held = holdTransactionsOpen(repos);
@@ -380,9 +380,9 @@ describe("WorkflowRunAttributeService removeAttributes", () => {
 	test("removes the given attributes, inactive ones included, and ignores one the run does not have", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			await seedActiveAttribute(deps, { name: "channel", type: "text" });
-			await seedActiveAttribute(deps, { name: "customer", type: "text" });
-			await seedActiveAttribute(deps, { name: "region", type: "text" });
+			await seedActiveAttribute(deps, { name: "channel", type: "string" });
+			await seedActiveAttribute(deps, { name: "customer", type: "string" });
+			await seedActiveAttribute(deps, { name: "region", type: "string" });
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
 			await service.setAttributes(context, {
@@ -396,13 +396,13 @@ describe("WorkflowRunAttributeService removeAttributes", () => {
 
 			await service.removeAttributes(context, { id: runId, names: ["channel", "customer"] });
 
-			expect(await service.getAttributes(context, runId)).toEqual([{ name: "region", type: "text", value: "eu" }]);
+			expect(await service.getAttributes(context, runId)).toEqual([{ name: "region", type: "string", value: "eu" }]);
 		}));
 
 	test("removes nothing when an attribute does not exist, and says which one", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
 			await service.setAttributes(context, { id: runId, attributes: [{ name: "customer", value: "abc" }] });
@@ -414,7 +414,7 @@ describe("WorkflowRunAttributeService removeAttributes", () => {
 				message: "Attributes not found: custmer",
 			});
 
-			expect(await service.getAttributes(context, runId)).toEqual([{ name: "customer", type: "text", value: "abc" }]);
+			expect(await service.getAttributes(context, runId)).toEqual([{ name: "customer", type: "string", value: "abc" }]);
 		}));
 
 	test("does not find an attribute whose name breaks the name rule", () =>
@@ -433,7 +433,7 @@ describe("WorkflowRunAttributeService removeAttributes", () => {
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const deps = { namespaceRequestContext: context, repos };
-					await seedActiveAttribute(deps, { name: "customer", type: "text" });
+					await seedActiveAttribute(deps, { name: "customer", type: "string" });
 					const { runId } = await seedScheduledRun(deps);
 
 					const held = holdTransactionsOpen(repos);
@@ -474,7 +474,7 @@ describe("WorkflowRunAttributeService run lookup", () => {
 		test(`${name} does not find a run of another namespace`, () =>
 			withHarness(async ({ context, repos }) => {
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
-				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "text" });
+				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "string" });
 				const { runId } = await seedScheduledRun({ namespaceRequestContext: otherNamespaceContext, repos });
 				const service = createWorkflowRunAttributeService({ repos });
 

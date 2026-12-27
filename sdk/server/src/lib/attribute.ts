@@ -5,7 +5,18 @@ import type { AttributeDefinitionRow, NamedAttributeDefinitionRow } from "../inf
 
 /** Definitions store a position in these lists, so only add at the end, and never remove or reorder. */
 export const ATTRIBUTE_COLUMNS = {
-	text: ["text1", "text2", "text3", "text4", "text5", "text6", "text7", "text8", "text9", "text10"],
+	string: [
+		"string1",
+		"string2",
+		"string3",
+		"string4",
+		"string5",
+		"string6",
+		"string7",
+		"string8",
+		"string9",
+		"string10",
+	],
 	boolean: ["boolean1", "boolean2", "boolean3"],
 } as const satisfies Record<AttributeType, readonly string[]>;
 

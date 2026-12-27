@@ -16,14 +16,14 @@ describe("attribute definition repository", () => {
 	describe("getByName", () => {
 		test("finds a name in its namespace, and returns null from another namespace or for an unknown name", () =>
 			withHarness(async ({ context, repos }) => {
-				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "text" });
+				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "customer", type: "string" });
 				const otherNamespaceId = namespaceRequestContextFactory.build().namespaceId;
 
 				expect(await repos.attributeDefinition.getByName(context.namespaceId, "customer")).toEqual(
 					expect.objectContaining({
 						namespaceId: context.namespaceId,
 						name: "customer",
-						type: "text",
+						type: "string",
 						status: "active",
 					})
 				);
@@ -37,10 +37,10 @@ describe("attribute definition repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const customer = await seedActiveAttribute(
 					{ namespaceRequestContext: context, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
-				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "region", type: "text" });
-				await seedActiveAttribute({ repos }, { name: "customer", type: "text" });
+				await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "region", type: "string" });
+				await seedActiveAttribute({ repos }, { name: "customer", type: "string" });
 
 				expect(await repos.attributeDefinition.listByNames(context.namespaceId, ["customer", "reviewed"])).toEqual([
 					customer,
@@ -54,8 +54,8 @@ describe("attribute definition repository", () => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
 				const reviewed = await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
-				await seedActiveAttribute(deps, { name: "channel", type: "text" });
-				const region = await seedActiveAttribute(deps, { name: "region", type: "text" });
+				await seedActiveAttribute(deps, { name: "channel", type: "string" });
+				const region = await seedActiveAttribute(deps, { name: "region", type: "string" });
 
 				expect(
 					await repos.attributeDefinition.listNamed(namespaceId, { limit: 10, cursor: { name: "customer" } })
@@ -69,18 +69,18 @@ describe("attribute definition repository", () => {
 	describe("createIfMissing", () => {
 		test("adds the missing columns as free ones and leaves an existing one as it is", () =>
 			withHarness(async ({ context: { namespaceId }, repos }) => {
-				await repos.attributeDefinition.createIfMissing(namespaceId, [{ id: ulid(), type: "text", columnNumber: 1 }]);
+				await repos.attributeDefinition.createIfMissing(namespaceId, [{ id: ulid(), type: "string", columnNumber: 1 }]);
 				const existingColumns = await repos.attributeDefinition.list(namespaceId);
-				const secondTextColumn = { id: ulid(), type: "text" as const, columnNumber: 2 };
+				const secondStringColumn = { id: ulid(), type: "string" as const, columnNumber: 2 };
 
 				await repos.attributeDefinition.createIfMissing(namespaceId, [
-					secondTextColumn,
-					{ id: ulid(), type: "text", columnNumber: 1 },
+					secondStringColumn,
+					{ id: ulid(), type: "string", columnNumber: 1 },
 				]);
 
 				expect(await repos.attributeDefinition.list(namespaceId)).toEqual([
 					...existingColumns,
-					expect.objectContaining({ ...secondTextColumn, name: null, status: null }),
+					expect.objectContaining({ ...secondStringColumn, name: null, status: null }),
 				]);
 			}));
 	});
@@ -103,12 +103,12 @@ describe("attribute definition repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
-				const channel = await seedInactiveAttribute(deps, { name: "channel", type: "text" });
-				const customer = await seedInactiveAttribute(deps, { name: "customer", type: "text" });
+				const channel = await seedInactiveAttribute(deps, { name: "channel", type: "string" });
+				const customer = await seedInactiveAttribute(deps, { name: "customer", type: "string" });
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
 				const customerInOtherNamespace = await seedInactiveAttribute(
 					{ namespaceRequestContext: otherNamespaceContext, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 				const freeColumn = (await repos.attributeDefinition.list(namespaceId)).find(({ type }) => type === "boolean");
 				if (!freeColumn) {
@@ -117,7 +117,7 @@ describe("attribute definition repository", () => {
 
 				await repos.attributeDefinition.activate(namespaceId, [
 					{ id: freeColumn.id, type: "boolean", columnNumber: freeColumn.columnNumber, name: "reviewed" },
-					{ id: customer.id, type: "text", columnNumber: customer.columnNumber, name: "customer" },
+					{ id: customer.id, type: "string", columnNumber: customer.columnNumber, name: "customer" },
 				]);
 
 				expect(await repos.attributeDefinition.listNamed(namespaceId, { limit: 10 })).toEqual([
@@ -137,11 +137,11 @@ describe("attribute definition repository", () => {
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
 				const customer = await seedActiveAttribute(
 					{ namespaceRequestContext: context, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 				const customerInOtherNamespace = await seedActiveAttribute(
 					{ namespaceRequestContext: otherNamespaceContext, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 
 				await repos.attributeDefinition.deactivateByName(context.namespaceId, "customer");
@@ -158,7 +158,7 @@ describe("attribute definition repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const customer = await seedInactiveAttribute(
 					{ namespaceRequestContext: context, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 
 				await withFakeClock(Date.now() + ONE_HOUR_MS, () =>
@@ -176,11 +176,11 @@ describe("attribute definition repository", () => {
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
 				const customer = await seedActiveAttribute(
 					{ namespaceRequestContext: context, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 				const customerInOtherNamespace = await seedActiveAttribute(
 					{ namespaceRequestContext: otherNamespaceContext, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 
 				await repos.attributeDefinition.releaseColumnByName(namespaceId, "customer");

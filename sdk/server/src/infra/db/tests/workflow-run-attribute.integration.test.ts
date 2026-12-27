@@ -15,15 +15,15 @@ describe("workflow run attribute repository", () => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
 				const reviewed = await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
-				const customer = await seedActiveAttribute(deps, { name: "customer", type: "text" });
-				await seedActiveAttribute({ repos }, { name: "region", type: "text" });
+				const customer = await seedActiveAttribute(deps, { name: "customer", type: "string" });
+				await seedActiveAttribute({ repos }, { name: "region", type: "string" });
 				const { runId } = await seedScheduledRun(deps);
 				const { runId: otherRunId } = await seedScheduledRun(deps);
-				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { text1: "abc" } });
-				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: otherRunId, values: { text1: "xyz" } });
+				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
+				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: otherRunId, values: { string1: "xyz" } });
 
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runId)).toEqual({
-					values: expect.objectContaining({ text1: "abc", boolean1: null }),
+					values: expect.objectContaining({ string1: "abc", boolean1: null }),
 					definitions: [customer, reviewed],
 				});
 			}));
@@ -32,14 +32,14 @@ describe("workflow run attribute repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
-				const customer = await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				const customer = await seedActiveAttribute(deps, { name: "customer", type: "string" });
 				const { runId } = await seedScheduledRun(deps);
-				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { text1: "abc" } });
-				await repos.workflowRunAttribute.clearColumns(namespaceId, { workflowRunId: runId, columns: ["text1"] });
+				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
+				await repos.workflowRunAttribute.clearColumns(namespaceId, { workflowRunId: runId, columns: ["string1"] });
 
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runId)).toEqual({
 					values: Object.fromEntries(
-						[...ATTRIBUTE_COLUMNS.text, ...ATTRIBUTE_COLUMNS.boolean].map((column) => [column, null])
+						[...ATTRIBUTE_COLUMNS.string, ...ATTRIBUTE_COLUMNS.boolean].map((column) => [column, null])
 					),
 					definitions: [customer],
 				});
@@ -50,14 +50,14 @@ describe("workflow run attribute repository", () => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
 				const otherNamespaceContext = namespaceRequestContextFactory.build();
-				await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				await seedActiveAttribute(deps, { name: "customer", type: "string" });
 				await seedActiveAttribute(
 					{ namespaceRequestContext: otherNamespaceContext, repos },
-					{ name: "customer", type: "text" }
+					{ name: "customer", type: "string" }
 				);
 				const { runId } = await seedScheduledRun(deps);
 				const { runId: runIdWithoutAttributes } = await seedScheduledRun(deps);
-				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { text1: "abc" } });
+				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
 
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runIdWithoutAttributes)).toBeNull();
 				expect(
@@ -85,29 +85,29 @@ describe("workflow run attribute repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
-				await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				await seedActiveAttribute(deps, { name: "customer", type: "string" });
 				const { runId } = await seedScheduledRun(deps);
 				const { runId: otherRunId } = await seedScheduledRun(deps);
 				for (const id of [runId, otherRunId]) {
 					await repos.workflowRunAttribute.upsert(namespaceId, {
 						workflowRunId: id,
-						values: { text1: "abc", text10: "eu", boolean1: false },
+						values: { string1: "abc", string10: "eu", boolean1: false },
 					});
 				}
 
 				await repos.workflowRunAttribute.upsert(namespaceId, {
 					workflowRunId: runId,
-					values: { text1: "xyz", boolean1: true, boolean3: true },
+					values: { string1: "xyz", boolean1: true, boolean3: true },
 				});
 
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runId)).toEqual(
 					expect.objectContaining({
-						values: expect.objectContaining({ text1: "xyz", text10: "eu", boolean1: true, boolean3: true }),
+						values: expect.objectContaining({ string1: "xyz", string10: "eu", boolean1: true, boolean3: true }),
 					})
 				);
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, otherRunId)).toEqual(
 					expect.objectContaining({
-						values: expect.objectContaining({ text1: "abc", text10: "eu", boolean1: false, boolean3: null }),
+						values: expect.objectContaining({ string1: "abc", string10: "eu", boolean1: false, boolean3: null }),
 					})
 				);
 			}));
@@ -118,29 +118,29 @@ describe("workflow run attribute repository", () => {
 			withHarness(async ({ context, repos }) => {
 				const { namespaceId } = context;
 				const deps = { namespaceRequestContext: context, repos };
-				await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				await seedActiveAttribute(deps, { name: "customer", type: "string" });
 				const { runId } = await seedScheduledRun(deps);
 				const { runId: otherRunId } = await seedScheduledRun(deps);
 				for (const id of [runId, otherRunId]) {
 					await repos.workflowRunAttribute.upsert(namespaceId, {
 						workflowRunId: id,
-						values: { text1: "abc", text2: "eu", boolean1: true },
+						values: { string1: "abc", string2: "eu", boolean1: true },
 					});
 				}
-				const valuesBefore = expect.objectContaining({ text1: "abc", text2: "eu", boolean1: true });
+				const valuesBefore = expect.objectContaining({ string1: "abc", string2: "eu", boolean1: true });
 				const otherNamespaceId = namespaceRequestContextFactory.build().namespaceId;
 
-				await repos.workflowRunAttribute.clearColumns(otherNamespaceId, { workflowRunId: runId, columns: ["text1"] });
+				await repos.workflowRunAttribute.clearColumns(otherNamespaceId, { workflowRunId: runId, columns: ["string1"] });
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runId)).toEqual(
 					expect.objectContaining({ values: valuesBefore })
 				);
 
 				await repos.workflowRunAttribute.clearColumns(namespaceId, {
 					workflowRunId: runId,
-					columns: ["text1", "boolean1"],
+					columns: ["string1", "boolean1"],
 				});
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, runId)).toEqual(
-					expect.objectContaining({ values: expect.objectContaining({ text1: null, text2: "eu", boolean1: null }) })
+					expect.objectContaining({ values: expect.objectContaining({ string1: null, string2: "eu", boolean1: null }) })
 				);
 				expect(await repos.workflowRunAttribute.getWithDefinitions(namespaceId, otherRunId)).toEqual(
 					expect.objectContaining({ values: valuesBefore })
