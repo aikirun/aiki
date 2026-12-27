@@ -52,6 +52,15 @@ export function useWorkflowRun(
 	});
 }
 
+export function useWorkflowRunAttributes(id: string, options?: { refetchInterval?: number | false }) {
+	return useQuery({
+		queryKey: ["workflow-run-attributes", id],
+		queryFn: () => namespaceAuthedClient.workflowRun.getAttributesV1({ id }),
+		enabled: !!id,
+		refetchInterval: options?.refetchInterval,
+	});
+}
+
 // The task's status and attempts from the polled run record are part of the key:
 // every task transition that changes anything visible changes at least one of them,
 // so a poll that observes a change refetches the detail, and an unchanged task
@@ -82,6 +91,13 @@ export function useSchedules(params: ScheduleListRequestV1 = {}) {
 		queryKey: ["schedules", params],
 		queryFn: () => namespaceAuthedClient.schedule.listV1(params),
 		placeholderData: keepPreviousData,
+	});
+}
+
+export function useAttributes() {
+	return useQuery({
+		queryKey: ["attributes"],
+		queryFn: () => namespaceAuthedClient.attribute.listV1({}),
 	});
 }
 

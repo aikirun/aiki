@@ -1,4 +1,5 @@
 import type { ApiKeyContract, NamespaceContract } from "@aikirun/iam/contract";
+import type { AttributeApi } from "@aikirun/types/api/attribute";
 import type { ScheduleApi } from "@aikirun/types/api/schedule";
 import type { TaskApi } from "@aikirun/types/api/task";
 import type { WorkflowApi } from "@aikirun/types/api/workflow";
@@ -23,6 +24,7 @@ const organizationAuthedLink = new RPCLink({
 });
 
 export const namespaceAuthedClient = createORPCClient(namespaceAuthedLink) as unknown as {
+	attribute: AttributeApi;
 	schedule: ScheduleApi;
 	task: TaskApi;
 	workflow: WorkflowApi;

@@ -1,14 +1,24 @@
 import type { WorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 
 import { useWorkflowRuns } from "../api/hooks";
 import { btnSecondary, card, cardGrid, LIST_ROWS, secondaryHover } from "../components/common/ui";
+import {
+	type AttributeFilterField,
+	parseAttributeParams,
+	toAttributeEntries,
+	toAttributeParams,
+} from "../components/runs/attribute-filter";
 import { RunRow } from "../components/runs/RunRow";
 import { RunsFilterBar } from "../components/runs/RunsFilterBar";
 import { useDebounce } from "../hooks/useDebounce";
 
 const PAGE_SIZE = 25;
+
+function parseStatusParam(param: string | null): WorkflowRunStatus[] {
+	return param ? (param.split(",") as WorkflowRunStatus[]) : [];
+}
 
 export function RunsList() {
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -19,10 +29,32 @@ export function RunsList() {
 	const [scheduleIdFilter, setScheduleIdFilter] = useState(searchParams.get("scheduleId") ?? "");
 	const [workflowFilter, setWorkflowFilter] = useState(searchParams.get("workflow") ?? "");
 	const [versionFilter, setVersionFilter] = useState(searchParams.get("version") ?? "");
-	const [selectedStatuses, setSelectedStatuses] = useState<WorkflowRunStatus[]>(() => {
-		const s = searchParams.get("status");
-		return s ? (s.split(",") as WorkflowRunStatus[]) : [];
-	});
+	const [selectedStatuses, setSelectedStatuses] = useState(() => parseStatusParam(searchParams.get("status")));
+	const [attributeFields, setAttributeFields] = useState(() => parseAttributeParams(searchParams));
+
+	// Changing a filter replaces the URL. Any other navigation, such as the sidebar's Runs link or Back,
+	// brings a URL that the filters have to follow.
+	const location = useLocation();
+	const navigationType = useNavigationType();
+	const [filterBarKey, setFilterBarKey] = useState(location.key);
+	useEffect(() => {
+		if (navigationType === "REPLACE") return;
+		setIdFilter(searchParams.get("id") ?? "");
+		setReferenceIdFilter(searchParams.get("refId") ?? "");
+		setScheduleIdFilter(searchParams.get("scheduleId") ?? "");
+		setWorkflowFilter(searchParams.get("workflow") ?? "");
+		setVersionFilter(searchParams.get("version") ?? "");
+		setSelectedStatuses(parseStatusParam(searchParams.get("status")));
+		setAttributeFields((fields) => {
+			const { attributes, attributesOff } = toAttributeParams(fields);
+			const isUnchanged =
+				attributes === searchParams.get("attributes") && attributesOff === (searchParams.get("attributesOff") ?? "");
+			// Kept when unchanged, so that turning a page keeps a field with no value yet.
+			return isUnchanged ? fields : parseAttributeParams(searchParams);
+		});
+		// Remounted, because the workflow field holds text of its own.
+		setFilterBarKey(location.key);
+	}, [searchParams, navigationType, location.key]);
 
 	const page = Number(searchParams.get("page") ?? "0");
 
@@ -35,10 +67,11 @@ export function RunsList() {
 	const debouncedId = useDebounce(idFilter, 500);
 	const debouncedRefId = useDebounce(referenceIdFilter, 500);
 	const debouncedScheduleId = useDebounce(scheduleIdFilter, 500);
+	const debouncedAttributeFields = useDebounce(attributeFields, 500);
 
 	// Sync to URL
 	const updateParams = (updates: Record<string, string>) => {
-		setSearchParams((prev) => {
+		const applyUpdates = (prev: URLSearchParams) => {
 			const next = new URLSearchParams(prev);
 			for (const [k, v] of Object.entries(updates)) {
 				if (v) {
@@ -49,7 +82,9 @@ export function RunsList() {
 			}
 			next.delete("page"); // Reset page on filter change
 			return next;
-		});
+		};
+		// Replaced, so that Back leaves the list instead of stepping through every keystroke.
+		setSearchParams(applyUpdates, { replace: true });
 	};
 
 	const handleWorkflowChange = (v: string) => {
@@ -68,6 +103,18 @@ export function RunsList() {
 		updateParams({ status: statuses.join(",") });
 	};
 
+	const handleAttributesChange = (fields: AttributeFilterField[]) => {
+		setAttributeFields(fields);
+		const { attributes, attributesOff } = toAttributeParams(fields);
+		// A field that was added with no value yet changes no filter, so the page stays where it is.
+		if (
+			attributes !== (searchParams.get("attributes") ?? "") ||
+			attributesOff !== (searchParams.get("attributesOff") ?? "")
+		) {
+			updateParams({ attributes, attributesOff });
+		}
+	};
+
 	// Build API request
 	const apiParams = useMemo(() => {
 		const filters: Record<string, unknown> = {};
@@ -75,6 +122,9 @@ export function RunsList() {
 		if (debouncedId) filters.id = debouncedId;
 		if (debouncedScheduleId) filters.scheduleId = debouncedScheduleId;
 		if (selectedStatuses.length > 0) filters.status = selectedStatuses;
+
+		const attributes = toAttributeEntries(debouncedAttributeFields);
+		if (attributes.length > 0) filters.attributes = attributes;
 
 		if (workflowFilter) {
 			const wf: Record<string, string> = { name: workflowFilter, source: "user" };
@@ -89,12 +139,28 @@ export function RunsList() {
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
 			sort: { order: "desc" as const },
 		};
-	}, [debouncedId, debouncedRefId, debouncedScheduleId, workflowFilter, versionFilter, selectedStatuses, page]);
+	}, [
+		debouncedId,
+		debouncedRefId,
+		debouncedScheduleId,
+		workflowFilter,
+		versionFilter,
+		selectedStatuses,
+		debouncedAttributeFields,
+		page,
+	]);
 
-	const { data, isLoading } = useWorkflowRuns(apiParams);
+	const { data, isLoading, error } = useWorkflowRuns(apiParams);
 	const runs = data?.runs ?? [];
 	const total = data?.total ?? 0;
 	const totalPages = Math.ceil(total / PAGE_SIZE);
+
+	let emptyMessage = "Clear a filter, or start a workflow to see it here.";
+	if (error) {
+		emptyMessage = error.message;
+	} else if (apiParams.filters?.attributes) {
+		emptyMessage = "An attribute has to match the whole value, including upper and lower case.";
+	}
 
 	const setPage = (p: number) => {
 		setSearchParams((prev) => {
@@ -112,6 +178,7 @@ export function RunsList() {
 		<div>
 			<div style={{ marginBottom: 16 }}>
 				<RunsFilterBar
+					key={filterBarKey}
 					idFilter={idFilter}
 					onIdFilterChange={(v) => {
 						setIdFilter(v);
@@ -131,6 +198,8 @@ export function RunsList() {
 					onWorkflowFilterChange={handleWorkflowChange}
 					versionFilter={versionFilter}
 					onVersionFilterChange={handleVersionChange}
+					attributeFields={attributeFields}
+					onAttributeFieldsChange={handleAttributesChange}
 					selectedStatuses={selectedStatuses}
 					onSelectedStatusesChange={handleStatusChange}
 				/>
@@ -150,10 +219,12 @@ export function RunsList() {
 							color: "var(--t0)",
 						}}
 					>
-						No runs match these filters
+						{error ? "Could not load runs" : "No runs match these filters"}
 					</p>
-					<p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--t3)" }}>
-						Clear a filter, or start a workflow to see it here.
+					<p
+						style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--t3)", overflowWrap: "break-word" }}
+					>
+						{emptyMessage}
 					</p>
 				</div>
 			) : (

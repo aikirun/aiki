@@ -66,7 +66,7 @@ export function WorkflowSearchInput({ value, onChange }: WorkflowSearchInputProp
 					alignItems: "center",
 					gap: 6,
 					padding: "7px 11px",
-					minHeight: 33,
+					minHeight: 35,
 					background: isOpen ? "var(--s1)" : "var(--s2)",
 					border: `1px solid ${isOpen ? "var(--accent-tint-border)" : "transparent"}`,
 					borderRadius: "var(--r-control)",
@@ -105,12 +105,12 @@ export function WorkflowSearchInput({ value, onChange }: WorkflowSearchInputProp
 								flexShrink: 0,
 								cursor: "pointer",
 								color: "var(--t3)",
+								font: "inherit",
 								fontSize: 13,
 								lineHeight: 1,
 								background: "none",
 								border: "none",
 								padding: 0,
-								font: "inherit",
 							}}
 							aria-label="Clear workflow filter"
 						>

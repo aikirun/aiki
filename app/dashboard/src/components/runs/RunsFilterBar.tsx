@@ -1,5 +1,8 @@
 import type { WorkflowRunStatus } from "@aikirun/types/workflow/run";
+import { useState } from "react";
 
+import { AddAttributeFilter, AttributeFields } from "./AttributeFilter";
+import type { AttributeFilterField } from "./attribute-filter";
 import { StatusChips } from "./StatusChips";
 import { WorkflowSearchInput } from "./WorkflowSearchInput";
 import { useWorkflowVersions } from "../../api/hooks";
@@ -16,6 +19,8 @@ interface RunsFilterBarProps {
 	onWorkflowFilterChange: (v: string) => void;
 	versionFilter: string;
 	onVersionFilterChange: (v: string) => void;
+	attributeFields: AttributeFilterField[];
+	onAttributeFieldsChange: (v: AttributeFilterField[]) => void;
 	selectedStatuses: WorkflowRunStatus[];
 	onSelectedStatusesChange: (v: WorkflowRunStatus[]) => void;
 }
@@ -54,9 +59,12 @@ export function RunsFilterBar({
 	onWorkflowFilterChange,
 	versionFilter,
 	onVersionFilterChange,
+	attributeFields,
+	onAttributeFieldsChange,
 	selectedStatuses,
 	onSelectedStatusesChange,
 }: RunsFilterBarProps) {
+	const [addedAttributeName, setAddedAttributeName] = useState<string | null>(null);
 	const { data: versionsData } = useWorkflowVersions(workflowFilter);
 	const hasVersions = workflowFilter && versionsData?.versions && versionsData.versions.length > 0;
 
@@ -69,8 +77,8 @@ export function RunsFilterBar({
 				<FilterInput value={scheduleIdFilter} onChange={onScheduleIdFilterChange} placeholder="Schedule ID" />
 			</div>
 
-			{/* Row 2: Workflow name + optional version select */}
-			<div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+			{/* Row 2: Workflow name + optional version select, and attributes when the namespace has any */}
+			<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
 				{/* A real basis so the version select drops to its own line rather than
 				    squeezing the name field to a few characters. */}
 				<div style={{ flex: "1 1 200px", minWidth: 0 }}>
@@ -97,9 +105,21 @@ export function RunsFilterBar({
 						))}
 					</select>
 				)}
+				<AddAttributeFilter
+					fields={attributeFields}
+					onAdd={(field) => {
+						setAddedAttributeName(field.name);
+						onAttributeFieldsChange([...attributeFields, field]);
+					}}
+				/>
 			</div>
 
-			{/* Row 3: Status chips */}
+			{/* Row 3: The chosen attributes */}
+			{attributeFields.length > 0 && (
+				<AttributeFields fields={attributeFields} addedName={addedAttributeName} onChange={onAttributeFieldsChange} />
+			)}
+
+			{/* Row 4: Status chips */}
 			<StatusChips selected={selectedStatuses} onChange={onSelectedStatusesChange} />
 		</div>
 	);
