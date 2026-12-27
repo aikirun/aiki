@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 import { processImminentSleepElapsedRuns, queueSleepElapsedRuns } from "./imminent-sleep-elapsed-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import { computeRank } from "../lib/rank";
-import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run";
+import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { END_OF_TIME, withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness } from "../testing/harness";

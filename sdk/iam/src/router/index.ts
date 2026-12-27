@@ -1,8 +1,8 @@
-import { createApiKeyRouter } from "./api-key";
+import { createApiKeyRouter } from "./api-key-router";
 import { organizationAuthedRouterImplementer } from "./implementer";
-import { createNamespaceRouter } from "./namespace";
-import type { ApiKeyService } from "../service/api-key";
-import type { NamespaceService } from "../service/namespace";
+import { createNamespaceRouter } from "./namespace-router";
+import type { ApiKeyService } from "../service/api-key-service";
+import type { NamespaceService } from "../service/namespace-service";
 
 export interface OrganizationAuthedRouterDeps {
 	apiKeyService: ApiKeyService;

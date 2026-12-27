@@ -1,15 +1,15 @@
-import { createAttributeRouter } from "./attribute";
-import { createIdentityRouter } from "./identity";
+import { createAttributeRouter } from "./attribute-router";
+import { createIdentityRouter } from "./identity-router";
 import { namespaceAuthedRouterImplementer, publicImplementer } from "./implementer";
-import { createScheduleRouter } from "./schedule";
-import { createTaskRouter } from "./task";
-import { createWorkflowRouter } from "./workflow";
-import { createWorkflowRunRouter, type WorkflowRunRouterDeps } from "./workflow-run";
-import type { AttributeService } from "../service/attribute";
-import type { ScheduleService } from "../service/schedule";
-import type { TaskStateMachine } from "../service/state-machine/task";
-import type { TaskService } from "../service/task";
-import type { WorkflowService } from "../service/workflow";
+import { createScheduleRouter } from "./schedule-router";
+import { createTaskRouter } from "./task-router";
+import { createWorkflowRouter } from "./workflow-router";
+import { createWorkflowRunRouter, type WorkflowRunRouterDeps } from "./workflow-run-router";
+import type { AttributeService } from "../service/attribute-service";
+import type { ScheduleService } from "../service/schedule-service";
+import type { TaskStateMachine } from "../service/state-machine/task-state-machine";
+import type { TaskService } from "../service/task-service";
+import type { WorkflowService } from "../service/workflow-service";
 
 export function createPublicRouter() {
 	return publicImplementer.router({});

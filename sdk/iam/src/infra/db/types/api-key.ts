@@ -1,1 +1,1 @@
-export type { ApiKeyRepository, ApiKeyRow, ApiKeyRowInsert } from "../pg/repository/api-key";
+export type { ApiKeyRepository, ApiKeyRow, ApiKeyRowInsert } from "../pg/repository/api-key-repository";

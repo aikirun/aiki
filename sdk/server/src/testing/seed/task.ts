@@ -7,8 +7,8 @@ import { type SeedRunDeps, type SeedRunOverrides, seedClaimedRun } from "./run";
 import { defaultServerRuntimeConfig } from "../../config/runtime";
 import { recoverOverdueOutboxEntries } from "../../daemon/recover-overdue-outbox-entries";
 import { discardStaleTasks } from "../../service/discard-stale-tasks";
-import { createTaskStateMachine } from "../../service/state-machine/task";
-import { createWorkflowRunStateMachine } from "../../service/state-machine/workflow-run";
+import { createTaskStateMachine } from "../../service/state-machine/task-state-machine";
+import { createWorkflowRunStateMachine } from "../../service/state-machine/workflow-run-state-machine";
 import { withFakeClock } from "../clock";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../data-factory/middleware/context";
 

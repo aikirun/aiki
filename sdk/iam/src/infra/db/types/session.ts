@@ -1,1 +1,1 @@
-export type { SessionRepository } from "../pg/repository/session";
+export type { SessionRepository } from "../pg/repository/session-repository";

@@ -1,1 +1,1 @@
-export type { TaskRepository, TaskRow } from "../pg/repository/task";
+export type { TaskRepository, TaskRow } from "../pg/repository/task-repository";

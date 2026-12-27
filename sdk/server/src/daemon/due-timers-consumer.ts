@@ -23,7 +23,7 @@ import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
 import { computeMaxRank, extractRankDueAtMs, type Ranked } from "../lib/rank";
 import type { DaemonContext } from "../middleware/context";
 import { createDaemonContext } from "../middleware/context";
-import { scheduleRowToDomain } from "../service/schedule";
+import { scheduleRowToDomain } from "../service/schedule-service";
 
 interface DueTimerConsumerConfig {
 	pageSize: number;

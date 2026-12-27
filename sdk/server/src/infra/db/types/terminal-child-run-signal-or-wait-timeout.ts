@@ -3,4 +3,4 @@ export type {
 	TerminalChildRunSignalOrWaitTimeoutRow,
 	TerminalChildRunSignalOrWaitTimeoutRowInsert,
 	TerminalChildRunSignalOrWaitTimeoutWithState,
-} from "../pg/repository/terminal-child-run-signal-or-wait-timeout";
+} from "../pg/repository/terminal-child-run-signal-or-wait-timeout-repository";

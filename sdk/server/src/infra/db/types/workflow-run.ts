@@ -8,4 +8,4 @@ export type {
 	WorkflowRunRowInsert,
 	WorkflowRunWithState,
 	WorkflowRunWithWorkflowAndState,
-} from "../pg/repository/workflow-run";
+} from "../pg/repository/workflow-run-repository";

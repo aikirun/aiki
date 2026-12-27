@@ -2,4 +2,4 @@ export type {
 	EventOrWaitTimeoutRepository,
 	EventOrWaitTimeoutRow,
 	EventOrWaitTimeoutRowInsert,
-} from "../pg/repository/event-or-wait-timeout";
+} from "../pg/repository/event-or-wait-timeout-repository";

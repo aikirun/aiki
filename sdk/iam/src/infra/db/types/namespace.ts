@@ -5,4 +5,4 @@ export type {
 	NamespaceRow,
 	NamespaceRowInsert,
 	NamespaceRowWithRole,
-} from "../pg/repository/namespace";
+} from "../pg/repository/namespace-repository";

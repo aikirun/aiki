@@ -3,4 +3,4 @@ export type {
 	AttributeDefinitionRow,
 	AttributeDefinitionRowInsert,
 	NamedAttributeDefinitionRow,
-} from "../pg/repository/attribute-definition";
+} from "../pg/repository/attribute-definition-repository";

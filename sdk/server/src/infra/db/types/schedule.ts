@@ -3,4 +3,4 @@ export type {
 	ScheduleRepository,
 	ScheduleRow,
 	ScheduleRowUpdate,
-} from "../pg/repository/schedule";
+} from "../pg/repository/schedule-repository";

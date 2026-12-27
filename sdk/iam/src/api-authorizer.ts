@@ -8,7 +8,7 @@ import type { OrganizationId } from "@aikirun/types/organization";
 import type { AuthService } from "./auth";
 import { createRepos } from "./infra/db/repo";
 import { reportPendingMigrations } from "./pending-migrations";
-import { type ApiKeyAuthorizationInfo, createApiKeyService } from "./service/api-key";
+import { type ApiKeyAuthorizationInfo, createApiKeyService } from "./service/api-key-service";
 
 export interface ApiAuthorizerParams {
 	db: CreateDatabase;

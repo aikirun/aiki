@@ -11,7 +11,7 @@ import { describe, expect, test } from "vitest";
 import { processDueTimers } from "./due-timers-consumer";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import { computeRank } from "../lib/rank";
-import { createScheduleService } from "../service/schedule";
+import { createScheduleService } from "../service/schedule-service";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness";

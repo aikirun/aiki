@@ -13,7 +13,7 @@ import {
 } from "@aikirun/types/workflow/run";
 import { ulid } from "ulidx";
 
-import { bulkGetOrCreateWorkflowsInTx } from "./workflow";
+import { bulkGetOrCreateWorkflowsInTx } from "./workflow-service";
 import type { TxRepositories } from "../infra/db/types";
 import type { WorkflowIdentity } from "../infra/db/types/workflow";
 import type { WorkflowRunRowInsert } from "../infra/db/types/workflow-run";

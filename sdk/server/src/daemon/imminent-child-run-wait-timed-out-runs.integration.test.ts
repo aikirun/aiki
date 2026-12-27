@@ -9,7 +9,7 @@ import {
 } from "./imminent-child-run-wait-timed-out-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import { computeRank } from "../lib/rank";
-import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run";
+import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness";

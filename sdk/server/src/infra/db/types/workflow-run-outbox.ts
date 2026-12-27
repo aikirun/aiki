@@ -6,4 +6,4 @@ export type {
 	WorkflowRunOutboxRowInsertPending,
 	WorkflowRunOutboxRowPending,
 	WorkflowRunOutboxRowPublished,
-} from "../pg/repository/workflow-run-outbox";
+} from "../pg/repository/workflow-run-outbox-repository";

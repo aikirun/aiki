@@ -1,10 +1,10 @@
 import type { SqliteClient } from "@aikirun/lib/db/sqlite";
 
 import { createSqliteHandle, type SqliteDb } from "./provider";
-import { createApiKeyRepository } from "./repository/api-key";
-import { createNamespaceRepository } from "./repository/namespace";
-import { createOrganizationRepository } from "./repository/organization";
-import { createSessionRepository } from "./repository/session";
+import { createApiKeyRepository } from "./repository/api-key-repository";
+import { createNamespaceRepository } from "./repository/namespace-repository";
+import { createOrganizationRepository } from "./repository/organization-repository";
+import { createSessionRepository } from "./repository/session-repository";
 import type { Repositories, TxRepositories } from "../types";
 
 const createRepos = (db: SqliteDb): Omit<Repositories, "transaction"> => ({

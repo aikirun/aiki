@@ -7,4 +7,4 @@ export type {
 	WorkflowRunOrTaskStateTransitionRowSelect,
 	WorkflowRunStateTransitionRow,
 	WorkflowRunStateTransitionRowInsert,
-} from "../pg/repository/workflow-run-or-task-state-transition";
+} from "../pg/repository/workflow-run-or-task-state-transition-repository";

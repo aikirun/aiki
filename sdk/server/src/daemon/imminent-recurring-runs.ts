@@ -30,7 +30,7 @@ import type { DaemonContext } from "../middleware/context";
 import { type CancelledRunMeta, cancelChildRuns } from "../service/cancel-child-runs";
 import { deliverTerminalChildRunSignals, type TerminalChildRun } from "../service/deliver-terminal-child-run-signals";
 import { discardStaleTasks } from "../service/discard-stale-tasks";
-import { getDueOccurrences, getReferenceId, scheduleRowToDomain } from "../service/schedule";
+import { getDueOccurrences, getReferenceId, scheduleRowToDomain } from "../service/schedule-service";
 
 export interface ProcessImminentRecurringRunsDeps {
 	repos: Repositories;

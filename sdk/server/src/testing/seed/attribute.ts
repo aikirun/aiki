@@ -2,7 +2,7 @@ import type { AttributeActivateEntry } from "@aikirun/types/api/attribute";
 
 import type { Repositories } from "../../infra/db/types";
 import type { NamespaceRequestContext } from "../../middleware/context";
-import { createAttributeService } from "../../service/attribute";
+import { createAttributeService } from "../../service/attribute-service";
 import { namespaceRequestContextFactory } from "../data-factory/middleware/context";
 
 export interface SeedAttributeDeps {

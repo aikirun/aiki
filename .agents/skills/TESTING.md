@@ -22,11 +22,11 @@ Before writing any test, study the exemplars for its tier and match their idioms
   one page holds, and a run that changed after the daemon listed it.
 - `sdk/workflow/src/run/sleeper.test.ts` — timestamps as authored data.
 - `sdk/workflow/src/task.test.ts` — boundary-value config knobs, file-local helpers.
-- `sdk/server/src/service/state-machine/workflow-run.test.ts` — exhaustive legality matrix driven
+- `sdk/server/src/service/state-machine/workflow-run-state-machine.test.ts` — exhaustive legality matrix driven
   from a typed case table.
-- `sdk/server/src/infra/db/tests/workflow-run-outbox.integration.test.ts` — provider-contract suite,
+- `sdk/server/src/infra/db/tests/workflow-run-outbox-repository.integration.test.ts` — provider-contract suite,
   two-connection concurrency choreography.
-- `sdk/server/src/infra/db/tests/workflow-run.integration.test.ts` — one describe per repository method,
+- `sdk/server/src/infra/db/tests/workflow-run-repository.integration.test.ts` — one describe per repository method,
   a status-keyed seed table driving the guard loops, a test-side column read for reset assertions.
 - `testing/src/infra/timer.ts` — infra contract suite, wake and absence checks;
   runner-injected so implementers can run it too, with each adapter binding it in its own

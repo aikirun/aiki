@@ -21,16 +21,16 @@ import { createRepos } from "./infra/db/repo";
 import { createImminentTimerQueue } from "./infra/timer/imminent-timer-queue";
 import { createPublicRequestContext } from "./middleware/context";
 import { createNamespaceAuthedRouter } from "./router/index";
-import { createAttributeService } from "./service/attribute";
-import { createEventService } from "./service/event";
-import { createScheduleService } from "./service/schedule";
-import { createTaskStateMachine } from "./service/state-machine/task";
-import { createWorkflowRunStateMachine } from "./service/state-machine/workflow-run";
-import { createTaskService } from "./service/task";
-import { createWorkflowService } from "./service/workflow";
-import { createWorkflowRunService } from "./service/workflow-run";
-import { createWorkflowRunAttributeService } from "./service/workflow-run-attribute";
-import { createWorkflowRunOutboxService } from "./service/workflow-run-outbox";
+import { createAttributeService } from "./service/attribute-service";
+import { createEventService } from "./service/event-service";
+import { createScheduleService } from "./service/schedule-service";
+import { createTaskStateMachine } from "./service/state-machine/task-state-machine";
+import { createWorkflowRunStateMachine } from "./service/state-machine/workflow-run-state-machine";
+import { createTaskService } from "./service/task-service";
+import { createWorkflowRunAttributeService } from "./service/workflow-run-attribute-service";
+import { createWorkflowRunOutboxService } from "./service/workflow-run-outbox-service";
+import { createWorkflowRunService } from "./service/workflow-run-service";
+import { createWorkflowService } from "./service/workflow-service";
 import packageJson from "../package.json";
 
 export interface CreateHandlerParams {

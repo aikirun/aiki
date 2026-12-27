@@ -1,1 +1,1 @@
-export type { OrganizationRepository } from "../pg/repository/organization";
+export type { OrganizationRepository } from "../pg/repository/organization-repository";

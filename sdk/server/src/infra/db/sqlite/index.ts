@@ -1,18 +1,18 @@
 import type { SqliteClient } from "@aikirun/lib/db/sqlite";
 
 import { createSqliteHandle, type SqliteDb } from "./provider";
-import { createAttributeDefinitionRepository } from "./repository/attribute-definition";
-import { createEventOrWaitTimeoutRepository } from "./repository/event-or-wait-timeout";
-import { createScheduleRepository } from "./repository/schedule";
-import { createScheduleStateTransitionRepository } from "./repository/schedule-state-transition";
-import { createSleepRepository } from "./repository/sleep";
-import { createTaskRepository } from "./repository/task";
-import { createTerminalChildRunSignalOrWaitTimeoutRepository } from "./repository/terminal-child-run-signal-or-wait-timeout";
-import { createWorkflowRepository } from "./repository/workflow";
-import { createWorkflowRunRepository } from "./repository/workflow-run";
-import { createWorkflowRunAttributeRepository } from "./repository/workflow-run-attribute";
-import { createWorkflowRunOrTaskStateTransitionRepository } from "./repository/workflow-run-or-task-state-transition";
-import { createWorkflowRunOutboxRepository } from "./repository/workflow-run-outbox";
+import { createAttributeDefinitionRepository } from "./repository/attribute-definition-repository";
+import { createEventOrWaitTimeoutRepository } from "./repository/event-or-wait-timeout-repository";
+import { createScheduleRepository } from "./repository/schedule-repository";
+import { createScheduleStateTransitionRepository } from "./repository/schedule-state-transition-repository";
+import { createSleepRepository } from "./repository/sleep-repository";
+import { createTaskRepository } from "./repository/task-repository";
+import { createTerminalChildRunSignalOrWaitTimeoutRepository } from "./repository/terminal-child-run-signal-or-wait-timeout-repository";
+import { createWorkflowRepository } from "./repository/workflow-repository";
+import { createWorkflowRunAttributeRepository } from "./repository/workflow-run-attribute-repository";
+import { createWorkflowRunOrTaskStateTransitionRepository } from "./repository/workflow-run-or-task-state-transition-repository";
+import { createWorkflowRunOutboxRepository } from "./repository/workflow-run-outbox-repository";
+import { createWorkflowRunRepository } from "./repository/workflow-run-repository";
 import type { Repositories, TxRepositories } from "../types";
 
 const createRepos = (db: SqliteDb): Omit<Repositories, "transaction"> => ({

@@ -10,7 +10,7 @@ import { processImminentRecurringRuns } from "../../daemon/imminent-recurring-ru
 import { publishPendingOutboxEntries } from "../../daemon/publish-pending-outbox-entries";
 import type { Repositories } from "../../infra/db/types";
 import type { DaemonContext, NamespaceRequestContext } from "../../middleware/context";
-import { createScheduleService } from "../../service/schedule";
+import { createScheduleService } from "../../service/schedule-service";
 import { withFakeClock } from "../clock";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../data-factory/middleware/context";
 

@@ -21,8 +21,8 @@ import { createRepos } from "./infra/db/repo";
 import type { OrganizationRepository } from "./infra/db/types/organization";
 import { reportPendingMigrations } from "./pending-migrations";
 import { createOrganizationAuthedRouter } from "./router/index";
-import { type ApiKeyAuthorizationInfo, createApiKeyService } from "./service/api-key";
-import { createNamespaceService } from "./service/namespace";
+import { type ApiKeyAuthorizationInfo, createApiKeyService } from "./service/api-key-service";
+import { createNamespaceService } from "./service/namespace-service";
 
 export interface DashboardSessionIamParams {
 	db: CreateDatabase;
