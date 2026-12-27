@@ -2,6 +2,42 @@
 
 All notable changes to Aiki packages are documented here. All `@aikirun/*` packages share the same version number and are released together.
 
+## 0.49.0
+
+Workflow runs can have attributes, and the dashboard can search for runs by them. Two server migrations ship with this release.
+
+### Upgrading
+
+- **Stop the server before you migrate, and upgrade it before the workers.** A 0.48.0 server doesn't work with the migrated database, and a 0.49.0 worker can fail runs on a 0.48.0 server.
+
+  1. Stop the server.
+  2. Apply the migrations.
+
+     ```bash
+     npx aiki-server migrate apply
+     # or, with the aiki binary
+     aiki migrate apply --package server
+     ```
+
+  3. Start the new server, then upgrade the workers.
+
+### Breaking Changes
+
+- **A run's `eventWaits` and `childWorkflowRunWaits` are replaced.** Use `eventsOrWaitTimeouts`, `terminalChildWorkflowRunSignals` and `childWorkflowRunWaitTimeouts`. The `EventWait` type is now `EventInfo` and `EventWaitTimeout`, and its `status` (`"received"` or `"timeout"`) is now `type` (`"event"` or `"timeout"`).
+
+### New Features
+
+- **Workflow runs can be grouped with attributes.** Define them with `attributes()`, activate them in a namespace with `activate()`, and set them when you start a run or later.
+- **You can check that an `aiki` binary was built by Aiki's release workflow.** The archives are now signed, starting with this release. Run this with the GitHub CLI on the archive you downloaded:
+
+  ```bash
+  gh attestation verify aiki-linux-x64.tar.gz --repo aikirun/aiki
+  ```
+
+### Web UI
+
+- **Runs can be searched by attributes, and attributes can be managed from the dashboard.**
+
 ## 0.48.0
 
 The `aiki` binary is now a much smaller download, and `run.sleep()` only takes a duration. Four server migrations ship with this release.
