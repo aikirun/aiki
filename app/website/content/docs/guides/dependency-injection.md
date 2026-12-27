@@ -35,50 +35,30 @@ export const notifyCustomer = createNotifyCustomer(emailService);
 
 ### Workflows
 
-The same pattern works for workflows. The database calls still go in [tasks](./determinism.md), which here are defined next to the workflow that uses them:
+The same pattern works for workflows. This one takes the email service and creates the task above with it:
 
 ```typescript
-import { task, workflow } from "@aikirun/workflow";
+import { workflow } from "@aikirun/workflow";
 
-interface Database {
-	orders: {
-		findById(id: string): Promise<Order>;
-		update(id: string, data: Partial<Order>): Promise<void>;
-	};
-}
+const orderWorkflow = workflow({ name: "order-processing" });
 
-const createOrderWorkflow = (db: Database) => {
-	const findOrder = task({
-		name: "find-order",
-		handler(input: { orderId: string }) {
-			return db.orders.findById(input.orderId);
-		},
-	});
-
-	const completeOrder = task({
-		name: "complete-order",
-		async handler(input: { orderId: string }) {
-			await db.orders.update(input.orderId, { status: "completed" });
-		},
-	});
-
-	const orderWorkflow = workflow({ name: "order-processing" });
+const createOrderWorkflowV1 = (emailService: EmailService) => {
+	const notifyCustomer = createNotifyCustomer(emailService);
 
 	return orderWorkflow.v("1.0.0", {
-		async handler(run, input: { orderId: string }) {
-			const order = await findOrder.start(run, { orderId: input.orderId });
-
+		async handler(run, input: { orderId: string; email: string }) {
 			// Process order...
 
-			await completeOrder.start(run, { orderId: input.orderId });
-			return { success: true };
+			await notifyCustomer.start(run, {
+				email: input.email,
+				message: `Order ${input.orderId} is on its way`,
+			});
 		},
 	});
 };
 
 // At startup:
-const db = createDatabaseConnection(process.env.DATABASE_URL);
-export const orderWorkflowV1 = createOrderWorkflow(db);
+export const orderWorkflowV1 = createOrderWorkflowV1(emailService);
 ```
 
 ## When to Use Which
