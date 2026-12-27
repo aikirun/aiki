@@ -193,7 +193,7 @@ export class AttributeLimitExceededError extends AikiError {
 	constructor(excesses: AttributeLimitExcess[]) {
 		const descriptions = excesses.map(
 			({ type, names, remainingCount, maxCount }) =>
-				`${names.map((name) => `"${name}"`).join(", ")}: a namespace can have at most ${maxCount} ${type} attributes, including inactive ones, and this one has room for ${remainingCount} more`
+				`${names.map((name) => `"${name}"`).join(", ")}: ${remainingCount} of ${maxCount} ${type} attribute allowances left`
 		);
 		super(`Cannot activate ${descriptions.join("; ")}.`);
 		this.excesses = excesses;

@@ -152,8 +152,7 @@ describe("AttributeService activateAttributes", () => {
 			).rejects.toMatchObject({
 				code: "ATTRIBUTE_LIMIT_EXCEEDED",
 				status: 409,
-				message:
-					'Cannot activate "customer", "region": a namespace can have at most 10 string attributes, including inactive ones, and this one has room for 1 more.',
+				message: 'Cannot activate "customer", "region": 1 of 10 string attribute allowances left.',
 				excesses: [{ type: "string", names: ["customer", "region"], remainingCount: 1, maxCount: 10 }],
 			});
 
