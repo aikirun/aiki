@@ -43,7 +43,7 @@ import type {
 import { ulid } from "ulidx";
 
 import { getOrCreateWorkflowInTx } from "./workflow";
-import { setAttributesOnRunInTx } from "./workflow-run-attribute";
+import { setAttributesOnRunInTx, validateAttributes } from "./workflow-run-attribute";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { EventOrWaitTimeoutRow } from "../infra/db/types/event-or-wait-timeout";
@@ -128,6 +128,9 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 	): Promise<WorkflowRunListResponseV1> {
 		const { namespaceId } = context;
 		const { filters, sort, limit = 50, offset = 0 } = request;
+		const attributes = isNonEmptyArray(filters?.attributes)
+			? await validateAttributes(context, filters.attributes, repos, { acceptInactive: true })
+			: undefined;
 		const workflowFilter = filters?.workflow;
 
 		const workflows = workflowFilter
@@ -156,6 +159,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 								ids: workflowIds,
 								referenceId: "referenceId" in workflowFilter ? workflowFilter.referenceId : undefined,
 							},
+							attributes,
 						},
 						limit,
 						offset,
@@ -168,6 +172,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 						id: filters?.id,
 						scheduleId: filters?.scheduleId,
 						status: isNonEmptyArray(filters?.status) ? filters.status : undefined,
+						attributes,
 					},
 					limit,
 					offset,

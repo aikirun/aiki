@@ -28,6 +28,7 @@ import {
 	NO_DUE_TIMES,
 	readWorkflowRunDueTimes,
 } from "../../../testing/infra/db/workflow-run";
+import { seedActiveAttribute } from "../../../testing/seed/attribute";
 import {
 	type SeedRunDeps,
 	seedAwaitingChildRun,
@@ -1457,6 +1458,81 @@ describe("listByFilters", () => {
 				],
 				total: 1,
 			});
+		}));
+
+	test("pages the runs that match an attribute in the requested order and still reports their full total", () =>
+		withHarness(async ({ context, repos }) => {
+			const { namespaceId } = context;
+			const deps = { namespaceRequestContext: context, repos };
+			const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, { name: "customer", type: "string" });
+			const base = Date.now();
+			const matchingRunIds: string[] = [];
+			for (let index = 0; index < 4; index++) {
+				const { runId } = await withFakeClock(base + index, () => seedScheduledRun(deps));
+				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
+				matchingRunIds.push(runId);
+			}
+			await withFakeClock(base + 4, () => seedScheduledRun(deps));
+			const [, secondRunId, thirdRunId] = matchingRunIds;
+			const filter: Parameters<Repositories["workflowRun"]["listByFilters"]>[0] = {
+				namespaceId,
+				attributes: [{ definitionId, name: "customer", type: "string", columnNumber, value: "abc" }],
+			};
+
+			expect(await repos.workflowRun.listByFilters(filter, 2, 1, { order: "asc" })).toEqual({
+				rows: [
+					expect.objectContaining({
+						id: secondRunId,
+						status: "scheduled",
+						referenceId: null,
+						name: "ship-orders",
+						versionId: "v2",
+					}),
+					expect.objectContaining({ id: thirdRunId }),
+				],
+				total: 4,
+			});
+			expect(await repos.workflowRun.listByFilters(filter, 2, 1, { order: "desc" })).toEqual({
+				rows: [expect.objectContaining({ id: thirdRunId }), expect.objectContaining({ id: secondRunId })],
+				total: 4,
+			});
+		}));
+
+	test("finds nothing by an attribute that has been deleted, even once its column belongs to another name", () =>
+		withHarness(async ({ context, repos }) => {
+			const { namespaceId } = context;
+			const deps = { namespaceRequestContext: context, repos };
+			const customer = await seedActiveAttribute(deps, { name: "customer", type: "string" });
+			const { runId } = await seedScheduledRun(deps);
+			await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
+			const listByDefinition = (definition: { id: string; name: string; columnNumber: number }) =>
+				repos.workflowRun.listByFilters(
+					{
+						namespaceId,
+						attributes: [
+							{
+								definitionId: definition.id,
+								name: definition.name,
+								type: "string",
+								columnNumber: definition.columnNumber,
+								value: "abc",
+							},
+						],
+					},
+					10,
+					0,
+					{ order: "asc" }
+				);
+			const runFound = { rows: [expect.objectContaining({ id: runId })], total: 1 };
+			expect(await listByDefinition(customer)).toEqual(runFound);
+
+			await repos.attributeDefinition.releaseColumnByName(namespaceId, "customer");
+			expect(await listByDefinition(customer)).toEqual({ rows: [], total: 0 });
+
+			const { id, type, columnNumber } = customer;
+			await repos.attributeDefinition.activate(namespaceId, [{ id, type, columnNumber, name: "region" }]);
+			expect(await listByDefinition(customer)).toEqual({ rows: [], total: 0 });
+			expect(await listByDefinition({ ...customer, name: "region" })).toEqual(runFound);
 		}));
 });
 

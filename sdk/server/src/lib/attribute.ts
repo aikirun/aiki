@@ -1,5 +1,5 @@
 import { propsRequiredNonNull } from "@aikirun/lib/object";
-import { ATTRIBUTE_TYPES, type AttributeType } from "@aikirun/types/attribute";
+import { ATTRIBUTE_TYPES, type Attribute, type AttributeType } from "@aikirun/types/attribute";
 
 import type { AttributeDefinitionRow, NamedAttributeDefinitionRow } from "../infra/db/types/attribute-definition";
 
@@ -33,6 +33,8 @@ export const ATTRIBUTE_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/;
 export function isValidAttributeName(name: string): boolean {
 	return ATTRIBUTE_NAME_PATTERN.test(name);
 }
+
+export type DefinedAttribute = Attribute & { definitionId: string; columnNumber: number };
 
 export function getAttributeColumn<Type extends AttributeType>(
 	type: Type,

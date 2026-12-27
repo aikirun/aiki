@@ -89,6 +89,7 @@ const listV1: ContractProcedure<WorkflowRunListRequestV1, WorkflowRunListRespons
 						versionId: "string > 0",
 						referenceId: "string > 0",
 					}),
+				"attributes?": attributeEntriesSchema,
 			},
 			"sort?": {
 				order: "'asc' | 'desc'",
