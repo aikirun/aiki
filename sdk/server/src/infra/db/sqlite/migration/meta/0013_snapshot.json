@@ -1,8 +1,8 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "f8b33813-337f-42a4-afad-5302af1c695f",
-	"prevId": "61584602-f67c-4d14-8623-70e02ed51e24",
+	"id": "258e17c7-dd54-4d4e-8c1e-096f41c3b0ab",
+	"prevId": "301b416f-e6b3-46e6-b629-f40802f31573",
 	"tables": {
 		"attribute_definition": {
 			"name": "attribute_definition",
@@ -18,13 +18,6 @@
 					"name": "namespace_id",
 					"type": "text",
 					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"name": {
-					"name": "name",
-					"type": "text",
-					"primaryKey": false,
 					"notNull": true,
 					"autoincrement": false
 				},
@@ -35,11 +28,25 @@
 					"notNull": true,
 					"autoincrement": false
 				},
+				"column_number": {
+					"name": "column_number",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
 				"status": {
 					"name": "status",
 					"type": "text",
 					"primaryKey": false,
-					"notNull": true,
+					"notNull": false,
 					"autoincrement": false
 				},
 				"created_at": {
@@ -65,15 +72,9 @@
 					"columns": ["namespace_id", "name"],
 					"isUnique": true
 				},
-				"uqidx_attribute_definition_system_name": {
-					"name": "uqidx_attribute_definition_system_name",
-					"columns": ["name"],
-					"isUnique": true,
-					"where": "\"attribute_definition\".\"namespace_id\" IS NULL"
-				},
-				"uqidx_attribute_definition_id_type": {
-					"name": "uqidx_attribute_definition_id_type",
-					"columns": ["id", "type"],
+				"uqidx_attribute_definition_namespace_column": {
+					"name": "uqidx_attribute_definition_namespace_column",
+					"columns": ["namespace_id", "type", "column_number"],
 					"isUnique": true
 				}
 			},
@@ -88,143 +89,15 @@
 				"chk_attribute_definition_status": {
 					"name": "chk_attribute_definition_status",
 					"value": "\"attribute_definition\".\"status\" IN ('active', 'inactive')"
+				},
+				"chk_attribute_definition_status_with_name": {
+					"name": "chk_attribute_definition_status_with_name",
+					"value": "(\"attribute_definition\".\"name\" IS NULL) = (\"attribute_definition\".\"status\" IS NULL)"
 				}
 			}
 		},
-		"child_workflow_run_wait": {
-			"name": "child_workflow_run_wait",
-			"columns": {
-				"id": {
-					"name": "id",
-					"type": "text",
-					"primaryKey": true,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"parent_workflow_run_id": {
-					"name": "parent_workflow_run_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"child_workflow_run_id": {
-					"name": "child_workflow_run_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"child_workflow_run_status": {
-					"name": "child_workflow_run_status",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"status": {
-					"name": "status",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"completed_at": {
-					"name": "completed_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"timed_out_at": {
-					"name": "timed_out_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"child_workflow_run_state_transition_id": {
-					"name": "child_workflow_run_state_transition_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"signal_sequence": {
-					"name": "signal_sequence",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"created_at": {
-					"name": "created_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false,
-					"default": "(cast(unixepoch('subsec') * 1000 as integer))"
-				}
-			},
-			"indexes": {
-				"idx_child_workflow_run_wait_parent_id": {
-					"name": "idx_child_workflow_run_wait_parent_id",
-					"columns": ["parent_workflow_run_id", "id"],
-					"isUnique": false
-				}
-			},
-			"foreignKeys": {
-				"fk_child_workflow_run_wait_parent": {
-					"name": "fk_child_workflow_run_wait_parent",
-					"tableFrom": "child_workflow_run_wait",
-					"tableTo": "workflow_run",
-					"columnsFrom": ["parent_workflow_run_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				},
-				"fk_child_workflow_run_wait_child": {
-					"name": "fk_child_workflow_run_wait_child",
-					"tableFrom": "child_workflow_run_wait",
-					"tableTo": "workflow_run",
-					"columnsFrom": ["child_workflow_run_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				},
-				"fk_child_workflow_run_wait_state_transition": {
-					"name": "fk_child_workflow_run_wait_state_transition",
-					"tableFrom": "child_workflow_run_wait",
-					"tableTo": "workflow_run_or_task_state_transition",
-					"columnsFrom": ["child_workflow_run_state_transition_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				}
-			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"checkConstraints": {
-				"chk_child_workflow_run_wait_status": {
-					"name": "chk_child_workflow_run_wait_status",
-					"value": "\"child_workflow_run_wait\".\"status\" IN ('completed', 'timeout')"
-				},
-				"chk_child_workflow_run_wait_child_workflow_run_status": {
-					"name": "chk_child_workflow_run_wait_child_workflow_run_status",
-					"value": "\"child_workflow_run_wait\".\"child_workflow_run_status\" IS NULL OR \"child_workflow_run_wait\".\"child_workflow_run_status\" IN ('cancelled', 'completed', 'failed')"
-				},
-				"chk_child_workflow_run_wait_completed_invariants": {
-					"name": "chk_child_workflow_run_wait_completed_invariants",
-					"value": "\"child_workflow_run_wait\".\"status\" != 'completed' OR (\"child_workflow_run_wait\".\"completed_at\" IS NOT NULL AND \"child_workflow_run_wait\".\"child_workflow_run_state_transition_id\" IS NOT NULL AND \"child_workflow_run_wait\".\"child_workflow_run_status\" IS NOT NULL AND \"child_workflow_run_wait\".\"signal_sequence\" IS NOT NULL)"
-				},
-				"chk_child_workflow_run_wait_timeout_invariants": {
-					"name": "chk_child_workflow_run_wait_timeout_invariants",
-					"value": "\"child_workflow_run_wait\".\"status\" != 'timeout' OR (\"child_workflow_run_wait\".\"timed_out_at\" IS NOT NULL AND \"child_workflow_run_wait\".\"child_workflow_run_status\" IS NULL AND \"child_workflow_run_wait\".\"child_workflow_run_state_transition_id\" IS NULL AND \"child_workflow_run_wait\".\"signal_sequence\" IS NULL)"
-				}
-			}
-		},
-		"event_wait": {
-			"name": "event_wait",
+		"event_or_wait_timeout": {
+			"name": "event_or_wait_timeout",
 			"columns": {
 				"id": {
 					"name": "id",
@@ -247,8 +120,8 @@
 					"notNull": true,
 					"autoincrement": false
 				},
-				"status": {
-					"name": "status",
+				"type": {
+					"name": "type",
 					"type": "text",
 					"primaryKey": false,
 					"notNull": true,
@@ -299,21 +172,21 @@
 				}
 			},
 			"indexes": {
-				"uqidx_event_wait_workflow_run_name_reference": {
-					"name": "uqidx_event_wait_workflow_run_name_reference",
+				"uqidx_event_or_wait_timeout_workflow_run_name_reference": {
+					"name": "uqidx_event_or_wait_timeout_workflow_run_name_reference",
 					"columns": ["workflow_run_id", "name", "reference_id"],
 					"isUnique": true
 				},
-				"idx_event_wait_workflow_run_signal_sequence_id": {
-					"name": "idx_event_wait_workflow_run_signal_sequence_id",
+				"idx_event_or_wait_timeout_workflow_run_signal_sequence_id": {
+					"name": "idx_event_or_wait_timeout_workflow_run_signal_sequence_id",
 					"columns": ["workflow_run_id", "signal_sequence", "id"],
 					"isUnique": false
 				}
 			},
 			"foreignKeys": {
-				"fk_event_wait_workflow_run": {
-					"name": "fk_event_wait_workflow_run",
-					"tableFrom": "event_wait",
+				"fk_event_or_wait_timeout_workflow_run": {
+					"name": "fk_event_or_wait_timeout_workflow_run",
+					"tableFrom": "event_or_wait_timeout",
 					"tableTo": "workflow_run",
 					"columnsFrom": ["workflow_run_id"],
 					"columnsTo": ["id"],
@@ -324,17 +197,13 @@
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"checkConstraints": {
-				"chk_event_wait_status": {
-					"name": "chk_event_wait_status",
-					"value": "\"event_wait\".\"status\" IN ('received', 'timeout')"
+				"chk_event_or_wait_timeout_type": {
+					"name": "chk_event_or_wait_timeout_type",
+					"value": "\"event_or_wait_timeout\".\"type\" IN ('event', 'timeout')"
 				},
-				"chk_event_wait_timeout_requires_timed_out_at": {
-					"name": "chk_event_wait_timeout_requires_timed_out_at",
-					"value": "\"event_wait\".\"status\" != 'timeout' OR \"event_wait\".\"timed_out_at\" IS NOT NULL"
-				},
-				"chk_event_wait_timeout_not_codec_applied": {
-					"name": "chk_event_wait_timeout_not_codec_applied",
-					"value": "\"event_wait\".\"status\" != 'timeout' OR \"event_wait\".\"client_codec_applied\" = false"
+				"chk_event_or_wait_timeout_columns_by_type": {
+					"name": "chk_event_or_wait_timeout_columns_by_type",
+					"value": "(\"event_or_wait_timeout\".\"type\" = 'event' AND \"event_or_wait_timeout\".\"timed_out_at\" IS NULL) OR (\"event_or_wait_timeout\".\"type\" = 'timeout' AND \"event_or_wait_timeout\".\"timed_out_at\" IS NOT NULL AND \"event_or_wait_timeout\".\"client_codec_applied\" = false AND \"event_or_wait_timeout\".\"data\" IS NULL AND \"event_or_wait_timeout\".\"reference_id\" IS NULL)"
 				}
 			}
 		},
@@ -863,6 +732,116 @@
 				}
 			}
 		},
+		"terminal_child_run_signal_or_wait_timeout": {
+			"name": "terminal_child_run_signal_or_wait_timeout",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"parent_workflow_run_id": {
+					"name": "parent_workflow_run_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"child_workflow_run_id": {
+					"name": "child_workflow_run_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"type": {
+					"name": "type",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"timed_out_at": {
+					"name": "timed_out_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"child_workflow_run_state_transition_id": {
+					"name": "child_workflow_run_state_transition_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"signal_sequence": {
+					"name": "signal_sequence",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false,
+					"default": "(cast(unixepoch('subsec') * 1000 as integer))"
+				}
+			},
+			"indexes": {
+				"idx_terminal_child_run_signal_or_wait_timeout_parent_id": {
+					"name": "idx_terminal_child_run_signal_or_wait_timeout_parent_id",
+					"columns": ["parent_workflow_run_id", "id"],
+					"isUnique": false
+				}
+			},
+			"foreignKeys": {
+				"fk_terminal_child_run_signal_or_wait_timeout_parent": {
+					"name": "fk_terminal_child_run_signal_or_wait_timeout_parent",
+					"tableFrom": "terminal_child_run_signal_or_wait_timeout",
+					"tableTo": "workflow_run",
+					"columnsFrom": ["parent_workflow_run_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"fk_terminal_child_run_signal_or_wait_timeout_child": {
+					"name": "fk_terminal_child_run_signal_or_wait_timeout_child",
+					"tableFrom": "terminal_child_run_signal_or_wait_timeout",
+					"tableTo": "workflow_run",
+					"columnsFrom": ["child_workflow_run_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"fk_terminal_child_run_signal_or_wait_timeout_state_transition": {
+					"name": "fk_terminal_child_run_signal_or_wait_timeout_state_transition",
+					"tableFrom": "terminal_child_run_signal_or_wait_timeout",
+					"tableTo": "workflow_run_or_task_state_transition",
+					"columnsFrom": ["child_workflow_run_state_transition_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"checkConstraints": {
+				"chk_terminal_child_run_signal_or_wait_timeout_type": {
+					"name": "chk_terminal_child_run_signal_or_wait_timeout_type",
+					"value": "\"terminal_child_run_signal_or_wait_timeout\".\"type\" IN ('terminal_child_run_signal', 'timeout')"
+				},
+				"chk_terminal_child_run_signal_or_wait_timeout_columns_by_type": {
+					"name": "chk_terminal_child_run_signal_or_wait_timeout_columns_by_type",
+					"value": "(\"terminal_child_run_signal_or_wait_timeout\".\"type\" = 'terminal_child_run_signal' AND \"terminal_child_run_signal_or_wait_timeout\".\"child_workflow_run_state_transition_id\" IS NOT NULL AND \"terminal_child_run_signal_or_wait_timeout\".\"signal_sequence\" IS NOT NULL AND \"terminal_child_run_signal_or_wait_timeout\".\"timed_out_at\" IS NULL) OR (\"terminal_child_run_signal_or_wait_timeout\".\"type\" = 'timeout' AND \"terminal_child_run_signal_or_wait_timeout\".\"timed_out_at\" IS NOT NULL AND \"terminal_child_run_signal_or_wait_timeout\".\"child_workflow_run_state_transition_id\" IS NULL AND \"terminal_child_run_signal_or_wait_timeout\".\"signal_sequence\" IS NULL)"
+				}
+			}
+		},
 		"workflow": {
 			"name": "workflow",
 			"columns": {
@@ -1241,21 +1220,7 @@
 				"workflow_run_id": {
 					"name": "workflow_run_id",
 					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"attribute_definition_id": {
-					"name": "attribute_definition_id",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"type": {
-					"name": "type",
-					"type": "text",
-					"primaryKey": false,
+					"primaryKey": true,
 					"notNull": true,
 					"autoincrement": false
 				},
@@ -1266,15 +1231,92 @@
 					"notNull": true,
 					"autoincrement": false
 				},
-				"text_value": {
-					"name": "text_value",
+				"text_1": {
+					"name": "text_1",
 					"type": "text",
 					"primaryKey": false,
 					"notNull": false,
 					"autoincrement": false
 				},
-				"boolean_value": {
-					"name": "boolean_value",
+				"text_2": {
+					"name": "text_2",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_3": {
+					"name": "text_3",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_4": {
+					"name": "text_4",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_5": {
+					"name": "text_5",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_6": {
+					"name": "text_6",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_7": {
+					"name": "text_7",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_8": {
+					"name": "text_8",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_9": {
+					"name": "text_9",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"text_10": {
+					"name": "text_10",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"boolean_1": {
+					"name": "boolean_1",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"boolean_2": {
+					"name": "boolean_2",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"boolean_3": {
+					"name": "boolean_3",
 					"type": "integer",
 					"primaryKey": false,
 					"notNull": false,
@@ -1282,10 +1324,83 @@
 				}
 			},
 			"indexes": {
-				"idx_workflow_run_attribute_search": {
-					"name": "idx_workflow_run_attribute_search",
-					"columns": ["attribute_definition_id", "namespace_id", "text_value", "boolean_value", "workflow_run_id"],
-					"isUnique": false
+				"idx_workflow_run_attribute_text_1": {
+					"name": "idx_workflow_run_attribute_text_1",
+					"columns": ["namespace_id", "text_1", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_1\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_2": {
+					"name": "idx_workflow_run_attribute_text_2",
+					"columns": ["namespace_id", "text_2", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_2\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_3": {
+					"name": "idx_workflow_run_attribute_text_3",
+					"columns": ["namespace_id", "text_3", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_3\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_4": {
+					"name": "idx_workflow_run_attribute_text_4",
+					"columns": ["namespace_id", "text_4", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_4\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_5": {
+					"name": "idx_workflow_run_attribute_text_5",
+					"columns": ["namespace_id", "text_5", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_5\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_6": {
+					"name": "idx_workflow_run_attribute_text_6",
+					"columns": ["namespace_id", "text_6", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_6\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_7": {
+					"name": "idx_workflow_run_attribute_text_7",
+					"columns": ["namespace_id", "text_7", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_7\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_8": {
+					"name": "idx_workflow_run_attribute_text_8",
+					"columns": ["namespace_id", "text_8", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_8\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_9": {
+					"name": "idx_workflow_run_attribute_text_9",
+					"columns": ["namespace_id", "text_9", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_9\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_text_10": {
+					"name": "idx_workflow_run_attribute_text_10",
+					"columns": ["namespace_id", "text_10", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_10\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_boolean_1": {
+					"name": "idx_workflow_run_attribute_boolean_1",
+					"columns": ["namespace_id", "boolean_1", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_1\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_boolean_2": {
+					"name": "idx_workflow_run_attribute_boolean_2",
+					"columns": ["namespace_id", "boolean_2", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_2\" IS NOT NULL"
+				},
+				"idx_workflow_run_attribute_boolean_3": {
+					"name": "idx_workflow_run_attribute_boolean_3",
+					"columns": ["namespace_id", "boolean_3", "workflow_run_id"],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_3\" IS NOT NULL"
 				}
 			},
 			"foreignKeys": {
@@ -1297,34 +1412,11 @@
 					"columnsTo": ["id"],
 					"onDelete": "no action",
 					"onUpdate": "no action"
-				},
-				"fk_workflow_run_attribute_definition": {
-					"name": "fk_workflow_run_attribute_definition",
-					"tableFrom": "workflow_run_attribute",
-					"tableTo": "attribute_definition",
-					"columnsFrom": ["attribute_definition_id", "type"],
-					"columnsTo": ["id", "type"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
 				}
 			},
-			"compositePrimaryKeys": {
-				"pk_workflow_run_attribute": {
-					"columns": ["workflow_run_id", "attribute_definition_id"],
-					"name": "pk_workflow_run_attribute"
-				}
-			},
+			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
-			"checkConstraints": {
-				"chk_workflow_run_attribute_type": {
-					"name": "chk_workflow_run_attribute_type",
-					"value": "\"workflow_run_attribute\".\"type\" IN ('text', 'boolean')"
-				},
-				"chk_workflow_run_attribute_value_matches_type": {
-					"name": "chk_workflow_run_attribute_value_matches_type",
-					"value": "(\"workflow_run_attribute\".\"type\" = 'text' AND \"workflow_run_attribute\".\"text_value\" IS NOT NULL AND \"workflow_run_attribute\".\"boolean_value\" IS NULL) OR (\"workflow_run_attribute\".\"type\" = 'boolean' AND \"workflow_run_attribute\".\"boolean_value\" IS NOT NULL AND \"workflow_run_attribute\".\"text_value\" IS NULL)"
-				}
-			}
+			"checkConstraints": {}
 		},
 		"workflow_run_or_task_state_transition": {
 			"name": "workflow_run_or_task_state_transition",

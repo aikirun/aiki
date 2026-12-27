@@ -1,5 +1,5 @@
 {
-	"id": "ab085c00-60c6-453b-a164-aeb38516657d",
+	"id": "e90ce792-40cd-4032-b33c-ff4e21885320",
 	"prevId": "25f34dd4-a6c1-4c00-ba44-a66896bf7b26",
 	"version": "7",
 	"dialect": "postgresql",
@@ -18,12 +18,6 @@
 					"name": "namespace_id",
 					"type": "text",
 					"primaryKey": false,
-					"notNull": false
-				},
-				"name": {
-					"name": "name",
-					"type": "text",
-					"primaryKey": false,
 					"notNull": true
 				},
 				"type": {
@@ -33,12 +27,24 @@
 					"primaryKey": false,
 					"notNull": true
 				},
+				"column_number": {
+					"name": "column_number",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"name": {
+					"name": "name",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
 				"status": {
 					"name": "status",
 					"type": "attribute_definition_status",
 					"typeSchema": "public",
 					"primaryKey": false,
-					"notNull": true
+					"notNull": false
 				},
 				"created_at": {
 					"name": "created_at",
@@ -77,33 +83,23 @@
 					"method": "btree",
 					"with": {}
 				},
-				"uqidx_attribute_definition_system_name": {
-					"name": "uqidx_attribute_definition_system_name",
+				"uqidx_attribute_definition_namespace_column": {
+					"name": "uqidx_attribute_definition_namespace_column",
 					"columns": [
 						{
-							"expression": "name",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						}
-					],
-					"isUnique": true,
-					"where": "\"attribute_definition\".\"namespace_id\" IS NULL",
-					"concurrently": false,
-					"method": "btree",
-					"with": {}
-				},
-				"uqidx_attribute_definition_id_type": {
-					"name": "uqidx_attribute_definition_id_type",
-					"columns": [
-						{
-							"expression": "id",
+							"expression": "namespace_id",
 							"isExpression": false,
 							"asc": true,
 							"nulls": "last"
 						},
 						{
 							"expression": "type",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "column_number",
 							"isExpression": false,
 							"asc": true,
 							"nulls": "last"
@@ -119,7 +115,12 @@
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"policies": {},
-			"checkConstraints": {},
+			"checkConstraints": {
+				"chk_attribute_definition_status_with_name": {
+					"name": "chk_attribute_definition_status_with_name",
+					"value": "(\"attribute_definition\".\"name\" IS NULL) = (\"attribute_definition\".\"status\" IS NULL)"
+				}
+			},
 			"isRLSEnabled": false
 		},
 		"public.child_workflow_run_wait": {
@@ -1637,6 +1638,484 @@
 					"value": "\"workflow_run\".\"status\" NOT IN ('awaiting_retry', 'awaiting_task_retry') OR \"workflow_run\".\"next_attempt_at\" IS NOT NULL"
 				}
 			},
+			"isRLSEnabled": false
+		},
+		"public.workflow_run_attribute": {
+			"name": "workflow_run_attribute",
+			"schema": "",
+			"columns": {
+				"workflow_run_id": {
+					"name": "workflow_run_id",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"namespace_id": {
+					"name": "namespace_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"text_1": {
+					"name": "text_1",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_2": {
+					"name": "text_2",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_3": {
+					"name": "text_3",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_4": {
+					"name": "text_4",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_5": {
+					"name": "text_5",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_6": {
+					"name": "text_6",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_7": {
+					"name": "text_7",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_8": {
+					"name": "text_8",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_9": {
+					"name": "text_9",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"text_10": {
+					"name": "text_10",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"boolean_1": {
+					"name": "boolean_1",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"boolean_2": {
+					"name": "boolean_2",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"boolean_3": {
+					"name": "boolean_3",
+					"type": "boolean",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {
+				"idx_workflow_run_attribute_text_1": {
+					"name": "idx_workflow_run_attribute_text_1",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_1",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_1\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_2": {
+					"name": "idx_workflow_run_attribute_text_2",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_2",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_2\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_3": {
+					"name": "idx_workflow_run_attribute_text_3",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_3",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_3\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_4": {
+					"name": "idx_workflow_run_attribute_text_4",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_4",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_4\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_5": {
+					"name": "idx_workflow_run_attribute_text_5",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_5",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_5\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_6": {
+					"name": "idx_workflow_run_attribute_text_6",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_6",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_6\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_7": {
+					"name": "idx_workflow_run_attribute_text_7",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_7",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_7\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_8": {
+					"name": "idx_workflow_run_attribute_text_8",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_8",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_8\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_9": {
+					"name": "idx_workflow_run_attribute_text_9",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_9",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_9\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_text_10": {
+					"name": "idx_workflow_run_attribute_text_10",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "text_10",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"text_10\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_boolean_1": {
+					"name": "idx_workflow_run_attribute_boolean_1",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "boolean_1",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_1\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_boolean_2": {
+					"name": "idx_workflow_run_attribute_boolean_2",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "boolean_2",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_2\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				},
+				"idx_workflow_run_attribute_boolean_3": {
+					"name": "idx_workflow_run_attribute_boolean_3",
+					"columns": [
+						{
+							"expression": "namespace_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "boolean_3",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						},
+						{
+							"expression": "workflow_run_id",
+							"isExpression": false,
+							"asc": true,
+							"nulls": "last"
+						}
+					],
+					"isUnique": false,
+					"where": "\"workflow_run_attribute\".\"boolean_3\" IS NOT NULL",
+					"concurrently": false,
+					"method": "btree",
+					"with": {}
+				}
+			},
+			"foreignKeys": {
+				"fk_workflow_run_attribute_run": {
+					"name": "fk_workflow_run_attribute_run",
+					"tableFrom": "workflow_run_attribute",
+					"tableTo": "workflow_run",
+					"columnsFrom": ["workflow_run_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
 			"isRLSEnabled": false
 		},
 		"public.workflow_run_or_task_state_transition": {

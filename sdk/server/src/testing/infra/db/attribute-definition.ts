@@ -1,24 +1,15 @@
-import type { AttributeType } from "@aikirun/types/attribute";
+import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { Database } from "@aikirun/types/infra/db";
 
-export interface SystemAttributeDefinition {
-	id: string;
-	name: string;
-	type: AttributeType;
-}
-
-export async function insertSystemAttributeDefinition(
-	db: Database,
-	definition: SystemAttributeDefinition
-): Promise<void> {
+export async function setAttributeDefinitionsCreatedAt(db: Database, createdAt: TimestampMs): Promise<void> {
 	switch (db.provider) {
 		case "sqlite": {
-			const { insertSqliteSystemAttributeDefinition } = await import("./sqlite/attribute-definition");
-			return insertSqliteSystemAttributeDefinition(db, definition);
+			const { setSqliteAttributeDefinitionsCreatedAt } = await import("./sqlite/attribute-definition");
+			return setSqliteAttributeDefinitionsCreatedAt(db, createdAt);
 		}
 		case "pg": {
-			const { insertPgSystemAttributeDefinition } = await import("./pg/attribute-definition");
-			return insertPgSystemAttributeDefinition(db, definition);
+			const { setPgAttributeDefinitionsCreatedAt } = await import("./pg/attribute-definition");
+			return setPgAttributeDefinitionsCreatedAt(db, createdAt);
 		}
 		// case "mysql":
 		// 	throw new Error("MySQL support not yet implemented");

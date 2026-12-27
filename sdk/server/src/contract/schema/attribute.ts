@@ -12,6 +12,7 @@ const attributeNameSchema = type(ATTRIBUTE_NAME_PATTERN).describe(
 
 export const attributeActivateEntriesSchema = type({ name: attributeNameSchema, type: attributeTypeSchema })
 	.array()
+	.atMostLength(MAX_ATTRIBUTES_PER_REQUEST)
 	.narrow((entries, context) => {
 		const seenNames = new Set<string>();
 		const repeatedNames = new Set<string>();

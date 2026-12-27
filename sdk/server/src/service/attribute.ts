@@ -6,11 +6,24 @@ import type {
 	AttributeListRequestV1,
 	AttributeListResponseV1,
 } from "@aikirun/types/api/attribute";
+import { ATTRIBUTE_TYPES, type AttributeType } from "@aikirun/types/attribute";
 import { ulid } from "ulidx";
 
-import { AttributeInUseError, type AttributeTypeConflict, AttributeTypeConflictError } from "../errors";
+import {
+	AttributeInUseError,
+	AttributeLimitExceededError,
+	type AttributeLimitExcess,
+	type AttributeTypeConflict,
+	AttributeTypeConflictError,
+} from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import { isValidAttributeName } from "../lib/attribute";
+import {
+	ATTRIBUTE_COLUMN_POSITIONS,
+	ATTRIBUTE_COLUMNS,
+	getAttributeColumn,
+	isNamedAttributeDefinition,
+	isValidAttributeName,
+} from "../lib/attribute";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 export interface AttributeServiceDeps {
@@ -39,6 +52,7 @@ export const createAttributeService = ({ repos }: AttributeServiceDeps) => ({
 		if (definition.status === "inactive") {
 			return;
 		}
+		definition.status satisfies "active";
 
 		await repos.attributeDefinition.deactivateByName(context.namespaceId, name);
 	},
@@ -56,7 +70,7 @@ export const createAttributeService = ({ repos }: AttributeServiceDeps) => ({
 		request: AttributeListRequestV1
 	): Promise<AttributeListResponseV1> {
 		const { limit = 50, cursor } = request;
-		const rows = await repos.attributeDefinition.list(context.namespaceId, { limit: limit + 1, cursor });
+		const rows = await repos.attributeDefinition.listNamed(context.namespaceId, { limit: limit + 1, cursor });
 		const attributes = rows.slice(0, limit).map(({ name, type, status, createdAt, updatedAt }) => ({
 			name,
 			type,
@@ -82,32 +96,62 @@ async function activateAttributesInTx(
 ): Promise<void> {
 	await txRepos.attributeDefinition.createIfMissing(
 		namespaceId,
-		asNonEmptyArray(attributeEntries.map(({ name, type }) => ({ id: ulid(), name, type, status: "active" as const })))
+		asNonEmptyArray(ATTRIBUTE_COLUMN_POSITIONS.map((position) => ({ ...position, id: ulid() })))
+	);
+	// Activations in a namespace take turns, so read the list only after taking the lock.
+	await txRepos.attributeDefinition.lockFirstColumn(namespaceId);
+	const definitions = await txRepos.attributeDefinition.list(namespaceId);
+
+	const definitionByName = new Map(
+		definitions.filter(isNamedAttributeDefinition).map((definition) => [definition.name, definition])
 	);
 
-	const names = asNonEmptyArray(attributeEntries.map(({ name }) => name));
-	const definitions = await txRepos.attributeDefinition.listByNames(namespaceId, names);
-	const definitionsByName = new Map(definitions.map((definition) => [definition.name, definition]));
-
 	const conflicts: AttributeTypeConflict[] = [];
-	const inactiveIds: string[] = [];
+	const newNamesByType: Record<AttributeType, string[]> = { text: [], boolean: [] };
+	const entriesToActivate: { id: string; type: AttributeType; columnNumber: number; name: string }[] = [];
 	for (const { name, type } of attributeEntries) {
-		const definition = definitionsByName.get(name);
+		const definition = definitionByName.get(name);
 		if (!definition) {
-			throw new Error(`Failed to create attribute ${name}`);
-		}
-		if (definition.type !== type) {
+			newNamesByType[type].push(name);
+		} else if (definition.type !== type) {
 			conflicts.push({ name, definedType: definition.type, requestedType: type });
 		} else if (definition.status === "inactive") {
-			inactiveIds.push(definition.id);
+			entriesToActivate.push({ id: definition.id, type, columnNumber: definition.columnNumber, name });
+		} else {
+			definition.status satisfies "active";
 		}
 	}
-
 	if (conflicts.length > 0) {
 		throw new AttributeTypeConflictError(conflicts);
 	}
-	if (isNonEmptyArray(inactiveIds)) {
-		await txRepos.attributeDefinition.activate(namespaceId, inactiveIds);
+
+	const excesses: AttributeLimitExcess[] = [];
+	for (const type of ATTRIBUTE_TYPES) {
+		const newNames = newNamesByType[type];
+		const freeDefinitionsOfType = definitions.filter(
+			(definition) => definition.type === type && definition.name === null
+		);
+		if (newNames.length > freeDefinitionsOfType.length) {
+			excesses.push({
+				type,
+				names: newNames,
+				remainingCount: freeDefinitionsOfType.length,
+				maxCount: ATTRIBUTE_COLUMNS[type].length,
+			});
+		}
+		for (const [index, name] of newNames.entries()) {
+			const freeDefinition = freeDefinitionsOfType[index];
+			if (freeDefinition) {
+				entriesToActivate.push({ id: freeDefinition.id, type, columnNumber: freeDefinition.columnNumber, name });
+			}
+		}
+	}
+	if (excesses.length > 0) {
+		throw new AttributeLimitExceededError(excesses);
+	}
+
+	if (isNonEmptyArray(entriesToActivate)) {
+		await txRepos.attributeDefinition.activate(namespaceId, entriesToActivate);
 	}
 }
 
@@ -116,15 +160,16 @@ async function deleteAttributeInTx(
 	name: string,
 	txRepos: TxRepositories
 ): Promise<void> {
-	// Locks the definition so that a concurrent request setting this attribute on a run waits until it is deleted.
-	// Otherwise a run could be given the attribute between the check and the delete.
+	// Without the lock, a run could be given this attribute after the check below. Its value
+	// would then show up under the next name that uses the column.
 	const definition = await txRepos.attributeDefinition.getByName(namespaceId, name, { lock: "update" });
 	if (!definition) {
 		throw new NotFoundError(`Attribute not found: ${name}`);
 	}
-	if (await txRepos.workflowRunAttribute.existsByDefinitionId(namespaceId, definition.id)) {
+	const column = getAttributeColumn(definition.type, definition.columnNumber);
+	if (await txRepos.workflowRunAttribute.isColumnInUse(namespaceId, column)) {
 		throw new AttributeInUseError(name);
 	}
 
-	await txRepos.attributeDefinition.deleteByName(namespaceId, name);
+	await txRepos.attributeDefinition.releaseColumnByName(namespaceId, name);
 }

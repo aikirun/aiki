@@ -40,6 +40,15 @@ describe("attributeActivateEntriesSchema", () => {
 			expect(String(result)).toBe("must be a list with each name at most once (was repeating customer)");
 		});
 	}
+
+	test("accepts 13 names and rejects 14", () => {
+		const entries = Array.from({ length: 13 }, (_, index) => ({ name: `label-${index}`, type: "text" }));
+
+		expect(attributeActivateEntriesSchema(entries)).toEqual(entries);
+		expect(attributeActivateEntriesSchema([...entries, { name: "label-13", type: "text" }])).toBeInstanceOf(
+			type.errors
+		);
+	});
 });
 
 describe("attributeEntriesSchema", () => {
@@ -56,10 +65,10 @@ describe("attributeEntriesSchema", () => {
 });
 
 describe("attributeNamesSchema", () => {
-	test("accepts 10 names and rejects 11", () => {
-		const names = Array.from({ length: 10 }, (_, index) => `label-${index}`);
+	test("accepts 13 names and rejects 14", () => {
+		const names = Array.from({ length: 13 }, (_, index) => `label-${index}`);
 
 		expect(attributeNamesSchema(names)).toEqual(names);
-		expect(attributeNamesSchema([...names, "label-10"])).toBeInstanceOf(type.errors);
+		expect(attributeNamesSchema([...names, "label-13"])).toBeInstanceOf(type.errors);
 	});
 });
