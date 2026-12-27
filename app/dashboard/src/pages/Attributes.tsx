@@ -125,7 +125,7 @@ function AddAttributeForm({ onClose }: { onClose: () => void }) {
 						aria-label="Name"
 						value={name}
 						onChange={(e) => setName(e.target.value)}
-						placeholder="Name, such as customer"
+						placeholder="Name"
 						style={inputStyle}
 						{...inputFocusProps}
 					/>

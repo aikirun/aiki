@@ -6,6 +6,7 @@
 		"dependency-injection",
 		"retry-strategies",
 		"reference-ids",
+		"attributes",
 		"context",
 		"reliable-hooks",
 		"refactoring-workflows",

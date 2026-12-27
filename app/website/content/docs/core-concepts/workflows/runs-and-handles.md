@@ -31,6 +31,7 @@ The handle returned from `.start()` provides:
 |-----------------|-------------|
 | `run` | The workflow run data (id, state, input, output, etc.) |
 | `events` | Send events to the workflow |
+| `attributes` | Set, remove and get the run's [attributes](../../guides/attributes.md) |
 | `refresh()` | Refresh run data from the server |
 | `wait()` | Wait for a terminal status (`completed`, `failed`, `cancelled`) |
 | `cancel(explanation?)` | Cancel the workflow run |

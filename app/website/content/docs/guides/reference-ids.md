@@ -15,6 +15,8 @@ A reference ID is a custom identifier you provide when starting a workflow, send
 
 Reference IDs are unique per workflow version (workflow name + version ID). The same reference ID can be used across different workflow versions without conflict.
 
+A reference ID identifies a single run. To group runs, use [attributes](./attributes.md).
+
 > **Note:** Tasks do not support reference IDs. Aiki identifies a task by its name and input. See [Content-Addressed Memoization](../architecture/cam.md) for how this works.
 
 ## Workflow Reference IDs

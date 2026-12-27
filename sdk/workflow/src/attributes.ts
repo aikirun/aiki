@@ -21,7 +21,7 @@ export interface AttributeGroup<Types extends Record<string, AttributeType>> {
 	 * @example
 	 * ```typescript
 	 * await orderV1
-	 *   .with("attributes", orderAttributes.from({ customer: "abc" }))
+	 *   .with("attributes", orderAttributes.from({ paymentMethod: "card" }))
 	 *   .start(client, input);
 	 * ```
 	 */
@@ -69,7 +69,7 @@ export interface AttributeGroup<Types extends Record<string, AttributeType>> {
  * @example
  * ```typescript
  * const orderAttributes = attributes({
- *   customer: "string",
+ *   paymentMethod: "string",
  *   reviewed: "boolean",
  * });
  *

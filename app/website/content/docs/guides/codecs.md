@@ -84,7 +84,7 @@ It stores the name with each value, so the server now has `{ codecName: "gzip", 
 
 The client's codec runs on the inputs and outputs of workflows and tasks, on event data, and on the input of a schedule.
 
-Everything else is stored as it is: the names of your workflows, tasks and events, reference IDs, options, and errors. So if a task throws an error with an email address in its message, that address is stored unencoded.
+Everything else is stored as it is: the names of your workflows, tasks and events, reference IDs, [attributes](./attributes.md), options, and errors. So if a task throws an error with an email address in its message, that address is stored unencoded.
 
 Aiki also stores a hash of each workflow and task input, which it makes before the codec runs. To change that hash, use a [hasher](./hashers.md).
 
