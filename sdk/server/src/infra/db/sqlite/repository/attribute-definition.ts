@@ -1,63 +1,76 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 
+import { isNamedAttributeDefinition } from "../../../../lib/attribute";
 import type { AttributeDefinitionRepository } from "../../types/attribute-definition";
 import type { SqliteDb } from "../provider";
 import { attributeDefinition } from "../schema";
 
 export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefinitionRepository => ({
-	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
 	async getByName(namespaceId, name) {
 		const result = await db
 			.select()
 			.from(attributeDefinition)
 			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)))
 			.limit(1);
-		return result[0] ?? null;
+		return result.find(isNamedAttributeDefinition) ?? null;
 	},
 
-	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
 	async listByNames(namespaceId, names) {
-		return db
+		const result = await db
 			.select()
 			.from(attributeDefinition)
-			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)))
-			.orderBy(attributeDefinition.name);
+			.where(and(eq(attributeDefinition.namespaceId, namespaceId), inArray(attributeDefinition.name, names)));
+		return result.filter(isNamedAttributeDefinition);
 	},
 
-	async list(namespaceId, page) {
+	async listNamed(namespaceId, page) {
 		const { limit, cursor } = page;
-		return db
+		const result = await db
 			.select()
 			.from(attributeDefinition)
 			.where(
 				and(
 					eq(attributeDefinition.namespaceId, namespaceId),
-					cursor !== undefined ? gt(attributeDefinition.name, cursor.name) : undefined
+					cursor !== undefined ? gt(attributeDefinition.name, cursor.name) : isNotNull(attributeDefinition.name)
 				)
 			)
 			.orderBy(attributeDefinition.name)
 			.limit(limit);
+		return result.filter(isNamedAttributeDefinition);
+	},
+
+	async list(namespaceId) {
+		return db
+			.select()
+			.from(attributeDefinition)
+			.where(eq(attributeDefinition.namespaceId, namespaceId))
+			.orderBy(attributeDefinition.type, attributeDefinition.columnNumber);
 	},
 
 	async createIfMissing(namespaceId, entries) {
 		await db
 			.insert(attributeDefinition)
 			.values(entries.map((entry) => ({ ...entry, namespaceId })))
-			.onConflictDoNothing({ target: [attributeDefinition.namespaceId, attributeDefinition.name] });
+			.onConflictDoNothing({
+				target: [attributeDefinition.namespaceId, attributeDefinition.type, attributeDefinition.columnNumber],
+			});
 	},
 
-	// The lock option is not needed here: a SQLite transaction locks the whole database for writing.
-	async activate(namespaceId, ids) {
+	async lockFirstColumn() {},
+
+	async activate(namespaceId, entries) {
 		await db
-			.update(attributeDefinition)
-			.set({ status: "active" })
-			.where(
-				and(
-					eq(attributeDefinition.namespaceId, namespaceId),
-					inArray(attributeDefinition.id, ids),
-					eq(attributeDefinition.status, "inactive")
-				)
-			);
+			.insert(attributeDefinition)
+			.values(entries.map((entry) => ({ ...entry, namespaceId, status: "active" as const })))
+			.onConflictDoUpdate({
+				target: [attributeDefinition.namespaceId, attributeDefinition.type, attributeDefinition.columnNumber],
+				set: {
+					name: sql`excluded.name`,
+					status: sql`excluded.status`,
+					createdAt: sql`CASE WHEN ${attributeDefinition.name} IS NULL THEN excluded.created_at ELSE ${attributeDefinition.createdAt} END`,
+					updatedAt: sql`excluded.updated_at`,
+				},
+			});
 	},
 
 	async deactivateByName(namespaceId, name) {
@@ -73,9 +86,10 @@ export const createAttributeDefinitionRepository = (db: SqliteDb): AttributeDefi
 			);
 	},
 
-	async deleteByName(namespaceId, name) {
+	async releaseColumnByName(namespaceId, name) {
 		await db
-			.delete(attributeDefinition)
+			.update(attributeDefinition)
+			.set({ name: null, status: null })
 			.where(and(eq(attributeDefinition.namespaceId, namespaceId), eq(attributeDefinition.name, name)));
 	},
 });

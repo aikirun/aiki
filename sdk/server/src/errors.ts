@@ -176,6 +176,30 @@ export class AttributeTypeConflictError extends AikiError {
 	}
 }
 
+export interface AttributeLimitExcess {
+	type: AttributeType;
+	names: string[];
+	remainingCount: number;
+	maxCount: number;
+}
+
+export class AttributeLimitExceededError extends AikiError {
+	override readonly name = "AttributeLimitExceededError";
+	readonly code = "ATTRIBUTE_LIMIT_EXCEEDED";
+	readonly status = 409;
+
+	public readonly excesses: AttributeLimitExcess[];
+
+	constructor(excesses: AttributeLimitExcess[]) {
+		const descriptions = excesses.map(
+			({ type, names, remainingCount, maxCount }) =>
+				`${names.map((name) => `"${name}"`).join(", ")}: a namespace can have at most ${maxCount} ${type} attributes, including inactive ones, and this one has room for ${remainingCount} more`
+		);
+		super(`Cannot activate ${descriptions.join("; ")}.`);
+		this.excesses = excesses;
+	}
+}
+
 export class AttributeInUseError extends AikiError {
 	override readonly name = "AttributeInUseError";
 	readonly code = "ATTRIBUTE_IN_USE";
@@ -196,8 +220,7 @@ export type AttributeRejection =
 	| { reason: "text_too_long"; name: string; length: number; maxLength: number }
 	| { reason: "text_contains_nul"; name: string }
 	| { reason: "repeated"; name: string }
-	| { reason: "too_many_in_request"; count: number; maxCount: number }
-	| { reason: "too_many_on_run"; count: number; maxCount: number };
+	| { reason: "too_many_in_request"; count: number; maxCount: number };
 
 export class AttributesRejectedError extends AikiError {
 	override readonly name = "AttributesRejectedError";
@@ -228,8 +251,6 @@ function describeAttributeRejection(rejection: AttributeRejection): string {
 			return `${rejection.name} is given more than once`;
 		case "too_many_in_request":
 			return `${rejection.count} were given, the maximum is ${rejection.maxCount}`;
-		case "too_many_on_run":
-			return `the run would have ${rejection.count} attributes, the maximum is ${rejection.maxCount}`;
 		default:
 			return rejection satisfies never;
 	}

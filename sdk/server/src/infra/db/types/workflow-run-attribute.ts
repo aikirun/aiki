@@ -1,6 +1,4 @@
 export type {
 	WorkflowRunAttributeRepository,
-	WorkflowRunAttributeRow,
-	WorkflowRunAttributeRowInsert,
-	WorkflowRunAttributeWithName,
+	WorkflowRunAttributeValues,
 } from "../pg/repository/workflow-run-attribute";

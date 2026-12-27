@@ -43,7 +43,7 @@ import type {
 import { ulid } from "ulidx";
 
 import { getOrCreateWorkflowInTx } from "./workflow";
-import { setAttributesOnNewRunInTx } from "./workflow-run-attribute";
+import { setAttributesOnRunInTx } from "./workflow-run-attribute";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { EventOrWaitTimeoutRow } from "../infra/db/types/event-or-wait-timeout";
@@ -406,7 +406,7 @@ async function createWorkflowRunInTx(
 	}
 
 	if (isNonEmptyArray(attributes)) {
-		await setAttributesOnNewRunInTx(context, { runId, attributes }, txRepos);
+		await setAttributesOnRunInTx(context, { runId, attributes }, txRepos);
 	}
 
 	const state: WorkflowRunStateScheduledByNew = {

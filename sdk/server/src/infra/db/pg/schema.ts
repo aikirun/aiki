@@ -21,12 +21,12 @@ import {
 	jsonb,
 	pgEnum,
 	pgTable,
-	primaryKey,
 	text,
 	uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 import { timestampMs } from "./timestamp";
+import { ATTRIBUTE_COLUMNS } from "../../../lib/attribute";
 import { EVENT_OR_WAIT_TIMEOUT_TYPES } from "../constants/event-or-wait-timeout";
 import { TERMINAL_CHILD_RUN_SIGNAL_OR_WAIT_TIMEOUT_TYPES } from "../constants/terminal-child-run-signal-or-wait-timeout";
 import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../constants/workflow-run-or-task-state-transition";
@@ -63,21 +63,19 @@ export const attributeDefinition = pgTable(
 	"attribute_definition",
 	{
 		id: text("id").primaryKey(),
-		/** Null for a system attribute, which every namespace shares. */
-		namespaceId: text("namespace_id"),
-		name: text("name").notNull(),
+		namespaceId: text("namespace_id").notNull(),
 		type: attributeTypeEnum("type").notNull(),
-		status: attributeDefinitionStatusEnum("status").notNull(),
+		columnNumber: integer("column_number").notNull(),
+		name: text("name"),
+		status: attributeDefinitionStatusEnum("status"),
+		/** When the name was first activated, not when the row was inserted. */
 		createdAt: timestampMs("created_at").notNull().default(sql`now()`),
 		updatedAt: timestampMs("updated_at").notNull().default(sql`now()`),
 	},
 	(table) => [
 		uniqueIndex("uqidx_attribute_definition_namespace_name").on(table.namespaceId, table.name),
-		// A system attribute has no namespace, and the index above treats two nulls as different.
-		uniqueIndex("uqidx_attribute_definition_system_name").on(table.name).where(sql`${table.namespaceId} IS NULL`),
-		// `id` is unique by itself. This index lets another table's foreign key point at `id` and `type`
-		// together, so the database refuses a row whose type differs from its definition's.
-		uniqueIndex("uqidx_attribute_definition_id_type").on(table.id, table.type),
+		uniqueIndex("uqidx_attribute_definition_namespace_column").on(table.namespaceId, table.type, table.columnNumber),
+		check("chk_attribute_definition_status_with_name", sql`(${table.name} IS NULL) = (${table.status} IS NULL)`),
 	]
 );
 
@@ -289,41 +287,36 @@ export const workflowRun = pgTable(
 export const workflowRunAttribute = pgTable(
 	"workflow_run_attribute",
 	{
-		workflowRunId: text("workflow_run_id").notNull(),
-		attributeDefinitionId: text("attribute_definition_id").notNull(),
-		type: attributeTypeEnum("type").notNull(),
+		workflowRunId: text("workflow_run_id").primaryKey(),
 		namespaceId: text("namespace_id").notNull(),
-		textValue: text("text_value"),
-		booleanValue: boolean("boolean_value"),
+		text1: text("text_1"),
+		text2: text("text_2"),
+		text3: text("text_3"),
+		text4: text("text_4"),
+		text5: text("text_5"),
+		text6: text("text_6"),
+		text7: text("text_7"),
+		text8: text("text_8"),
+		text9: text("text_9"),
+		text10: text("text_10"),
+		boolean1: boolean("boolean_1"),
+		boolean2: boolean("boolean_2"),
+		boolean3: boolean("boolean_3"),
 	},
 	(table) => [
-		primaryKey({
-			name: "pk_workflow_run_attribute",
-			columns: [table.workflowRunId, table.attributeDefinitionId],
-		}),
 		foreignKey({
 			name: "fk_workflow_run_attribute_run",
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
-		foreignKey({
-			name: "fk_workflow_run_attribute_definition",
-			columns: [table.attributeDefinitionId, table.type],
-			foreignColumns: [attributeDefinition.id, attributeDefinition.type],
-		}),
-		// The definition id comes before the namespace id because deleting a definition makes the
-		// database check for rows that reference it, and that check does not filter by namespace.
-		index("idx_workflow_run_attribute_search").on(
-			table.attributeDefinitionId,
-			table.namespaceId,
-			table.textValue,
-			table.booleanValue,
-			table.workflowRunId
-		),
-		check(
-			"chk_workflow_run_attribute_value_matches_type",
-			sql`(${table.type} = 'text' AND ${table.textValue} IS NOT NULL AND ${table.booleanValue} IS NULL) OR (${table.type} = 'boolean' AND ${table.booleanValue} IS NOT NULL AND ${table.textValue} IS NULL)`
-		),
+		...Object.values(ATTRIBUTE_COLUMNS)
+			.flat()
+			.map((columnKey) => {
+				const column = table[columnKey];
+				return index(`idx_workflow_run_attribute_${column.name}`)
+					.on(table.namespaceId, column, table.workflowRunId)
+					.where(sql`${column} IS NOT NULL`);
+			}),
 	]
 );
 

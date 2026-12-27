@@ -1,96 +1,77 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { NamespaceId } from "@aikirun/types/namespace";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNotNull } from "drizzle-orm";
 
+import type { NamedAttributeDefinitionRow } from "./attribute-definition";
+import { type AttributeColumn, isNamedAttributeDefinition } from "../../../../lib/attribute";
 import type { PgDb } from "../provider";
 import { attributeDefinition, workflowRunAttribute } from "../schema";
 
-export type WorkflowRunAttributeRow = typeof workflowRunAttribute.$inferSelect;
-export type WorkflowRunAttributeRowInsert = Omit<
-	typeof workflowRunAttribute.$inferInsert,
-	"namespaceId" | "workflowRunId"
->;
-export type WorkflowRunAttributeWithName = Pick<WorkflowRunAttributeRow, "type" | "textValue" | "booleanValue"> & {
-	name: string;
-};
+type WorkflowRunAttributeRow = typeof workflowRunAttribute.$inferSelect;
+export type WorkflowRunAttributeValues = Pick<WorkflowRunAttributeRow, AttributeColumn>;
+
+const {
+	workflowRunId: _workflowRunId,
+	namespaceId: _namespaceId,
+	...valueColumns
+} = getTableColumns(workflowRunAttribute);
 
 export const createWorkflowRunAttributeRepository = (db: PgDb) => ({
-	async listByWorkflowRunId(namespaceId: NamespaceId, workflowRunId: string): Promise<WorkflowRunAttributeWithName[]> {
-		return db
-			.select({
-				name: attributeDefinition.name,
-				type: workflowRunAttribute.type,
-				textValue: workflowRunAttribute.textValue,
-				booleanValue: workflowRunAttribute.booleanValue,
-			})
+	async getWithDefinitions(
+		namespaceId: NamespaceId,
+		workflowRunId: string
+	): Promise<{ values: WorkflowRunAttributeValues; definitions: NamedAttributeDefinitionRow[] } | null> {
+		// One statement, because between two a column could be given to another name.
+		const rows = await db
+			.select({ values: valueColumns, definition: attributeDefinition })
 			.from(workflowRunAttribute)
-			.innerJoin(attributeDefinition, eq(attributeDefinition.id, workflowRunAttribute.attributeDefinitionId))
-			.where(
-				and(eq(workflowRunAttribute.namespaceId, namespaceId), eq(workflowRunAttribute.workflowRunId, workflowRunId))
-			)
-			.orderBy(attributeDefinition.name);
-	},
-
-	async existsByDefinitionId(namespaceId: NamespaceId, attributeDefinitionId: string): Promise<boolean> {
-		const result = await db
-			.select({ workflowRunId: workflowRunAttribute.workflowRunId })
-			.from(workflowRunAttribute)
+			.innerJoin(attributeDefinition, eq(attributeDefinition.namespaceId, workflowRunAttribute.namespaceId))
 			.where(
 				and(
 					eq(workflowRunAttribute.namespaceId, namespaceId),
-					eq(workflowRunAttribute.attributeDefinitionId, attributeDefinitionId)
+					eq(workflowRunAttribute.workflowRunId, workflowRunId),
+					isNotNull(attributeDefinition.name)
 				)
 			)
+			.orderBy(attributeDefinition.name);
+
+		const values = rows[0]?.values;
+		if (!values) {
+			return null;
+		}
+		return { values, definitions: rows.map(({ definition }) => definition).filter(isNamedAttributeDefinition) };
+	},
+
+	async isColumnInUse(namespaceId: NamespaceId, column: AttributeColumn): Promise<boolean> {
+		const result = await db
+			.select({ workflowRunId: workflowRunAttribute.workflowRunId })
+			.from(workflowRunAttribute)
+			.where(and(eq(workflowRunAttribute.namespaceId, namespaceId), isNotNull(workflowRunAttribute[column])))
 			.limit(1);
 		return result.length > 0;
 	},
 
 	async upsert(
 		namespaceId: NamespaceId,
-		params: { workflowRunId: string; entries: NonEmptyArray<WorkflowRunAttributeRowInsert> }
+		params: { workflowRunId: string; values: Partial<WorkflowRunAttributeValues> }
 	): Promise<void> {
-		const { workflowRunId, entries } = params;
-		// Sorted by definition id, so that two transactions setting the same attributes on a run
-		// cannot each wait for the other.
-		const rows = entries
-			.map((entry) => ({ ...entry, namespaceId, workflowRunId }))
-			.sort((a, b) => (a.attributeDefinitionId < b.attributeDefinitionId ? -1 : 1));
+		const { workflowRunId, values } = params;
 		await db
 			.insert(workflowRunAttribute)
-			.values(rows)
-			.onConflictDoUpdate({
-				target: [workflowRunAttribute.workflowRunId, workflowRunAttribute.attributeDefinitionId],
-				set: { textValue: sql`excluded.text_value`, booleanValue: sql`excluded.boolean_value` },
-			});
+			.values({ ...values, workflowRunId, namespaceId })
+			.onConflictDoUpdate({ target: workflowRunAttribute.workflowRunId, set: values });
 	},
 
-	async deleteByDefinitionIds(
+	async clearColumns(
 		namespaceId: NamespaceId,
-		filter: { workflowRunId: string; attributeDefinitionIds: NonEmptyArray<string> }
+		params: { workflowRunId: string; columns: NonEmptyArray<AttributeColumn> }
 	): Promise<void> {
-		const { workflowRunId, attributeDefinitionIds } = filter;
-		// Locks the rows in definition id order, as upsert does, so that a transaction setting a run's
-		// attributes and one deleting them cannot each wait for the other.
-		const lockedDefinitionIds = db
-			.select({ attributeDefinitionId: workflowRunAttribute.attributeDefinitionId })
-			.from(workflowRunAttribute)
-			.where(
-				and(
-					eq(workflowRunAttribute.namespaceId, namespaceId),
-					eq(workflowRunAttribute.workflowRunId, workflowRunId),
-					inArray(workflowRunAttribute.attributeDefinitionId, attributeDefinitionIds)
-				)
-			)
-			.orderBy(workflowRunAttribute.attributeDefinitionId)
-			.for("update");
+		const { workflowRunId, columns } = params;
 		await db
-			.delete(workflowRunAttribute)
+			.update(workflowRunAttribute)
+			.set(Object.fromEntries(columns.map((column) => [column, null])))
 			.where(
-				and(
-					eq(workflowRunAttribute.namespaceId, namespaceId),
-					eq(workflowRunAttribute.workflowRunId, workflowRunId),
-					inArray(workflowRunAttribute.attributeDefinitionId, lockedDefinitionIds)
-				)
+				and(eq(workflowRunAttribute.namespaceId, namespaceId), eq(workflowRunAttribute.workflowRunId, workflowRunId))
 			);
 	},
 });

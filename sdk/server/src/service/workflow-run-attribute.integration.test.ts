@@ -1,4 +1,4 @@
-import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
+import { settleWithin } from "@aikirun/lib/async";
 import { NotFoundError } from "@aikirun/lib/error";
 import type { AttributeEntry } from "@aikirun/types/attribute";
 import { describe, expect, test } from "vitest";
@@ -8,7 +8,7 @@ import { createWorkflowRunAttributeService, type WorkflowRunAttributeService } f
 import type { NamespaceRequestContext } from "../middleware/context";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../testing/harness";
-import { allowsConcurrentWriteTransactions } from "../testing/infra/db/transaction";
+import { allowsConcurrentWriteTransactions, holdTransactionsOpen } from "../testing/infra/db/transaction";
 import { seedActiveAttribute, seedInactiveAttribute } from "../testing/seed/attribute";
 import { seedCompletedRun, seedScheduledRun } from "../testing/seed/run";
 
@@ -77,7 +77,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 				code: "ATTRIBUTES_REJECTED",
 				status: 400,
 				message:
-					"Attributes were rejected: channel does not exist; region is inactive; reviewed is boolean, but its value is text",
+					"Attributes were rejected: channel does not exist; region is inactive; reviewed is boolean, but its value is string",
 			});
 
 			expect(await service.getAttributes(context, runId)).toEqual([]);
@@ -122,14 +122,18 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			});
 		}));
 
-	test("accepts a request with 10 attributes, one of them a text of 256 characters", () =>
+	test("accepts a request with 13 attributes, one of them a text of 256 characters", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			const attributes: AttributeEntry[] = [{ name: "customer", value: "a".repeat(256) }];
 			await seedActiveAttribute(deps, { name: "customer", type: "text" });
+			for (let index = 0; index < 3; index++) {
+				await seedActiveAttribute(deps, { name: `flag-${index}`, type: "boolean" });
+				attributes.push({ name: `flag-${index}`, value: true });
+			}
 			for (let index = 0; index < 9; index++) {
-				await seedActiveAttribute(deps, { name: `label-${index}`, type: "boolean" });
-				attributes.push({ name: `label-${index}`, value: true });
+				await seedActiveAttribute(deps, { name: `label-${index}`, type: "text" });
+				attributes.push({ name: `label-${index}`, value: `value-${index}` });
 			}
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
@@ -141,7 +145,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			);
 		}));
 
-	test("rejects a request with 11 attributes", () =>
+	test("rejects a request with 14 attributes", () =>
 		withHarness(async ({ context, repos }) => {
 			const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos });
 			const service = createWorkflowRunAttributeService({ repos });
@@ -149,11 +153,11 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			await expect(
 				service.setAttributes(context, {
 					id: runId,
-					attributes: Array.from({ length: 11 }, (_, index) => ({ name: `label-${index}`, value: true })),
+					attributes: Array.from({ length: 14 }, (_, index) => ({ name: `label-${index}`, value: true })),
 				})
 			).rejects.toMatchObject({
 				code: "ATTRIBUTES_REJECTED",
-				message: "Attributes were rejected: 11 were given, the maximum is 10",
+				message: "Attributes were rejected: 14 were given, the maximum is 13",
 			});
 		}));
 
@@ -185,145 +189,154 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			expect(await service.getAttributes(context, runId)).toEqual([]);
 		}));
 
-	test("changes nothing when a request would take the run past 10 attributes", () =>
+	test("does not show a deleted attribute's value under a name activated later", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			for (let index = 0; index < 11; index++) {
-				await seedActiveAttribute(deps, { name: `label-${index}`, type: "boolean" });
-			}
-			const { runId } = await seedScheduledRun(deps);
-			const service = createWorkflowRunAttributeService({ repos });
-			await service.setAttributes(context, {
-				id: runId,
-				attributes: Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, value: false })),
-			});
-
-			await expect(
-				service.setAttributes(context, {
-					id: runId,
-					attributes: [
-						{ name: "label-0", value: true },
-						{ name: "label-9", value: true },
-						{ name: "label-10", value: true },
-					],
-				})
-			).rejects.toMatchObject({
-				code: "ATTRIBUTES_REJECTED",
-				status: 400,
-				message: "Attributes were rejected: the run would have 11 attributes, the maximum is 10",
-			});
-
-			expect(await service.getAttributes(context, runId)).toEqual(
-				Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, type: "boolean", value: false }))
-			);
-		}));
-
-	test("changes the value of an attribute on a run that already has 10", () =>
-		withHarness(async ({ context, repos }) => {
-			const deps = { namespaceRequestContext: context, repos };
-			for (let index = 0; index < 10; index++) {
-				await seedActiveAttribute(deps, { name: `label-${index}`, type: "boolean" });
-			}
-			const { runId } = await seedScheduledRun(deps);
-			const service = createWorkflowRunAttributeService({ repos });
-			await service.setAttributes(context, {
-				id: runId,
-				attributes: Array.from({ length: 10 }, (_, index) => ({ name: `label-${index}`, value: false })),
-			});
-
-			await service.setAttributes(context, { id: runId, attributes: [{ name: "label-3", value: true }] });
-
-			expect(await service.getAttributes(context, runId)).toEqual(
-				Array.from({ length: 10 }, (_, index) => ({ name: `label-${index}`, type: "boolean", value: index === 3 }))
-			);
-		}));
-
-	test("adds an attribute to a run that had 10 once one is removed", () =>
-		withHarness(async ({ context, repos }) => {
-			const deps = { namespaceRequestContext: context, repos };
-			for (let index = 0; index < 10; index++) {
-				await seedActiveAttribute(deps, { name: `label-${index}`, type: "boolean" });
-			}
+			const attributeService = createAttributeService({ repos });
+			const customer = await seedActiveAttribute(deps, { name: "customer", type: "text" });
 			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
 			const { runId } = await seedScheduledRun(deps);
 			const service = createWorkflowRunAttributeService({ repos });
 			await service.setAttributes(context, {
 				id: runId,
-				attributes: Array.from({ length: 10 }, (_, index) => ({ name: `label-${index}`, value: false })),
+				attributes: [
+					{ name: "customer", value: "abc" },
+					{ name: "reviewed", value: true },
+				],
 			});
-			await service.removeAttributes(context, { id: runId, names: ["label-9"] });
+			await service.removeAttributes(context, { id: runId, names: ["customer"] });
+			await attributeService.deleteAttribute(context, "customer");
 
-			await service.setAttributes(context, { id: runId, attributes: [{ name: "reviewed", value: true }] });
+			const region = await seedActiveAttribute(deps, { name: "region", type: "text" });
 
-			expect(await service.getAttributes(context, runId)).toEqual([
-				...Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, type: "boolean", value: false })),
-				{ name: "reviewed", type: "boolean", value: true },
-			]);
+			expect(region.columnNumber).toBe(customer.columnNumber);
+			expect(await service.getAttributes(context, runId)).toEqual([{ name: "reviewed", type: "boolean", value: true }]);
 		}));
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
-		"lets only one of two requests at once give a run its 10th attribute",
+		"keeps the attributes of both of two requests at the same moment that set different ones on a run",
 		() =>
 			withHarness(async ({ context, repos }) =>
 				withRepos(async (secondaryRepos) => {
 					const deps = { namespaceRequestContext: context, repos };
-					for (let index = 0; index < 9; index++) {
-						await seedActiveAttribute(deps, { name: `label-${index}`, type: "boolean" });
-					}
-					await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
-					await seedActiveAttribute(deps, { name: "urgent", type: "boolean" });
+					await seedActiveAttribute(deps, { name: "customer", type: "text" });
+					await seedActiveAttribute(deps, { name: "region", type: "text" });
 					const { runId } = await seedScheduledRun(deps);
-					const service = createWorkflowRunAttributeService({ repos });
-					await service.setAttributes(context, {
-						id: runId,
-						attributes: Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, value: false })),
-					});
 
-					const reviewedSet = createBinaryLatch();
-					const commitReviewed = createBinaryLatch();
-					const primaryService = createWorkflowRunAttributeService({
-						repos: {
-							...repos,
-							transaction: (fn) =>
-								repos.transaction(async (txRepos) => {
-									const result = await fn(txRepos);
-									reviewedSet.signal();
-									await commitReviewed.wait();
-									return result;
-								}),
-						},
-					});
-					const settingReviewed = primaryService.setAttributes(context, {
+					const held = holdTransactionsOpen(repos);
+					const settingCustomer = createWorkflowRunAttributeService({ repos: held.repos }).setAttributes(context, {
 						id: runId,
-						attributes: [{ name: "reviewed", value: true }],
+						attributes: [{ name: "customer", value: "abc" }],
 					});
-					await reviewedSet.wait();
-
-					const settingUrgent = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
+					await held.workDone.wait();
+					const settingRegion = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
 						id: runId,
-						attributes: [{ name: "urgent", value: true }],
+						attributes: [{ name: "region", value: "eu" }],
 					});
-					const settingUrgentOutcome = Promise.allSettled([settingUrgent]);
-					const urgentSettledBeforeCommit = await settleWithin(settingUrgentOutcome, 100);
+					await settleWithin(settingRegion, 100);
 
-					commitReviewed.signal();
-					await settingReviewed;
-					expect(urgentSettledBeforeCommit).toBe(false);
-					expect(await settingUrgentOutcome).toEqual([
-						{
-							status: "rejected",
-							reason: expect.objectContaining({
-								code: "ATTRIBUTES_REJECTED",
-								message: "Attributes were rejected: the run would have 11 attributes, the maximum is 10",
-							}),
-						},
-					]);
-					expect(await service.getAttributes(context, runId)).toEqual([
-						...Array.from({ length: 9 }, (_, index) => ({ name: `label-${index}`, type: "boolean", value: false })),
-						{ name: "reviewed", type: "boolean", value: true },
+					held.commit.signal();
+					await settingCustomer;
+					await settingRegion;
+					expect(await createWorkflowRunAttributeService({ repos }).getAttributes(context, runId)).toEqual([
+						{ name: "customer", type: "text", value: "abc" },
+						{ name: "region", type: "text", value: "eu" },
 					]);
 				})
 			)
+	);
+
+	test.skipIf(!allowsConcurrentWriteTransactions())("does not wait for an activation of other attributes", () =>
+		withHarness(async ({ context, repos }) =>
+			withRepos(async (secondaryRepos) => {
+				const deps = { namespaceRequestContext: context, repos };
+				await seedActiveAttribute(deps, { name: "customer", type: "text" });
+				const { runId } = await seedScheduledRun(deps);
+
+				const held = holdTransactionsOpen(repos);
+				const activation = createAttributeService({ repos: held.repos }).activateAttributes(context, {
+					attributes: [{ name: "region", type: "text" }],
+				});
+				await held.workDone.wait();
+				const setting = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
+					id: runId,
+					attributes: [{ name: "customer", value: "abc" }],
+				});
+				const settledBeforeCommit = await settleWithin(setting, 2_000);
+
+				held.commit.signal();
+				await activation;
+				await setting;
+				expect(settledBeforeCommit).toBe(true);
+			})
+		)
+	);
+
+	// In name order, the request would hold the row of "approved" while it waits for
+	// "customer". The activation wants that row and the row of "region", so each would wait
+	// for the other.
+	test.skipIf(!allowsConcurrentWriteTransactions())("does not deadlock with an activation at the same moment", () =>
+		withHarness(async ({ context, repos }) =>
+			withRepos(async (regionDeleteRepos) =>
+				withRepos(async (customerLockRepos) =>
+					withRepos(async (settingRepos) => {
+						const deps = { namespaceRequestContext: context, repos };
+						const { runId } = await seedScheduledRun(deps);
+						// "label" takes text column 1, which every activation locks first.
+						await seedActiveAttribute(deps, { name: "label", type: "text" });
+						await seedActiveAttribute(deps, { name: "region", type: "text" });
+						await seedActiveAttribute(deps, { name: "customer", type: "text" });
+						await seedInactiveAttribute(deps, { name: "approved", type: "boolean" });
+
+						const regionDelete = holdTransactionsOpen(regionDeleteRepos);
+						const deletingRegion = createAttributeService({ repos: regionDelete.repos }).deleteAttribute(
+							context,
+							"region"
+						);
+						await regionDelete.workDone.wait();
+						const customerLock = holdTransactionsOpen(customerLockRepos);
+						const lockingCustomer = customerLock.repos.transaction((txRepos) =>
+							txRepos.attributeDefinition.getByName(context.namespaceId, "customer", { lock: "update" })
+						);
+						await customerLock.workDone.wait();
+
+						const setting = Promise.allSettled([
+							createWorkflowRunAttributeService({ repos: settingRepos }).setAttributes(context, {
+								id: runId,
+								attributes: [
+									{ name: "approved", value: true },
+									{ name: "customer", value: "abc" },
+									{ name: "region", value: "eu" },
+								],
+							}),
+						]);
+						await settleWithin(setting, 100);
+						regionDelete.commit.signal();
+						await deletingRegion;
+						await settleWithin(setting, 100);
+						const activation = Promise.allSettled([
+							createAttributeService({ repos }).activateAttributes(context, {
+								attributes: [
+									{ name: "approved", type: "boolean" },
+									{ name: "channel", type: "text" },
+								],
+							}),
+						]);
+						await settleWithin(activation, 100);
+						customerLock.commit.signal();
+						await lockingCustomer;
+
+						expect(await setting).toEqual([
+							{
+								status: "rejected",
+								reason: expect.objectContaining({ code: "ATTRIBUTES_REJECTED" }),
+							},
+						]);
+						expect(await activation).toEqual([{ status: "fulfilled", value: undefined }]);
+					})
+				)
+			)
+		)
 	);
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
@@ -335,22 +348,9 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 					await seedActiveAttribute(deps, { name: "customer", type: "text" });
 					const { runId } = await seedScheduledRun(deps);
 
-					const attributeDeleted = createBinaryLatch();
-					const commitDelete = createBinaryLatch();
-					const attributeService = createAttributeService({
-						repos: {
-							...repos,
-							transaction: (fn) =>
-								repos.transaction(async (txRepos) => {
-									const result = await fn(txRepos);
-									attributeDeleted.signal();
-									await commitDelete.wait();
-									return result;
-								}),
-						},
-					});
-					const deletion = attributeService.deleteAttribute(context, "customer");
-					await attributeDeleted.wait();
+					const held = holdTransactionsOpen(repos);
+					const deletion = createAttributeService({ repos: held.repos }).deleteAttribute(context, "customer");
+					await held.workDone.wait();
 
 					const setting = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
 						id: runId,
@@ -359,7 +359,7 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 					const settingOutcome = Promise.allSettled([setting]);
 					const settledBeforeCommit = await settleWithin(settingOutcome, 100);
 
-					commitDelete.signal();
+					held.commit.signal();
 					await deletion;
 					expect(settledBeforeCommit).toBe(false);
 					expect(await settingOutcome).toEqual([
@@ -426,6 +426,36 @@ describe("WorkflowRunAttributeService removeAttributes", () => {
 				new NotFoundError("Attributes not found: cust\0mer")
 			);
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"waits for a delete of the attribute that has already started, then says it does not exist",
+		() =>
+			withHarness(async ({ context, repos }) =>
+				withRepos(async (secondaryRepos) => {
+					const deps = { namespaceRequestContext: context, repos };
+					await seedActiveAttribute(deps, { name: "customer", type: "text" });
+					const { runId } = await seedScheduledRun(deps);
+
+					const held = holdTransactionsOpen(repos);
+					const deletion = createAttributeService({ repos: held.repos }).deleteAttribute(context, "customer");
+					await held.workDone.wait();
+					const removal = Promise.allSettled([
+						createWorkflowRunAttributeService({ repos: secondaryRepos }).removeAttributes(context, {
+							id: runId,
+							names: ["customer"],
+						}),
+					]);
+					const settledBeforeCommit = await settleWithin(removal, 100);
+
+					held.commit.signal();
+					await deletion;
+					expect(settledBeforeCommit).toBe(false);
+					expect(await removal).toEqual([
+						{ status: "rejected", reason: new NotFoundError("Attributes not found: customer") },
+					]);
+				})
+			)
+	);
 });
 
 describe("WorkflowRunAttributeService run lookup", () => {

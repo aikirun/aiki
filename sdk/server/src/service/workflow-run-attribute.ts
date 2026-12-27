@@ -4,15 +4,12 @@ import type {
 	WorkflowRunRemoveAttributesRequestV1,
 	WorkflowRunSetAttributesRequestV1,
 } from "@aikirun/types/api/workflow-run";
-import type { Attribute, AttributeEntry, AttributeType, AttributeValue } from "@aikirun/types/attribute";
+import type { Attribute, AttributeEntry } from "@aikirun/types/attribute";
 
 import { type AttributeRejection, AttributesRejectedError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
-import type {
-	WorkflowRunAttributeRowInsert,
-	WorkflowRunAttributeWithName,
-} from "../infra/db/types/workflow-run-attribute";
-import { isValidAttributeName, MAX_ATTRIBUTES_PER_REQUEST, MAX_ATTRIBUTES_PER_RUN } from "../lib/attribute";
+import type { WorkflowRunAttributeValues } from "../infra/db/types/workflow-run-attribute";
+import { getAttributeColumn, isValidAttributeName, MAX_ATTRIBUTES_PER_REQUEST } from "../lib/attribute";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 const MAX_TEXT_VALUE_LENGTH = 256;
@@ -24,91 +21,100 @@ export interface WorkflowRunAttributeServiceDeps {
 export const createWorkflowRunAttributeService = ({ repos }: WorkflowRunAttributeServiceDeps) => ({
 	async setAttributes(context: NamespaceRequestContext, request: WorkflowRunSetAttributesRequestV1): Promise<void> {
 		const { id: runId, attributes } = request;
+		await assertRunExists(context, runId, repos);
 		if (!isNonEmptyArray(attributes)) {
-			await assertRunExists(context, runId, repos);
 			return;
 		}
 
-		await repos.transaction(async (txRepos) => setAttributesOnExistingRunInTx(context, { runId, attributes }, txRepos));
+		await repos.transaction(async (txRepos) => setAttributesOnRunInTx(context, { runId, attributes }, txRepos));
 	},
 
 	async removeAttributes(
 		context: NamespaceRequestContext,
 		request: WorkflowRunRemoveAttributesRequestV1
 	): Promise<void> {
-		const { namespaceId } = context;
 		const { id: runId, names } = request;
 		await assertRunExists(context, runId, repos);
 		if (!isNonEmptyArray(names)) {
 			return;
 		}
 
-		const validNames = names.filter(isValidAttributeName);
-		const definitions = isNonEmptyArray(validNames)
-			? await repos.attributeDefinition.listByNames(namespaceId, validNames)
-			: [];
-		const definedNames = new Set(definitions.map(({ name }) => name));
-		const missingNames = names.filter((name) => !definedNames.has(name));
-		if (missingNames.length > 0) {
-			throw new NotFoundError(`Attributes not found: ${missingNames.join(", ")}`);
-		}
-
-		const definitionIds = asNonEmptyArray(definitions.map(({ id }) => id));
-		await repos.workflowRunAttribute.deleteByDefinitionIds(namespaceId, {
-			workflowRunId: runId,
-			attributeDefinitionIds: definitionIds,
-		});
+		await repos.transaction(async (txRepos) => removeAttributesFromRunInTx(context, { runId, names }, txRepos));
 	},
 
 	async getAttributes(context: NamespaceRequestContext, runId: string): Promise<Attribute[]> {
 		await assertRunExists(context, runId, repos);
-		const rows = await repos.workflowRunAttribute.listByWorkflowRunId(context.namespaceId, runId);
-		return rows.map(toAttribute);
+		const runAttributes = await repos.workflowRunAttribute.getWithDefinitions(context.namespaceId, runId);
+		if (!runAttributes) {
+			return [];
+		}
+
+		const { values, definitions } = runAttributes;
+		const attributes: Attribute[] = [];
+		for (const { name, type, columnNumber } of definitions) {
+			switch (type) {
+				case "text": {
+					const value = values[getAttributeColumn(type, columnNumber)];
+					if (value !== null) {
+						attributes.push({ name, type, value });
+					}
+					break;
+				}
+				case "boolean": {
+					const value = values[getAttributeColumn(type, columnNumber)];
+					if (value !== null) {
+						attributes.push({ name, type, value });
+					}
+					break;
+				}
+				default:
+					return type satisfies never;
+			}
+		}
+		return attributes;
 	},
 });
 
 export type WorkflowRunAttributeService = ReturnType<typeof createWorkflowRunAttributeService>;
 
-export async function setAttributesOnNewRunInTx(
+export async function setAttributesOnRunInTx(
 	context: NamespaceRequestContext,
 	{ runId, attributes }: { runId: string; attributes: NonEmptyArray<AttributeEntry> },
 	txRepos: TxRepositories
 ): Promise<void> {
-	const rows = await validateAndBuildAttributeRowsInTx(context, attributes, txRepos);
-	await txRepos.workflowRunAttribute.upsert(context.namespaceId, { workflowRunId: runId, entries: rows });
+	const values = await validateAndBuildAttributeValuesInTx(context, attributes, txRepos);
+	await txRepos.workflowRunAttribute.upsert(context.namespaceId, { workflowRunId: runId, values });
 }
 
-async function setAttributesOnExistingRunInTx(
-	context: NamespaceRequestContext,
-	{ runId, attributes }: { runId: string; attributes: NonEmptyArray<AttributeEntry> },
+async function removeAttributesFromRunInTx(
+	{ namespaceId }: NamespaceRequestContext,
+	{ runId, names }: { runId: string; names: NonEmptyArray<string> },
 	txRepos: TxRepositories
 ): Promise<void> {
-	const { namespaceId } = context;
-	// Locks the run so that another request setting attributes on it waits. Otherwise both could
-	// count the run's attributes before either adds one, and together take it past the maximum.
-	const run = await txRepos.workflowRun.getById({ namespaceId, id: runId }, { lock: "no key update" });
-	if (!run) {
-		throw new NotFoundError(`Workflow run not found: ${runId}`);
+	const validNames = names.filter(isValidAttributeName);
+	// Without the lock, a name could be deleted and its column reused, and this would clear
+	// the other name's value.
+	const definitions = isNonEmptyArray(validNames)
+		? await txRepos.attributeDefinition.listByNames(namespaceId, validNames, { lock: "key share" })
+		: [];
+	const definedNames = new Set(definitions.map(({ name }) => name));
+	const missingNames = names.filter((name) => !definedNames.has(name));
+	if (missingNames.length > 0) {
+		throw new NotFoundError(`Attributes not found: ${missingNames.join(", ")}`);
 	}
 
-	const rows = await validateAndBuildAttributeRowsInTx(context, attributes, txRepos);
-
-	const currentAttributes = await txRepos.workflowRunAttribute.listByWorkflowRunId(namespaceId, runId);
-	const combinedNames = new Set([...currentAttributes, ...attributes].map(({ name }) => name));
-	if (combinedNames.size > MAX_ATTRIBUTES_PER_RUN) {
-		throw new AttributesRejectedError([
-			{ reason: "too_many_on_run", count: combinedNames.size, maxCount: MAX_ATTRIBUTES_PER_RUN },
-		]);
-	}
-
-	await txRepos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, entries: rows });
+	const columns = definitions.map(({ type, columnNumber }) => getAttributeColumn(type, columnNumber));
+	await txRepos.workflowRunAttribute.clearColumns(namespaceId, {
+		workflowRunId: runId,
+		columns: asNonEmptyArray(columns),
+	});
 }
 
-async function validateAndBuildAttributeRowsInTx(
+async function validateAndBuildAttributeValuesInTx(
 	{ namespaceId }: NamespaceRequestContext,
 	attributes: NonEmptyArray<AttributeEntry>,
 	txRepos: TxRepositories
-): Promise<NonEmptyArray<WorkflowRunAttributeRowInsert>> {
+): Promise<Partial<WorkflowRunAttributeValues>> {
 	if (attributes.length > MAX_ATTRIBUTES_PER_REQUEST) {
 		throw new AttributesRejectedError([
 			{ reason: "too_many_in_request", count: attributes.length, maxCount: MAX_ATTRIBUTES_PER_REQUEST },
@@ -119,31 +125,44 @@ async function validateAndBuildAttributeRowsInTx(
 	const definitions = isNonEmptyArray(validNames)
 		? await txRepos.attributeDefinition.listByNames(namespaceId, validNames, { lock: "key share" })
 		: [];
-	const definitionsByName = new Map(definitions.map((definition) => [definition.name, definition]));
+	const definitionByName = new Map(definitions.map((definition) => [definition.name, definition]));
 
 	const rejections: AttributeRejection[] = [];
-	const rows: WorkflowRunAttributeRowInsert[] = [];
+	const values: Partial<WorkflowRunAttributeValues> = {};
 	const seenNames = new Set<string>();
 	for (const { name, value } of attributes) {
-		const definition = definitionsByName.get(name);
+		const definition = definitionByName.get(name);
 		if (seenNames.has(name)) {
 			rejections.push({ reason: "repeated", name });
 		} else if (!definition) {
 			rejections.push({ reason: "not_found", name });
 		} else if (definition.status === "inactive") {
 			rejections.push({ reason: "inactive", name });
-		} else if (!isAttributeValue(value)) {
-			const valueType = value === null ? "null" : typeof value;
-			rejections.push({ reason: "wrong_type", name, definedType: definition.type, valueType });
-		} else if (definition.type !== getAttributeValueType(value)) {
-			const valueType = getAttributeValueType(value);
-			rejections.push({ reason: "wrong_type", name, definedType: definition.type, valueType });
-		} else if (typeof value === "string" && value.length > MAX_TEXT_VALUE_LENGTH) {
-			rejections.push({ reason: "text_too_long", name, length: value.length, maxLength: MAX_TEXT_VALUE_LENGTH });
-		} else if (typeof value === "string" && value.includes("\0")) {
-			rejections.push({ reason: "text_contains_nul", name });
 		} else {
-			rows.push(toWorkflowRunAttributeRow(definition.id, value));
+			definition.status satisfies "active";
+			const { type, columnNumber } = definition;
+			switch (type) {
+				case "text":
+					if (typeof value !== "string") {
+						rejections.push({ reason: "wrong_type", name, definedType: type, valueType: describeValueType(value) });
+					} else if (value.length > MAX_TEXT_VALUE_LENGTH) {
+						rejections.push({ reason: "text_too_long", name, length: value.length, maxLength: MAX_TEXT_VALUE_LENGTH });
+					} else if (value.includes("\0")) {
+						rejections.push({ reason: "text_contains_nul", name });
+					} else {
+						values[getAttributeColumn(type, columnNumber)] = value;
+					}
+					break;
+				case "boolean":
+					if (typeof value !== "boolean") {
+						rejections.push({ reason: "wrong_type", name, definedType: type, valueType: describeValueType(value) });
+					} else {
+						values[getAttributeColumn(type, columnNumber)] = value;
+					}
+					break;
+				default:
+					return type satisfies never;
+			}
 		}
 		seenNames.add(name);
 	}
@@ -152,7 +171,7 @@ async function validateAndBuildAttributeRowsInTx(
 		throw new AttributesRejectedError(rejections);
 	}
 
-	return asNonEmptyArray(rows);
+	return values;
 }
 
 async function assertRunExists(
@@ -166,48 +185,6 @@ async function assertRunExists(
 	}
 }
 
-function isAttributeValue(value: unknown): value is AttributeValue {
-	return typeof value === "string" || typeof value === "boolean";
-}
-
-function getAttributeValueType(value: AttributeValue): AttributeType {
-	switch (typeof value) {
-		case "string":
-			return "text";
-		case "boolean":
-			return "boolean";
-		default:
-			return value satisfies never;
-	}
-}
-
-function toWorkflowRunAttributeRow(
-	attributeDefinitionId: string,
-	value: AttributeValue
-): WorkflowRunAttributeRowInsert {
-	switch (typeof value) {
-		case "string":
-			return { attributeDefinitionId, type: "text", textValue: value, booleanValue: null };
-		case "boolean":
-			return { attributeDefinitionId, type: "boolean", textValue: null, booleanValue: value };
-		default:
-			return value satisfies never;
-	}
-}
-
-function toAttribute({ name, type, textValue, booleanValue }: WorkflowRunAttributeWithName): Attribute {
-	switch (type) {
-		case "text":
-			if (textValue === null) {
-				throw new Error(`Attribute ${name} has no text value`);
-			}
-			return { name, type, value: textValue };
-		case "boolean":
-			if (booleanValue === null) {
-				throw new Error(`Attribute ${name} has no boolean value`);
-			}
-			return { name, type, value: booleanValue };
-		default:
-			return type satisfies never;
-	}
+function describeValueType(value: unknown): string {
+	return value === null ? "null" : typeof value;
 }
