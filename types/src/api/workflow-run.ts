@@ -56,6 +56,7 @@ export interface WorkflowRunListRequestV1 {
 		scheduleId?: string;
 		status?: WorkflowRunStatus[];
 		workflow?: WorkflowFilter;
+		attributes?: AttributeEntry[];
 	};
 	sort?: {
 		order: "asc" | "desc";

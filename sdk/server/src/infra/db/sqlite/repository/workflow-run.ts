@@ -1,5 +1,5 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
-import { asNonEmptyArray } from "@aikirun/lib/collection/array";
+import { asNonEmptyArray, isNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { RequiredNonNullableProp } from "@aikirun/lib/object";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { NamespaceId } from "@aikirun/types/namespace";
@@ -11,10 +11,12 @@ import type {
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
 import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, count, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, lte, or, type SQL, sql } from "drizzle-orm";
 
+import { attributesFilter } from "./lib/attribute-filter";
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import { valuesTable } from "./lib/values-table";
+import type { DefinedAttribute } from "../../../../lib/attribute";
 import type { KeysetStreamCursor } from "../../../../lib/keyset-stream";
 import type { DaemonContext } from "../../../../middleware/context";
 import { toWorkflowRunState } from "../../lib/state-transition-row";
@@ -27,7 +29,7 @@ import type {
 	WorkflowRunWithWorkflowAndState,
 } from "../../types/workflow-run";
 import type { SqliteDb } from "../provider";
-import { workflow, workflowRun, workflowRunOrTaskStateTransition } from "../schema";
+import { workflow, workflowRun, workflowRunAttribute, workflowRunOrTaskStateTransition } from "../schema";
 
 export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository => ({
 	async insert(input: WorkflowRunRowInsert | NonEmptyArray<WorkflowRunRowInsert>): Promise<void> {
@@ -449,48 +451,82 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				ids: NonEmptyArray<string>;
 				referenceId?: string;
 			};
+			attributes?: NonEmptyArray<DefinedAttribute>;
 		},
 		limit: number,
 		offset: number,
 		sort: { order: "asc" | "desc" }
 	) {
-		const conditions = [eq(workflowRun.namespaceId, filter.namespaceId)];
+		const runConditions: SQL[] = [];
 		if (filter.id) {
-			conditions.push(eq(workflowRun.id, filter.id));
+			runConditions.push(eq(workflowRun.id, filter.id));
 		}
 		if (filter.scheduleId) {
-			conditions.push(eq(workflowRun.scheduleId, filter.scheduleId));
+			runConditions.push(eq(workflowRun.scheduleId, filter.scheduleId));
 		}
 		if (filter.status) {
-			conditions.push(inArray(workflowRun.status, filter.status));
+			runConditions.push(inArray(workflowRun.status, filter.status));
 		}
 		if (filter.workflow) {
-			conditions.push(inArray(workflowRun.workflowId, filter.workflow.ids));
+			runConditions.push(inArray(workflowRun.workflowId, filter.workflow.ids));
 			if (filter.workflow.referenceId) {
-				conditions.push(eq(workflowRun.referenceId, filter.workflow.referenceId));
+				runConditions.push(eq(workflowRun.referenceId, filter.workflow.referenceId));
 			}
 		}
 
-		const whereClause = and(...conditions);
-		const orderBy = sql`${workflowRun.id} ${sql.raw(sort.order)}`;
+		const runWhereClause = and(eq(workflowRun.namespaceId, filter.namespaceId), ...runConditions);
+		const sortOrder = sql.raw(sort.order);
+		const listedColumns = {
+			id: workflowRun.id,
+			status: workflowRun.status,
+			referenceId: workflowRun.referenceId,
+			createdAt: workflowRun.createdAt,
+			name: workflow.name,
+			versionId: workflow.versionId,
+		};
+
+		if (filter.attributes) {
+			const attributesWhereClause = attributesFilter(db, filter.namespaceId, filter.attributes);
+			const whereClause = and(attributesWhereClause, runWhereClause);
+			const isAttributesOfRun = eq(workflowRun.id, workflowRunAttribute.workflowRunId);
+
+			// SQLite reads the tables of a cross join in the order written. With an inner join it can
+			// read and sort every run in the namespace for one page. A reference id finds a single run,
+			// so there SQLite must be free to start from it.
+			const attributeRows = db.select(listedColumns).from(workflowRunAttribute);
+			const attributeRowsWithRun = filter.workflow?.referenceId
+				? attributeRows.innerJoin(workflowRun, isAttributesOfRun)
+				: attributeRows.crossJoin(workflowRun);
+
+			const [rows, countResult] = await Promise.all([
+				attributeRowsWithRun
+					.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+					.where(and(isAttributesOfRun, whereClause))
+					.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
+					.limit(limit)
+					.offset(offset),
+				isNonEmptyArray(runConditions)
+					? db
+							.select({ count: count() })
+							.from(workflowRunAttribute)
+							.innerJoin(workflowRun, isAttributesOfRun)
+							.where(whereClause)
+					: db.select({ count: count() }).from(workflowRunAttribute).where(attributesWhereClause),
+			]);
+
+			return { rows, total: countResult[0]?.count ?? 0 };
+		}
 
 		const [rows, countResult] = await Promise.all([
 			db
-				.select({
-					id: workflowRun.id,
-					status: workflowRun.status,
-					referenceId: workflowRun.referenceId,
-					createdAt: workflowRun.createdAt,
-					name: workflow.name,
-					versionId: workflow.versionId,
-				})
+				.select(listedColumns)
 				.from(workflowRun)
 				.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-				.where(whereClause)
-				.orderBy(orderBy)
+				.where(runWhereClause)
+				.orderBy(sql`${workflowRun.id} ${sortOrder}`)
 				.limit(limit)
 				.offset(offset),
-			db.select({ count: count() }).from(workflowRun).where(whereClause),
+			db.select({ count: count() }).from(workflowRun).where(runWhereClause),
 		]);
 
 		return { rows, total: countResult[0]?.count ?? 0 };

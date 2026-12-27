@@ -9,7 +9,12 @@ import type { Attribute, AttributeEntry } from "@aikirun/types/attribute";
 import { type AttributeRejection, AttributesRejectedError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { WorkflowRunAttributeValues } from "../infra/db/types/workflow-run-attribute";
-import { getAttributeColumn, isValidAttributeName, MAX_ATTRIBUTES_PER_REQUEST } from "../lib/attribute";
+import {
+	type DefinedAttribute,
+	getAttributeColumn,
+	isValidAttributeName,
+	MAX_ATTRIBUTES_PER_REQUEST,
+} from "../lib/attribute";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 const MAX_STRING_VALUE_LENGTH = 256;
@@ -82,7 +87,23 @@ export async function setAttributesOnRunInTx(
 	{ runId, attributes }: { runId: string; attributes: NonEmptyArray<AttributeEntry> },
 	txRepos: TxRepositories
 ): Promise<void> {
-	const values = await validateAndBuildAttributeValuesInTx(context, attributes, txRepos);
+	const definedAttributes = await validateAttributes(context, attributes, txRepos, {
+		acceptInactive: false,
+		lock: "key share",
+	});
+	const values: Partial<WorkflowRunAttributeValues> = {};
+	for (const { type, columnNumber, value } of definedAttributes) {
+		switch (type) {
+			case "string":
+				values[getAttributeColumn(type, columnNumber)] = value;
+				break;
+			case "boolean":
+				values[getAttributeColumn(type, columnNumber)] = value;
+				break;
+			default:
+				return type satisfies never;
+		}
+	}
 	await txRepos.workflowRunAttribute.upsert(context.namespaceId, { workflowRunId: runId, values });
 }
 
@@ -110,25 +131,27 @@ async function removeAttributesFromRunInTx(
 	});
 }
 
-async function validateAndBuildAttributeValuesInTx(
+export async function validateAttributes(
 	{ namespaceId }: NamespaceRequestContext,
 	attributes: NonEmptyArray<AttributeEntry>,
-	txRepos: TxRepositories
-): Promise<Partial<WorkflowRunAttributeValues>> {
+	repos: Pick<Repositories, "attributeDefinition">,
+	options: { acceptInactive: boolean; lock?: "key share" }
+): Promise<NonEmptyArray<DefinedAttribute>> {
 	if (attributes.length > MAX_ATTRIBUTES_PER_REQUEST) {
 		throw new AttributesRejectedError([
 			{ reason: "too_many_in_request", count: attributes.length, maxCount: MAX_ATTRIBUTES_PER_REQUEST },
 		]);
 	}
 
+	const { acceptInactive, lock } = options;
 	const validNames = attributes.map(({ name }) => name).filter(isValidAttributeName);
 	const definitions = isNonEmptyArray(validNames)
-		? await txRepos.attributeDefinition.listByNames(namespaceId, validNames, { lock: "key share" })
+		? await repos.attributeDefinition.listByNames(namespaceId, validNames, { lock })
 		: [];
 	const definitionByName = new Map(definitions.map((definition) => [definition.name, definition]));
 
 	const rejections: AttributeRejection[] = [];
-	const values: Partial<WorkflowRunAttributeValues> = {};
+	const definedAttributes: DefinedAttribute[] = [];
 	const seenNames = new Set<string>();
 	for (const { name, value } of attributes) {
 		const definition = definitionByName.get(name);
@@ -136,11 +159,10 @@ async function validateAndBuildAttributeValuesInTx(
 			rejections.push({ reason: "repeated", name });
 		} else if (!definition) {
 			rejections.push({ reason: "not_found", name });
-		} else if (definition.status === "inactive") {
+		} else if (definition.status === "inactive" && !acceptInactive) {
 			rejections.push({ reason: "inactive", name });
 		} else {
-			definition.status satisfies "active";
-			const { type, columnNumber } = definition;
+			const { id: definitionId, type, columnNumber } = definition;
 			switch (type) {
 				case "string":
 					if (typeof value !== "string") {
@@ -155,14 +177,14 @@ async function validateAndBuildAttributeValuesInTx(
 					} else if (value.includes("\0")) {
 						rejections.push({ reason: "string_contains_nul", name });
 					} else {
-						values[getAttributeColumn(type, columnNumber)] = value;
+						definedAttributes.push({ definitionId, name, type, columnNumber, value });
 					}
 					break;
 				case "boolean":
 					if (typeof value !== "boolean") {
 						rejections.push({ reason: "wrong_type", name, definedType: type, valueType: describeValueType(value) });
 					} else {
-						values[getAttributeColumn(type, columnNumber)] = value;
+						definedAttributes.push({ definitionId, name, type, columnNumber, value });
 					}
 					break;
 				default:
@@ -176,7 +198,7 @@ async function validateAndBuildAttributeValuesInTx(
 		throw new AttributesRejectedError(rejections);
 	}
 
-	return values;
+	return asNonEmptyArray(definedAttributes);
 }
 
 async function assertRunExists(
