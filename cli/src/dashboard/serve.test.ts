@@ -5,7 +5,7 @@ import type { EmbeddedDashboardAsset } from "../embedded/dashboard";
 
 const INDEX_HTML = '<html><head><title>Aiki</title><script type="module" src="/assets/app.js"></script></head></html>';
 
-const ASSETS_BY_PATH: Record<string, EmbeddedDashboardAsset> = {
+const ASSET_BY_PATH: Record<string, EmbeddedDashboardAsset> = {
 	"/index.html": { contentType: "text/html;charset=utf-8", encoding: "utf8", body: INDEX_HTML },
 	"/assets/app.js": { contentType: "text/javascript;charset=utf-8", encoding: "utf8", body: "render();" },
 	"/logo.png": { contentType: "image/png", encoding: "base64", body: "iVBORw==" },
@@ -17,7 +17,7 @@ const INJECTED_INDEX_HTML =
 	'<script type="module" src="/assets/app.js"></script></head></html>';
 
 function get(path: string, serverBaseUrl = "https://aiki.acme.com") {
-	const handler = createDashboardFetchHandler({ assetsByPath: ASSETS_BY_PATH, serverBaseUrl });
+	const handler = createDashboardFetchHandler({ assetByPath: ASSET_BY_PATH, serverBaseUrl });
 	return handler(new Request(`http://127.0.0.1:9851${path}`));
 }
 

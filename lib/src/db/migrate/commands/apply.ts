@@ -319,11 +319,11 @@ function matchLegacyRowsToMigrations(
 	migrations: MigrationMeta[],
 	migrationsTable: string
 ): MigrationMeta[] {
-	const migrationsByCreationAndHash = nestedMap(migrations, "folderMillis", "hash");
+	const migrationByCreationAndHash = nestedMap(migrations, "folderMillis", "hash");
 
 	const matchedMigrations = new Map<string, MigrationMeta>();
 	for (const legacyRow of legacyRows) {
-		const migrationsSharingLegacyRowCreationTime = migrationsByCreationAndHash.get(legacyRow.createdAtMs);
+		const migrationsSharingLegacyRowCreationTime = migrationByCreationAndHash.get(legacyRow.createdAtMs);
 		const migration = migrationsSharingLegacyRowCreationTime?.get(legacyRow.hash);
 		if (!migration) {
 			const tagsSharingLegacyRowCreationTime = Array.from(
@@ -354,9 +354,9 @@ function unmatchedLegacyRowError(
 }
 
 function assertAppliedMigrationsUnchanged(appliedMigrations: AppliedMigration[], migrations: MigrationMeta[]): void {
-	const migrationsByTag = new Map(migrations.map((migration) => [migration.tag, migration]));
+	const migrationByTag = new Map(migrations.map((migration) => [migration.tag, migration]));
 	for (const appliedMigration of appliedMigrations) {
-		const migration = migrationsByTag.get(appliedMigration.tag);
+		const migration = migrationByTag.get(appliedMigration.tag);
 		if (
 			migration &&
 			migration.hash !== appliedMigration.hash &&

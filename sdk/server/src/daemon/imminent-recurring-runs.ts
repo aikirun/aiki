@@ -367,7 +367,7 @@ async function processOverlapSkipSchedules(
 ) {
 	const { schedules, now, maxOccurrencesCaughtUpPerSchedulePerPass, lookaheadWindowMs, overshootMs, republishBackoff } =
 		params;
-	const { activeRunsByScheduleId } = await fetchActiveRunsBySchedule(repos, schedules);
+	const { activeRunByScheduleId } = await fetchActiveRunsBySchedule(repos, schedules);
 
 	const timersDueSoon: TimerEntry[] = [];
 	const workflowRunEntries: WorkflowRunRowInsert[] = [];
@@ -389,7 +389,7 @@ async function processOverlapSkipSchedules(
 			});
 		}
 
-		if (activeRunsByScheduleId.has(schedule.id)) {
+		if (activeRunByScheduleId.has(schedule.id)) {
 			scheduleUpdates.push({
 				filter: { id: schedule.id, nextRunAt: schedule.nextRunAt as TimestampMs },
 				update: { nextRunAt: due.nextRunAt as TimestampMs },
@@ -506,7 +506,7 @@ async function processOverlapCancelPreviousSchedules(
 	const { schedules, now, maxOccurrencesCaughtUpPerSchedulePerPass, lookaheadWindowMs, overshootMs, republishBackoff } =
 		params;
 
-	const { activeRunsByScheduleId } = await fetchActiveRunsBySchedule(repos, schedules);
+	const { activeRunByScheduleId } = await fetchActiveRunsBySchedule(repos, schedules);
 
 	const runIdsToCancel: string[] = [];
 	const runsToCancel: Array<{
@@ -537,7 +537,7 @@ async function processOverlapCancelPreviousSchedules(
 			});
 		}
 
-		const activeRun = activeRunsByScheduleId.get(schedule.id);
+		const activeRun = activeRunByScheduleId.get(schedule.id);
 		if (activeRun) {
 			runIdsToCancel.push(activeRun.id);
 			runsToCancel.push({
@@ -659,13 +659,13 @@ async function cancelPreviousAndInsertRunsInTx(
 	const cancelledRuns = isNonEmptyArray(runIdsToCancel)
 		? await txRepos.workflowRun.bulkTransitionToCancelled(context, runIdsToCancel)
 		: [];
-	const cancelledRunsById = new Map(cancelledRuns.map((run) => [run.id, run]));
+	const cancelledRunById = new Map(cancelledRuns.map((run) => [run.id, run]));
 
 	// Step 2: Discard in-flight tasks and outbox entries for the cancelled runs, then insert
 	// cancel state transitions only for actually cancelled runs and set latestStateTransitionId
 	const scheduledRunTimers: Timer[] = [];
-	if (cancelledRunsById.size) {
-		const cancelledRunIds = asNonEmptyArray(Array.from(cancelledRunsById.keys()));
+	if (cancelledRunById.size) {
+		const cancelledRunIds = asNonEmptyArray(Array.from(cancelledRunById.keys()));
 		await discardStaleTasks(asNonEmptyArray(cancelledRuns), ["running", "awaiting_retry"], txRepos);
 		await txRepos.sleep.bulkCancelByWorkflowRunIds(cancelledRunIds, now);
 		await txRepos.workflowRunOutbox.deleteByWorkflowRunIds(cancelledRunIds);
@@ -679,7 +679,7 @@ async function cancelPreviousAndInsertRunsInTx(
 		const cancelledRunsHavingParent: TerminalChildRun[] = [];
 
 		for (const run of runsToCancel) {
-			const cancelledRun = cancelledRunsById.get(run.id);
+			const cancelledRun = cancelledRunById.get(run.id);
 			if (!cancelledRun) {
 				continue;
 			}
@@ -746,7 +746,7 @@ async function cancelPreviousAndInsertRunsInTx(
 
 async function fetchActiveRunsBySchedule(repos: Repositories, schedules: NonEmptyArray<DueSchedule>) {
 	const workflowAndReferenceIdPairs: { namespaceId: NamespaceId; workflowId: string; referenceId: string }[] = [];
-	const schedulesByWorkflowAndReferenceId = new Map<string, Map<string, DueSchedule>>();
+	const scheduleByWorkflowAndReferenceId = new Map<string, Map<string, DueSchedule>>();
 
 	for (const schedule of schedules) {
 		if (schedule.lastOccurrence === undefined) {
@@ -759,15 +759,15 @@ async function fetchActiveRunsBySchedule(repos: Repositories, schedules: NonEmpt
 			referenceId,
 		});
 
-		let schedulesByReferenceId = schedulesByWorkflowAndReferenceId.get(schedule.workflowId);
-		if (!schedulesByReferenceId) {
-			schedulesByReferenceId = new Map();
-			schedulesByWorkflowAndReferenceId.set(schedule.workflowId, schedulesByReferenceId);
+		let scheduleByReferenceId = scheduleByWorkflowAndReferenceId.get(schedule.workflowId);
+		if (!scheduleByReferenceId) {
+			scheduleByReferenceId = new Map();
+			scheduleByWorkflowAndReferenceId.set(schedule.workflowId, scheduleByReferenceId);
 		}
-		schedulesByReferenceId.set(referenceId, schedule);
+		scheduleByReferenceId.set(referenceId, schedule);
 	}
 
-	const activeRunsByScheduleId = new Map<string, { id: string; attempts: number; pool?: string; priority?: number }>();
+	const activeRunByScheduleId = new Map<string, { id: string; attempts: number; pool?: string; priority?: number }>();
 
 	if (isNonEmptyArray(workflowAndReferenceIdPairs) && isNonEmptyArray(NON_TERMINAL_WORKFLOW_RUN_STATUSES)) {
 		const activeRuns = await repos.workflowRun.listByWorkflowAndReferenceIdPairs({
@@ -777,9 +777,9 @@ async function fetchActiveRunsBySchedule(repos: Repositories, schedules: NonEmpt
 
 		for (const run of activeRuns) {
 			if (run.referenceId) {
-				const schedule = schedulesByWorkflowAndReferenceId.get(run.workflowId)?.get(run.referenceId);
+				const schedule = scheduleByWorkflowAndReferenceId.get(run.workflowId)?.get(run.referenceId);
 				if (schedule) {
-					activeRunsByScheduleId.set(schedule.id, {
+					activeRunByScheduleId.set(schedule.id, {
 						id: run.id,
 						attempts: run.attempts,
 						pool: run.options?.pool,
@@ -790,7 +790,7 @@ async function fetchActiveRunsBySchedule(repos: Repositories, schedules: NonEmpt
 		}
 	}
 
-	return { activeRunsByScheduleId };
+	return { activeRunByScheduleId };
 }
 
 function queueTimers(

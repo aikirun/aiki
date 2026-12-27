@@ -61,14 +61,14 @@ export async function queueSleepElapsedRuns(
 
 	const workflowIds = Array.from(new Set(runs.map((run) => run.workflowId))) as NonEmptyArray<string>;
 	const workflows = await repos.workflow.getByIds(context, workflowIds);
-	const workflowsById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
+	const workflowById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
 
 	await runConcurrentlyInSpans(
 		context,
 		chunkLazy(runs, chunkSize),
 		async (chunk, spanCtx) => {
 			try {
-				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, workflowsById);
+				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, workflowById);
 			} catch (err) {
 				spanCtx.logger.warn("Failed to process chunk, will retry next tick", { err, "aiki.chunkSize": chunk.length });
 			}
@@ -83,7 +83,7 @@ async function processChunk(
 	publisher: Publisher | undefined,
 	republishBackoff: RepublishBackoff,
 	runs: NonEmptyArray<Ranked<WorkflowRunMeta>>,
-	workflowsById: Map<string, WorkflowRow>
+	workflowById: Map<string, WorkflowRow>
 ): Promise<void> {
 	const completedAt = Date.now() as TimestampMs;
 
@@ -93,7 +93,7 @@ async function processChunk(
 	const outboxEntries: WorkflowRunOutboxRowInsertPending[] = [];
 
 	for (const run of runs) {
-		const workflow = workflowsById.get(run.workflowId);
+		const workflow = workflowById.get(run.workflowId);
 		if (!workflow) {
 			continue;
 		}

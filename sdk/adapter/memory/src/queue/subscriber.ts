@@ -53,7 +53,7 @@ export function createInMemorySubscriber(broker: Broker): CreateSubscriber {
 					queues = { names, indexByName };
 				}
 
-				const { names: queueNames, indexByName: queueNamesByIndex } = queues;
+				const { names: queueNames, indexByName: queueIndexByName } = queues;
 
 				const startQueueIndex = Math.floor(Math.random() * queueNames.length);
 				const initialBatch = broker.roundRobinPop({ queueNames, startQueueIndex, limit });
@@ -83,7 +83,7 @@ export function createInMemorySubscriber(broker: Broker): CreateSubscriber {
 							const isEmpty = new Array<boolean>(queueCount).fill(false);
 							let emptyCount = 0;
 
-							const wakeQueueIndex = queueNamesByIndex.get(wakeQueueName) ?? 0;
+							const wakeQueueIndex = queueIndexByName.get(wakeQueueName) ?? 0;
 							let queueIndex = wakeQueueIndex - 1;
 
 							const runs: WorkflowRunMessage[] = [];

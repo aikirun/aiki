@@ -243,12 +243,12 @@ export const createScheduleService = ({ repos, imminentTimerQueue }: ScheduleSer
 		if (!isNonEmptyArray(scheduleIds)) {
 			return { schedules: [], total };
 		}
-		const runCountsByScheduleId = await repos.workflowRun.getRunCounts(namespaceId, scheduleIds);
+		const runCountByScheduleId = await repos.workflowRun.getRunCounts(namespaceId, scheduleIds);
 
 		return {
 			schedules: schedules.map(({ schedule, workflow }) => ({
 				schedule: scheduleRowToDomain(schedule, workflow),
-				runCount: runCountsByScheduleId.get(schedule.id) ?? 0,
+				runCount: runCountByScheduleId.get(schedule.id) ?? 0,
 			})),
 			total,
 		};

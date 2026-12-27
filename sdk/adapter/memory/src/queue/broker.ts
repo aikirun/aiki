@@ -75,20 +75,20 @@ function createQueue(): Queue {
 }
 
 export function createBroker(): Broker {
-	const queuesByName = new Map<string, Queue>();
+	const queueByName = new Map<string, Queue>();
 
 	return {
 		getOrCreateQueue(queueName): Queue {
-			let queue = queuesByName.get(queueName);
+			let queue = queueByName.get(queueName);
 			if (queue === undefined) {
 				queue = createQueue();
-				queuesByName.set(queueName, queue);
+				queueByName.set(queueName, queue);
 			}
 			return queue;
 		},
 
 		getQueue(queueName): Queue | undefined {
-			return queuesByName.get(queueName);
+			return queueByName.get(queueName);
 		},
 
 		roundRobinPop({ queueNames, startQueueIndex, limit }): WorkflowRunMessage[] {
@@ -111,7 +111,7 @@ export function createBroker(): Broker {
 					continue;
 				}
 				const queueName = queueNames[queueIndex];
-				const queue = queueName !== undefined ? queuesByName.get(queueName) : undefined;
+				const queue = queueName !== undefined ? queueByName.get(queueName) : undefined;
 				const item = queue?.popMin();
 				if (item === undefined) {
 					isEmpty[queueIndex] = true;
@@ -125,7 +125,7 @@ export function createBroker(): Broker {
 		},
 
 		clear(): void {
-			for (const queue of queuesByName.values()) {
+			for (const queue of queueByName.values()) {
 				queue.clear();
 			}
 		},

@@ -72,15 +72,15 @@ export async function queueScheduledRuns(
 		repos.workflowRunOrTaskStateTransition.getByIds(stateTransitionIds as NonEmptyArray<string>),
 		repos.workflow.getByIds(context, workflowIds),
 	]);
-	const stateTransitionsById = new Map(stateTransitions.map((transition) => [transition.id, transition]));
-	const workflowsById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
+	const stateTransitionById = new Map(stateTransitions.map((transition) => [transition.id, transition]));
+	const workflowById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
 
 	await runConcurrentlyInSpans(
 		context,
 		chunkLazy(runs, chunkSize),
 		async (chunk, spanCtx) => {
 			try {
-				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, stateTransitionsById, workflowsById);
+				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, stateTransitionById, workflowById);
 			} catch (err) {
 				spanCtx.logger.warn("Failed to process chunk, will retry next tick", { err, "aiki.chunkSize": chunk.length });
 			}
@@ -95,8 +95,8 @@ async function processChunk(
 	publisher: Publisher | undefined,
 	republishBackoff: RepublishBackoff,
 	runs: NonEmptyArray<Ranked<WorkflowRunMeta>>,
-	stateTransitionsById: Map<string, { id: string; state: unknown }>,
-	workflowsById: Map<string, WorkflowRow>
+	stateTransitionById: Map<string, { id: string; state: unknown }>,
+	workflowById: Map<string, WorkflowRow>
 ): Promise<void> {
 	const stateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
 	const workflowRunUpdates: Array<{ filter: { id: string; revision: number }; update: { stateTransitionId: string } }> =
@@ -104,12 +104,12 @@ async function processChunk(
 	const outboxEntries: WorkflowRunOutboxRowInsertPending[] = [];
 
 	for (const run of runs) {
-		const workflow = workflowsById.get(run.workflowId);
+		const workflow = workflowById.get(run.workflowId);
 		if (!workflow) {
 			continue;
 		}
 
-		const transition = stateTransitionsById.get(run.latestStateTransitionId);
+		const transition = stateTransitionById.get(run.latestStateTransitionId);
 		if (!transition) {
 			continue;
 		}

@@ -238,23 +238,23 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 	): Promise<WorkflowRunId[]> {
 		const { namespaceId } = context;
 
-		const nameAndVersionIdPairsByKey = new Map<string, { name: string; versionId: string; source: "user" }>();
+		const nameAndVersionIdPairByKey = new Map<string, { name: string; versionId: string; source: "user" }>();
 		for (const { name, versionId } of references) {
 			const key = `${name}:${versionId}`;
-			if (!nameAndVersionIdPairsByKey.has(key)) {
-				nameAndVersionIdPairsByKey.set(key, { name, versionId, source: "user" });
+			if (!nameAndVersionIdPairByKey.has(key)) {
+				nameAndVersionIdPairByKey.set(key, { name, versionId, source: "user" });
 			}
 		}
-		const nameAndVersionIdPairs = [...nameAndVersionIdPairsByKey.values()];
+		const nameAndVersionIdPairs = [...nameAndVersionIdPairByKey.values()];
 		if (!isNonEmptyArray(nameAndVersionIdPairs)) {
 			return [];
 		}
 
 		const workflows = await repos.workflow.listByNameAndVersionPairs(namespaceId, nameAndVersionIdPairs);
-		const workflowsByKey = new Map(workflows.map((workflow) => [`${workflow.name}:${workflow.versionId}`, workflow]));
+		const workflowByKey = new Map(workflows.map((workflow) => [`${workflow.name}:${workflow.versionId}`, workflow]));
 
 		const workflowIdAndReferenceIdPairs = references.map(({ name, versionId, referenceId }) => {
-			const workflow = workflowsByKey.get(`${name}:${versionId}`);
+			const workflow = workflowByKey.get(`${name}:${versionId}`);
 			if (!workflow) {
 				throw new NotFoundError(`Workflow not found: ${name}:${versionId}`);
 			}
@@ -265,7 +265,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 		}
 
 		const runs = await repos.workflowRun.listByWorkflowAndReferenceIdPairs({ pairs: workflowIdAndReferenceIdPairs });
-		const runsByKey = new Map(
+		const runByKey = new Map(
 			runs.reduce<[string, { id: string }][]>((acc, run) => {
 				if (run.referenceId !== null) {
 					acc.push([`${run.workflowId}:${run.referenceId}`, run]);
@@ -276,11 +276,11 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 
 		// Map back to original order, throwing for missing runs
 		return references.map(({ name, versionId, referenceId }) => {
-			const workflow = workflowsByKey.get(`${name}:${versionId}`);
+			const workflow = workflowByKey.get(`${name}:${versionId}`);
 			if (!workflow) {
 				throw new NotFoundError(`Workflow not found: ${name}:${versionId}`);
 			}
-			const run = runsByKey.get(`${workflow.id}:${referenceId}`);
+			const run = runByKey.get(`${workflow.id}:${referenceId}`);
 			if (!run) {
 				throw new NotFoundError(`Workflow run not found: ${name}:${versionId}:${referenceId}`);
 			}
@@ -590,7 +590,7 @@ async function getWorkflowRun(
 		sleeps: buildSleepsByDuration(sleepRows),
 		eventsOrWaitTimeouts: buildEventsOrWaitTimeoutsByName(eventOrWaitTimeoutRows),
 		childWorkflowRuns: buildChildWorkflowRunsByAddress(childRunRows),
-		terminalChildWorkflowRunSignals: buildTerminalChildWorkflowRunSignalsByRunId(
+		terminalChildWorkflowRunSignals: buildTerminalChildWorkflowRunSignalByRunId(
 			terminalChildRunSignalOrWaitTimeoutRows
 		),
 		childWorkflowRunWaitTimeouts: buildChildWorkflowRunWaitTimeoutsByRunId(terminalChildRunSignalOrWaitTimeoutRows),
@@ -710,10 +710,10 @@ function buildEventsOrWaitTimeoutsByName(
 	return eventsOrWaitTimeoutsByName;
 }
 
-function buildTerminalChildWorkflowRunSignalsByRunId(
+function buildTerminalChildWorkflowRunSignalByRunId(
 	terminalChildRunSignalOrWaitTimeoutRows: TerminalChildRunSignalOrWaitTimeoutWithState[]
 ): Record<string, TerminalChildWorkflowRunSignal> {
-	const signalsByChildRunId: Record<string, TerminalChildWorkflowRunSignal> = {};
+	const signalByChildRunId: Record<string, TerminalChildWorkflowRunSignal> = {};
 
 	for (const row of terminalChildRunSignalOrWaitTimeoutRows) {
 		switch (row.type) {
@@ -723,7 +723,7 @@ function buildTerminalChildWorkflowRunSignalsByRunId(
 					throw new Error(`Terminal child run signal ${row.id} has no child run state`);
 				}
 
-				signalsByChildRunId[row.childWorkflowRunId] = { state: childWorkflowRunState as TerminalWorkflowRunState };
+				signalByChildRunId[row.childWorkflowRunId] = { state: childWorkflowRunState as TerminalWorkflowRunState };
 				break;
 			}
 			case "timeout":
@@ -733,7 +733,7 @@ function buildTerminalChildWorkflowRunSignalsByRunId(
 		}
 	}
 
-	return signalsByChildRunId;
+	return signalByChildRunId;
 }
 
 function buildChildWorkflowRunWaitTimeoutsByRunId(

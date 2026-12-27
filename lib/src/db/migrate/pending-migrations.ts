@@ -11,21 +11,21 @@ export interface ReportPendingMigrationsParams {
 	logger: Logger;
 }
 
-const reportsByTableByClient = new WeakMap<object, Map<string, Promise<void>>>();
+const reportByTableByClient = new WeakMap<object, Map<string, Promise<void>>>();
 
 // Logs the migrations the journal lists that the database has not applied, once per migrations
 // table of a client, however many times it is asked. It never rejects, so a caller need not wait
 // for it.
 export function reportPendingMigrations(params: ReportPendingMigrationsParams): Promise<void> {
-	let reportsByTable = reportsByTableByClient.get(params.db.client);
-	if (!reportsByTable) {
-		reportsByTable = new Map();
-		reportsByTableByClient.set(params.db.client, reportsByTable);
+	let reportByTable = reportByTableByClient.get(params.db.client);
+	if (!reportByTable) {
+		reportByTable = new Map();
+		reportByTableByClient.set(params.db.client, reportByTable);
 	}
-	let report = reportsByTable.get(params.migrationsTable);
+	let report = reportByTable.get(params.migrationsTable);
 	if (!report) {
 		report = logPendingMigrations(params);
-		reportsByTable.set(params.migrationsTable, report);
+		reportByTable.set(params.migrationsTable, report);
 	}
 	return report;
 }

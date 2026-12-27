@@ -20,7 +20,7 @@ export async function discardStaleTasks(
 		return;
 	}
 
-	const taskUpdatesById = new Map(
+	const taskUpdateById = new Map(
 		staleTasks.map((task) => {
 			const revision = revisionByRunId.get(task.workflowRunId);
 			if (revision === undefined) {
@@ -41,7 +41,7 @@ export async function discardStaleTasks(
 			];
 		})
 	);
-	const taskUpdates = Array.from(taskUpdatesById.values());
+	const taskUpdates = Array.from(taskUpdateById.values());
 	const discardedTaskIds = await txRepos.task.bulkTransitionToDiscarded(asNonEmptyArray(taskUpdates));
 	if (!isNonEmptyArray(discardedTaskIds)) {
 		return;
@@ -50,7 +50,7 @@ export async function discardStaleTasks(
 	const stateTransitionEntries: TaskStateTransitionRowInsert[] = [];
 
 	for (const discardedTaskId of discardedTaskIds) {
-		const taskUpdate = taskUpdatesById.get(discardedTaskId);
+		const taskUpdate = taskUpdateById.get(discardedTaskId);
 		if (!taskUpdate) {
 			throw new Error(`Task ${discardedTaskId} was discarded unexpectedly`);
 		}

@@ -160,7 +160,7 @@ cli
 		const embeddedDashboardDataLoader = createEmbeddedDataLoader<EmbeddedDashboardData>(embeddedDashboardDataPath);
 		const embeddedDashboardData = (await embeddedDashboardDataLoader.load()).data;
 
-		startDashboard({ config, assetsByPath: embeddedDashboardData, logger: consoleLogger({ pretty: true }) });
+		startDashboard({ config, assetByPath: embeddedDashboardData, logger: consoleLogger({ pretty: true }) });
 	});
 
 const SUBCOMMAND_HELP: Record<string, Record<string, string>> = {

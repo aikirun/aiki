@@ -142,7 +142,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 	private backupSubscriberFailedAttempts = 0;
 	private readonly availableCapacityLatch = createBinaryLatch();
 	private readonly pendingWorkflowRunIds = new Set<string>();
-	private readonly activeWorkflowRunsById = new Map<string, ActiveWorkflowRun>();
+	private readonly activeWorkflowRunById = new Map<string, ActiveWorkflowRun>();
 	private stopPromise: Promise<void> | undefined;
 
 	constructor(
@@ -230,7 +230,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 
 		await this.subscriberLoopPromise;
 
-		const activeWorkflowRuns = Array.from(this.activeWorkflowRunsById.values());
+		const activeWorkflowRuns = Array.from(this.activeWorkflowRunById.values());
 		if (activeWorkflowRuns.length > 0) {
 			const gracefulShutdownTimeoutMs = this.configProvider.config.gracefulShutdownTimeoutMs;
 			if (gracefulShutdownTimeoutMs > 0) {
@@ -240,7 +240,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 				);
 			}
 
-			const stillActiveRuns = Array.from(this.activeWorkflowRunsById.values());
+			const stillActiveRuns = Array.from(this.activeWorkflowRunById.values());
 			if (stillActiveRuns.length > 0) {
 				const runIds = stillActiveRuns.map(({ run }) => run.id).join(", ");
 				this.logger.warn("Worker stopped while some workflows were active", {
@@ -250,7 +250,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 		}
 
 		this.pendingWorkflowRunIds.clear();
-		this.activeWorkflowRunsById.clear();
+		this.activeWorkflowRunById.clear();
 	}
 
 	private async subscriberLoop(signal: AbortSignal): Promise<void> {
@@ -268,7 +268,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 
 			const maxConcurrentWorkflowRuns = this.configProvider.config.maxConcurrentWorkflowRuns;
 			const availableCapacity =
-				maxConcurrentWorkflowRuns - this.pendingWorkflowRunIds.size - this.activeWorkflowRunsById.size;
+				maxConcurrentWorkflowRuns - this.pendingWorkflowRunIds.size - this.activeWorkflowRunById.size;
 			if (availableCapacity <= 0) {
 				await this.availableCapacityLatch.wait();
 				nextDelayMs = 0;
@@ -286,7 +286,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 			const workflowRunIdsToEnqueue: WorkflowRunId[] = [];
 			for (const { data } of nextBatchResponse.batch) {
 				const { id: workflowRunId } = data;
-				if (!this.pendingWorkflowRunIds.has(workflowRunId) && !this.activeWorkflowRunsById.has(workflowRunId)) {
+				if (!this.pendingWorkflowRunIds.has(workflowRunId) && !this.activeWorkflowRunById.has(workflowRunId)) {
 					this.pendingWorkflowRunIds.add(workflowRunId);
 					workflowRunIdsToEnqueue.push(workflowRunId);
 				}
@@ -416,7 +416,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 
 				this.pendingWorkflowRunIds.delete(workflowRunId);
 				const workflowExecutionPromise = this.executeWorkflow(workflowRun, workflowVersion, subscriber, signal);
-				this.activeWorkflowRunsById.set(workflowRun.id, {
+				this.activeWorkflowRunById.set(workflowRun.id, {
 					run: workflowRun,
 					executionPromise: workflowExecutionPromise,
 				});
@@ -476,7 +476,7 @@ class WorkerHandleImpl<Context> implements WorkerHandle {
 				}
 			}
 		} finally {
-			this.activeWorkflowRunsById.delete(workflowRunId);
+			this.activeWorkflowRunById.delete(workflowRunId);
 			this.availableCapacityLatch.signal();
 		}
 	}

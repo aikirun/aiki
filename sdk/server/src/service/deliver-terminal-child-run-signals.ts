@@ -34,25 +34,25 @@ export async function deliverTerminalChildRunSignals(
 	txRepos: TxRepositories,
 	logger: Logger
 ): Promise<Timer[]> {
-	const parentsRunsById = new Map<WorkflowRunId, { namespaceId: NamespaceId; id: WorkflowRunId }>();
+	const parentRunById = new Map<WorkflowRunId, { namespaceId: NamespaceId; id: WorkflowRunId }>();
 	for (const run of runs) {
 		const parentRunId = run.parentWorkflowRunId as WorkflowRunId;
-		parentsRunsById.set(parentRunId, { namespaceId: run.namespaceId, id: parentRunId });
+		parentRunById.set(parentRunId, { namespaceId: run.namespaceId, id: parentRunId });
 	}
 	// One sequence bump per unique parent, even if it has several children in the batch:
 	// 		the sequence records that a signal arrived, not how many.
 	// The bumps acquire locks on each parent run so that the wakeup is never lost if its current status
 	// is running but there is a concurrent state transition moving it to awaiting_child_workflow
-	const incrementedParentsRuns = await txRepos.workflowRun.bulkIncrementSignalSequence(
-		asNonEmptyArray(Array.from(parentsRunsById.values()))
+	const incrementedParentRuns = await txRepos.workflowRun.bulkIncrementSignalSequence(
+		asNonEmptyArray(Array.from(parentRunById.values()))
 	);
 
 	// The bump comes first so its returned value can stamp the rows: siblings in one
 	// batch share their parent's stamp.
-	const incrementedParentRunsById = new Map(incrementedParentsRuns.map((run) => [run.id, run]));
+	const incrementedParentRunById = new Map(incrementedParentRuns.map((run) => [run.id, run]));
 	await txRepos.terminalChildRunSignalOrWaitTimeout.insert(
 		runs.map((run) => {
-			const incrementedParentRun = incrementedParentRunsById.get(run.parentWorkflowRunId);
+			const incrementedParentRun = incrementedParentRunById.get(run.parentWorkflowRunId);
 			if (!incrementedParentRun) {
 				throw new Error(`Parent run not found: ${run.parentWorkflowRunId}`);
 			}
@@ -67,13 +67,13 @@ export async function deliverTerminalChildRunSignals(
 		})
 	);
 
-	const suspendedParentsRuns = incrementedParentsRuns.filter((parent) => parent.status === "awaiting_child_workflow");
-	if (!isNonEmptyArray(suspendedParentsRuns)) {
+	const suspendedParentRuns = incrementedParentRuns.filter((parent) => parent.status === "awaiting_child_workflow");
+	if (!isNonEmptyArray(suspendedParentRuns)) {
 		return [];
 	}
 
 	const parentRunsLatestTransition = await txRepos.workflowRunOrTaskStateTransition.getByIds(
-		asNonEmptyArray(suspendedParentsRuns.map((parent) => parent.latestStateTransitionId))
+		asNonEmptyArray(suspendedParentRuns.map((parent) => parent.latestStateTransitionId))
 	);
 	const parentRunStateByTransitionId = new Map(
 		parentRunsLatestTransition.map((transition) => [transition.id, transition.state as WorkflowRunState])
@@ -86,7 +86,7 @@ export async function deliverTerminalChildRunSignals(
 		update: { stateTransitionId: string };
 	}[] = [];
 
-	for (const parentRun of suspendedParentsRuns) {
+	for (const parentRun of suspendedParentRuns) {
 		const parentRunState = parentRunStateByTransitionId.get(parentRun.latestStateTransitionId);
 		if (
 			parentRunState?.status !== "awaiting_child_workflow" ||
@@ -145,6 +145,6 @@ export async function deliverTerminalChildRunSignals(
 		type: "scheduled",
 		id,
 		dueAt: now,
-		priority: incrementedParentRunsById.get(id)?.options?.priority,
+		priority: incrementedParentRunById.get(id)?.options?.priority,
 	}));
 }

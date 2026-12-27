@@ -5,23 +5,23 @@ import type { DashboardConfig } from "./config";
 import { type EmbeddedDashboardAsset, unpackDashboardAsset } from "../embedded/dashboard";
 
 export function createDashboardFetchHandler(params: {
-	assetsByPath: Record<string, EmbeddedDashboardAsset>;
+	assetByPath: Record<string, EmbeddedDashboardAsset>;
 	serverBaseUrl: string;
 }): (request: Request) => Response {
-	const { "/index.html": indexAsset, ...otherAssetsByPath } = params.assetsByPath;
+	const { "/index.html": indexAsset, ...otherAssetByPath } = params.assetByPath;
 	if (indexAsset?.encoding !== "utf8") {
 		throw new Error("the binary embeds no dashboard index.html");
 	}
 	const indexContentType = indexAsset.contentType;
 	const indexHtml = injectServerUrl(indexAsset.body, params.serverBaseUrl);
 
-	const otherAssetBodiesByPath = new Map<string, { contentType: string; body: string | Uint8Array<ArrayBuffer> }>();
-	for (const [path, asset] of Object.entries(otherAssetsByPath)) {
-		otherAssetBodiesByPath.set(path, { contentType: asset.contentType, body: unpackDashboardAsset(asset) });
+	const otherAssetBodyByPath = new Map<string, { contentType: string; body: string | Uint8Array<ArrayBuffer> }>();
+	for (const [path, asset] of Object.entries(otherAssetByPath)) {
+		otherAssetBodyByPath.set(path, { contentType: asset.contentType, body: unpackDashboardAsset(asset) });
 	}
 
 	return (request) => {
-		const asset = otherAssetBodiesByPath.get(new URL(request.url).pathname);
+		const asset = otherAssetBodyByPath.get(new URL(request.url).pathname);
 		if (asset) {
 			return new Response(asset.body, { headers: { "Content-Type": asset.contentType } });
 		}
@@ -42,15 +42,15 @@ function injectServerUrl(indexHtml: string, serverBaseUrl: string): string {
 
 export function startDashboard(params: {
 	config: DashboardConfig;
-	assetsByPath: Record<string, EmbeddedDashboardAsset>;
+	assetByPath: Record<string, EmbeddedDashboardAsset>;
 	logger: Logger;
 }): void {
-	const { config, logger, assetsByPath } = params;
+	const { config, logger, assetByPath } = params;
 
 	Bun.serve({
 		hostname: config.host,
 		port: config.port,
-		fetch: createDashboardFetchHandler({ assetsByPath, serverBaseUrl: config.serverBaseUrl }),
+		fetch: createDashboardFetchHandler({ assetByPath, serverBaseUrl: config.serverBaseUrl }),
 	});
 
 	// In the cli Docker image, aiki is the container's first process (process id 1).

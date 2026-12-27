@@ -27,7 +27,7 @@ const nodeTypes = (await Bun.file("node_modules/@types/node/package.json").json(
 
 const projectDir = await mkdtemp(join(tmpdir(), "aiki-smoke-test-"));
 
-const tarballsByPackageName: Record<string, string> = {};
+const tarballByPackageName: Record<string, string> = {};
 const entryImports: string[] = [];
 for (const dir of workspaces) {
 	const manifest = (await Bun.file(join(dir, "package.json")).json()) as PackageManifest;
@@ -36,7 +36,7 @@ for (const dir of workspaces) {
 	}
 
 	const tarballPath = await $`bun pm pack --destination ${projectDir} --quiet`.cwd(dir).text();
-	tarballsByPackageName[manifest.name] = `file:${tarballPath.trim()}`;
+	tarballByPackageName[manifest.name] = `file:${tarballPath.trim()}`;
 
 	for (const exportKey of Object.keys(manifest.exports ?? {})) {
 		if (exportKey === "./package.json") {
@@ -51,9 +51,9 @@ await Bun.write(
 	JSON.stringify({
 		private: true,
 		type: "module",
-		dependencies: tarballsByPackageName,
+		dependencies: tarballByPackageName,
 		// A packed package pins its siblings by version, which the install would fetch from the registry.
-		overrides: tarballsByPackageName,
+		overrides: tarballByPackageName,
 		devDependencies: { typescript: typescript.version, "@types/node": nodeTypes.version },
 	})
 );
@@ -80,5 +80,5 @@ await $`bun entries.ts`.cwd(projectDir);
 
 await rm(projectDir, { recursive: true });
 console.log(
-	`${entryImports.length} entry points of ${Object.keys(tarballsByPackageName).length} packages type-check and load from an install`
+	`${entryImports.length} entry points of ${Object.keys(tarballByPackageName).length} packages type-check and load from an install`
 );

@@ -67,7 +67,7 @@ export async function cancelChildRuns(
 	}
 
 	const workflows = await bulkGetOrCreateWorkflowsInTx(workflowEntries, txRepos);
-	const workflowsByNamespaceId = new Map(workflows.map((workflow) => [workflow.namespaceId, workflow]));
+	const workflowByNamespaceId = new Map(workflows.map((workflow) => [workflow.namespaceId, workflow]));
 
 	const now = Date.now();
 
@@ -75,7 +75,7 @@ export async function cancelChildRuns(
 	const stateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
 
 	for (const parentRun of runsHavingChildren) {
-		const workflow = workflowsByNamespaceId.get(parentRun.namespaceId);
+		const workflow = workflowByNamespaceId.get(parentRun.namespaceId);
 		if (!workflow) {
 			continue;
 		}

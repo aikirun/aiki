@@ -38,28 +38,28 @@ export type SwitchCodecsParams<Encoded> = RequireAtLeastOneProp<
 >;
 
 function codecMembersByNameOrThrow(members: CreateNamedCodec[]): Map<string, CreateNamedCodec> {
-	const membersByName = new Map<string, CreateNamedCodec>();
+	const memberByName = new Map<string, CreateNamedCodec>();
 	for (const member of members) {
-		if (membersByName.has(member.codecName)) {
+		if (memberByName.has(member.codecName)) {
 			throw new DuplicateCodecNameError(member.codecName);
 		}
-		membersByName.set(member.codecName, member);
+		memberByName.set(member.codecName, member);
 	}
 
-	const codecNames = new Set(membersByName.keys());
+	const codecNames = new Set(memberByName.keys());
 	for (const member of members) {
 		for (const otherCodecName of member.otherCodecNames ?? []) {
 			if (codecNames.has(otherCodecName)) {
 				continue;
 			}
-			if (membersByName.has(otherCodecName)) {
+			if (memberByName.has(otherCodecName)) {
 				throw new DuplicateCodecNameError(otherCodecName);
 			}
-			membersByName.set(otherCodecName, member);
+			memberByName.set(otherCodecName, member);
 		}
 	}
 
-	return membersByName;
+	return memberByName;
 }
 
 /**
@@ -80,13 +80,13 @@ export function switchCodecs<Encoded>({
 	deprecated = [],
 }: SwitchCodecsParams<Encoded>): CreateNamedCodec<Encoded> {
 	const otherMembers = next === undefined ? deprecated : [next].concat(deprecated);
-	const membersByName = codecMembersByNameOrThrow([current, ...otherMembers]);
-	const knownCodecNames = Array.from(membersByName.keys());
+	const memberByName = codecMembersByNameOrThrow([current, ...otherMembers]);
+	const knownCodecNames = Array.from(memberByName.keys());
 
 	const switchedCodec = Object.assign(
 		(context: CodecContext): Codec<Encoded> => {
 			const currentCodec = current(context);
-			const codecsByMember = new Map<CreateNamedCodec, Codec<unknown>>([
+			const codecByMember = new Map<CreateNamedCodec, Codec<unknown>>([
 				[current, currentCodec],
 				...otherMembers.map((member) => [member, member(context)] as const),
 			]);
@@ -98,8 +98,8 @@ export function switchCodecs<Encoded>({
 						throw new InvalidEncodedValueError(current.codecName);
 					}
 
-					const member = membersByName.get(encoded.codecName);
-					const codec = member === undefined ? undefined : codecsByMember.get(member);
+					const member = memberByName.get(encoded.codecName);
+					const codec = member === undefined ? undefined : codecByMember.get(member);
 					if (codec === undefined) {
 						throw new UnknownCodecNameError(encoded.codecName, knownCodecNames);
 					}
