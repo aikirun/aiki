@@ -37,20 +37,19 @@
   .wrap { max-width: 1180px; margin: 0 auto; padding: 0 var(--gut); }
   section { scroll-margin-top: 94px; }
 
-  /* Header. The nav is one non-wrapping row; below these widths it would run past the
-     viewport, so in-page anchors go first, then the external links, leaving the primary action. */
+  /* Header. The nav is one non-wrapping row; below 860px the in-page
+     anchors go, leaving the icon links and the primary action, which fit down to 320px. */
   header { position: sticky; top: 0; z-index: 40; background: rgba(248,248,245,0.86); backdrop-filter: blur(12px); }
-  .bar { height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 32px; }
+  .bar { height: 74px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 25px; font-weight: 800; letter-spacing: -0.04em; }
   .brand img { display: block; }
   nav { display: flex; align-items: center; gap: 22px; font-family: var(--mono); font-size: 12px; }
   .nav-l { color: #6b6b72; }
-  .nav-x { display: flex; align-items: center; gap: 4px; color: #8a8a91; }
-  .nav-x span { font-size: 10px; opacity: 0.75; }
-  .nav-l:hover, .nav-x:hover, .foot-l:hover, .copy-btn:hover { color: var(--ink); }
+  /* The padding enlarges the tap area; the negative margin keeps it out of the layout. */
+  .nav-x { display: flex; padding: 11px; margin: -11px; color: #6b6b72; }
+  .nav-l:hover, .nav-x:hover, .foot-l:hover { color: var(--ink); }
   .nav-sep { width: 1px; height: 15px; background: rgba(23,23,26,0.14); }
-  @media (max-width: 860px) { .nav-l, .nav-sep { display: none; } }
-  @media (max-width: 520px) { .nav-x { display: none; } }
+  @media (max-width: 860px) { .nav-l, nav .nav-sep { display: none; } }
 
   .btn { display: inline-block; font-size: 15px; font-weight: 600; padding: 13px 22px; border-radius: 8px; white-space: nowrap; }
   .btn-p { background: var(--accent); color: #ffffff; box-shadow: 0 6px 18px rgba(118,75,162,0.24); }
@@ -66,11 +65,15 @@
   h1 { margin: 0; font-size: clamp(46px, 10vw, 82px); line-height: 0.98; letter-spacing: -0.048em; font-weight: 800; }
   .lead { margin: 0; font-size: 18px; line-height: 1.56; color: var(--muted); max-width: 500px; text-wrap: pretty; }
   .lead-strong { color: var(--ink); font-weight: 600; }
-  .actions { display: flex; gap: 11px; align-items: center; flex-wrap: wrap; padding-top: 6px; }
-  .copy-btn { display: flex; align-items: center; gap: 7px; background: transparent; border: none; color: #6b6b72; font-family: var(--mono); font-size: 12px; padding: 13px 2px; cursor: pointer; white-space: nowrap; }
-  .copy-btn svg { display: block; flex: none; }
-  .copy-dollar { color: #a8a8ae; }
-  .copy-state { color: var(--accent); font-size: 10.5px; letter-spacing: 0.08em; }
+  .actions { display: flex; gap: 11px; flex-wrap: wrap; padding-top: 6px; }
+  .actions .btn { display: flex; align-items: center; gap: 8px; }
+  /* The stroke gives a medium weight; Menlo has only regular and bold. */
+  .copy-btn { position: relative; align-self: flex-start; display: flex; align-items: center; gap: 9px; margin-top: -8px; background: transparent; border: none; color: var(--ink); font-family: var(--mono); font-size: 14px; -webkit-text-stroke: 0.25px currentColor; padding: 8px 0; cursor: pointer; white-space: nowrap; }
+  .copy-btn svg { display: block; flex: none; color: #6b6b72; }
+  .copy-btn:hover svg { color: var(--ink); }
+  .copy-dollar { color: #86868d; }
+  /* Below the command, so showing it moves nothing. */
+  .copy-state { -webkit-text-stroke: 0; position: absolute; top: 100%; right: 0; color: var(--accent); font-size: 10.5px; letter-spacing: 0.08em; }
   .eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--accent); }
 
   /* Code colours for the demo: keywords, calls, strings and numbers, comments. Variables stay plain. */
@@ -80,28 +83,42 @@
   .t-c { color: #8b8794; }
 
   /* Demo: the workflow's code, marked up with what the run is doing. */
-  .demo { min-width: 0; background: #16161b; border-radius: 14px; overflow: hidden; color: #d7d6de; box-shadow: 0 30px 70px rgba(118,75,162,0.2), 0 4px 14px rgba(23,23,26,0.14); }
-  .demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 22px; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: var(--mono); font-size: 11.5px; color: #8b8794; }
+  .demo { min-width: 0; background: #16161b; border-radius: 14px; overflow: hidden; color: #d7d6de; box-shadow: 0 30px 70px rgba(118,75,162,0.2), 0 4px 14px rgba(23,23,26,0.14); transition: box-shadow .2s ease; }
+  .demo-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 22px; border-bottom: 1px solid rgba(255,255,255,0.06); font-family: var(--mono); font-size: 11.5px; color: #8b8794; transition: background-color .2s ease; }
   .demo-status { display: flex; align-items: center; gap: 18px; }
   /* The demo's status, caption and buttons stay hidden until its script runs; their classes set display, which would otherwise show them. */
   .demo [hidden] { display: none; }
   .demo-worker { display: inline-flex; align-items: center; gap: 7px; color: #d7d6de; }
   .demo-worker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #7fcf95; }
-  .demo-worker[data-up="false"] { color: #f0a0a0; }
-  .demo-worker[data-up="false"]::before { background: #e5787a; }
+  /* While the worker is down. The shake plays once, when the attribute changes. */
+  .demo[data-worker="down"] { box-shadow: 0 0 0 2px #e5787a, 0 30px 70px rgba(229,120,122,0.24), 0 4px 14px rgba(23,23,26,0.14); animation: shake .4s ease-out; }
+  .demo[data-worker="down"] .demo-bar { background: rgba(229,120,122,0.2); }
+  @keyframes shake { 15% { transform: translateX(-7px); } 35% { transform: translateX(6px); } 55% { transform: translateX(-4px); } 75% { transform: translateX(2px); } }
+  /* When another worker takes over after a crash: the same frame in green, which then fades. */
+  .demo[data-worker="replaced"] { animation: takeover-frame 2.4s ease-out; }
+  .demo[data-worker="replaced"] .demo-bar { animation: takeover-bar 2.4s ease-out; }
+  .demo[data-worker="replaced"] .demo-worker { animation: takeover-label 2.4s ease-out; }
+  @keyframes takeover-frame { 0%, 50% { box-shadow: 0 0 0 2px #7fcf95, 0 30px 70px rgba(127,207,149,0.24), 0 4px 14px rgba(23,23,26,0.14); } }
+  @keyframes takeover-bar { 0%, 50% { background: rgba(127,207,149,0.2); } }
+  @keyframes takeover-label { 0%, 50% { color: #b9efc6; font-weight: 700; } }
+  .demo[data-worker="down"] .demo-worker { color: #ffb3b3; font-weight: 700; }
+  .demo[data-worker="down"] .demo-worker::before { background: #ff6b6e; }
   .demo-code { padding: 18px 0 20px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.9; }
-  .ln { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; min-height: 1.9em; padding: 0 22px 0 20px; border-left: 2px solid transparent; transition: background-color .2s ease, border-color .2s ease; }
+  .ln { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; min-height: 1.9em; padding: 0 22px 0 19px; border-left: 3px solid transparent; transition: background-color .2s ease, border-color .2s ease; }
   .ln code { font: inherit; white-space: pre; }
   /* Pushed to the right edge, so the labels line up as one column beside the code. */
   .chip { margin-left: auto; font-size: 10.5px; line-height: 1; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
   .chip:empty { display: none; }
-  .ln[data-state="running"] { background: rgba(183,140,224,0.1); border-left-color: #b78ce0; }
-  .ln[data-state="running"] .chip { color: #e2cdf7; background: rgba(183,140,224,0.2); animation: pulse 1.1s ease-in-out infinite; }
-  .ln[data-state="done"] .chip { color: #a9dbb5; background: rgba(127,207,149,0.12); }
-  .ln[data-state="replayed"] { background: rgba(183,140,224,0.06); border-left-color: rgba(183,140,224,0.5); }
-  .ln[data-state="replayed"] .chip { color: #e2cdf7; box-shadow: inset 0 0 0 1px rgba(183,140,224,0.55); }
-  .ln[data-state="waiting"] .chip { color: #ecd2ae; background: rgba(217,180,138,0.14); }
-  .ln[data-state="interrupted"] { background: rgba(229,120,122,0.08); border-left-color: #e5787a; }
+  .ln[data-state="running"] { background: rgba(138,180,232,0.26); border-left-color: #8ab4e8; }
+  .ln[data-state="running"] .chip { color: #cfe1f8; background: rgba(138,180,232,0.22); animation: pulse 1.1s ease-in-out infinite; }
+  .ln[data-state="started"], .ln[data-state="done"], .ln[data-state="replayed"] { background: rgba(127,207,149,0.15); border-left-color: #7fcf95; }
+  .ln[data-state="done"], .ln[data-state="replayed"] { animation: finished 1.4s ease-out; }
+  @keyframes finished { 0%, 35% { background: rgba(127,207,149,0.32); } }
+  .ln[data-state="started"] .chip, .ln[data-state="done"] .chip { color: #a9dbb5; background: rgba(127,207,149,0.12); }
+  .ln[data-state="replayed"] .chip { color: #a9dbb5; box-shadow: inset 0 0 0 1px rgba(127,207,149,0.6); }
+  .ln[data-state="waiting"] { background: rgba(217,180,138,0.18); border-left-color: #d9b48a; }
+  .ln[data-state="waiting"] .chip, .ln[data-state="held"] .chip { color: #ecd2ae; background: rgba(217,180,138,0.14); }
+  .ln[data-state="interrupted"] { background: rgba(229,120,122,0.24); border-left-color: #e5787a; }
   .ln[data-state="interrupted"] .chip { color: #f3b0b0; background: rgba(229,120,122,0.16); }
   @keyframes pulse { 50% { opacity: 0.55; } }
   .demo-say, .demo-about { margin: 0; min-height: 3em; padding: 15px 22px; border-top: 1px solid rgba(255,255,255,0.06); font-size: 14.5px; line-height: 1.5; color: #ecebef; text-wrap: pretty; }
@@ -125,7 +142,7 @@
     .demo-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px 16px; }
     .demo-reset { margin-left: 0; }
     .demo-code { font-size: 11px; }
-    .ln { padding: 0 14px; }
+    .ln { padding: 0 14px 0 13px; }
   }
 
   /* Sections */
@@ -205,13 +222,14 @@
 
   footer .wrap { padding-bottom: 44px; display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; font-size: 13.5px; color: #6b6b72; }
   .foot-brand { display: flex; align-items: center; gap: 10px; }
-  .foot-links { display: flex; gap: 26px; font-family: var(--mono); font-size: 12px; }
+  .foot-links { display: flex; align-items: center; gap: 22px; font-family: var(--mono); font-size: 12px; }
   .foot-l { color: #6b6b72; }
 
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
-    .ln { transition: none; }
-    .ln[data-state="running"] .chip { animation: none; }
+    .ln, .demo, .demo-bar { transition: none; }
+    .demo[data-worker="down"] { animation: none; }
+    .ln[data-state="done"], .ln[data-state="replayed"], .ln[data-state="running"] .chip { animation: none; }
   }
 </style>
 </head>
@@ -228,8 +246,8 @@
         <a class="nav-l" href="#features">features</a>
         <a class="nav-l" href="#where">where it runs</a>
         <span class="nav-sep"></span>
-        <a class="nav-x" href="https://github.com/aikirun/aiki">github<span>↗</span></a>
-        <a class="nav-x" href="https://discord.aiki.run">discord<span>↗</span></a>
+        <a class="nav-x" href="https://github.com/aikirun/aiki"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></svg></a>
+        <a class="nav-x" href="https://discord.aiki.run"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on Discord</title><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path></svg></a>
         <a class="btn btn-p btn-sm" href="/docs">Read docs</a>
       </nav>
     </div>
@@ -244,13 +262,13 @@
         <p class="lead"><span class="lead-strong">Aiki is a library for building them: use it inside your app, with nothing else to deploy, or run its server standalone.</span> Your workflow code is the same either way, and Aiki keeps its state in your own database.</p>
         <div class="actions">
           <a class="btn btn-p" href="/docs/getting-started/quick-start">Quick Start</a>
-          <a class="btn btn-s" href="https://github.com/aikirun/aiki">GitHub</a>
-          <button class="copy-btn" id="copy-install" type="button">
-            <span class="copy-dollar">$</span><span>npm i @aikirun/workflow</span>
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="2"></rect><path d="M10.5 3.2A1.7 1.7 0 0 0 8.8 1.5H3.2A1.7 1.7 0 0 0 1.5 3.2v5.6a1.7 1.7 0 0 0 1.7 1.7"></path></svg>
-            <span class="copy-state" id="copy-state"></span>
-          </button>
+          <a class="btn btn-s" href="https://github.com/aikirun/aiki"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></svg>GitHub</a>
         </div>
+        <button class="copy-btn" id="copy-install" type="button">
+          <span class="copy-dollar">$</span><span>npm i @aikirun/workflow</span>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="2"></rect><path d="M10.5 3.2A1.7 1.7 0 0 0 8.8 1.5H3.2A1.7 1.7 0 0 0 1.5 3.2v5.6a1.7 1.7 0 0 0 1.7 1.7"></path></svg>
+          <span class="copy-state" id="copy-state"></span>
+        </button>
       </div>
 
       <div class="demo" id="demo">
@@ -258,7 +276,7 @@
           <span>TypeScript</span>
           <span class="demo-status" hidden>
             <span id="demo-day">day 0</span>
-            <span class="demo-worker" id="demo-worker" data-up="true">worker 1</span>
+            <span class="demo-worker" id="demo-worker">worker 1</span>
           </span>
         </div>
         <div class="demo-code">
@@ -273,10 +291,10 @@
           <div class="ln"></div>
           <div class="ln"><code>    <span class="t-k">if</span> (result.timeout) {</code></div>
           <div class="ln" data-step="downgrade"><code>      <span class="t-k">await</span> downgradeToFree.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
-          <div class="ln"><code>      <span class="t-k">return</span>;</code></div>
+          <div class="ln" data-step="return"><code>      <span class="t-k">return</span>;</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"><code>    }</code></div>
           <div class="ln" data-step="receipt"><code>    <span class="t-k">await</span> sendReceipt.<span class="t-f">start</span>(run, input.userId);</code><span class="chip" aria-hidden="true"></span></div>
-          <div class="ln"><code>  },</code></div>
+          <div class="ln" data-step="end"><code>  },</code><span class="chip" aria-hidden="true"></span></div>
           <div class="ln"><code>});</code></div>
           <div class="ln"></div>
           <div class="ln"><code><span class="t-c">// when someone signs up</span></code></div>
@@ -435,10 +453,12 @@
         <span>Open source under Apache 2.0</span>
       </div>
       <div class="foot-links">
-        <a class="foot-l" href="https://github.com/aikirun/aiki">github</a>
         <a class="foot-l" href="/docs">docs</a>
-        <a class="foot-l" href="https://discord.aiki.run">discord</a>
-        <a class="foot-l" href="https://x.com/aiki_run">x</a>
+        <span class="nav-sep"></span>
+        <a class="nav-x" href="https://github.com/aikirun/aiki"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on GitHub</title><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path></svg></a>
+        <a class="nav-x" href="https://discord.aiki.run"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on Discord</title><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path></svg></a>
+        <a class="nav-x" href="https://x.com/aiki_run"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on X</title><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path></svg></a>
+        <a class="nav-x" href="https://www.linkedin.com/company/aiki-run"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" role="img"><title>Aiki on LinkedIn</title><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"></path></svg></a>
       </div>
     </div>
   </footer>
@@ -478,7 +498,7 @@
   });
   demo.querySelectorAll('[hidden]').forEach((el) => { el.hidden = false; });
 
-  const steps = ['activate', 'wait', 'downgrade', 'receipt'];
+  const steps = ['start', 'activate', 'wait', 'downgrade', 'return', 'receipt', 'end'];
   const taskName = { activate: 'activateTrial', downgrade: 'downgradeToFree', receipt: 'sendReceipt' };
   let timers = [];
   // wait: 'none' until the handler reaches the wait, then 'waiting', then 'paid' or 'timedout'.
@@ -525,14 +545,15 @@
   // A fresh pass of the handler starts with clean lines; a held payment stays shown.
   const clearSteps = () => {
     steps.forEach((s) => { mark(s, null); });
-    if (run.held && run.wait === 'none') mark('wait', 'waiting', 'payment held');
+    if (run.held && run.wait === 'none') mark('wait', 'held', 'payment held');
   };
 
   const canPay = () => run.up && !run.finished && !run.held && (run.wait === 'none' || run.wait === 'waiting');
   const render = () => {
     dayEl.textContent = `day ${run.day}`;
     workerEl.textContent = run.up ? `worker ${run.worker}` : `worker ${run.worker} crashed`;
-    workerEl.setAttribute('data-up', String(run.up));
+    const replaced = run.worker > 1 ? 'replaced' : 'up';
+    demo.setAttribute('data-worker', run.up ? replaced : 'down');
     crashBtn.setAttribute('aria-disabled', String(!run.up || run.finished));
     payBtn.setAttribute('aria-disabled', String(!canPay()));
     skipBtn.setAttribute('aria-disabled', String(!run.up || run.wait !== 'waiting'));
@@ -541,7 +562,8 @@
 
   const finish = () => {
     run.finished = true;
-    mark('start', 'done', 'completed');
+    // Shown where the handler ends, not on the start call, which returned long ago.
+    mark(run.wait === 'paid' ? 'end' : 'return', 'done', 'completed');
     const outcome = run.wait === 'paid'
       ? 'The workflow is complete: the user paid and got a receipt.'
       : 'The workflow is complete: no payment came, so the user is on the free plan.';
@@ -605,10 +627,13 @@
     cancel();
     run = { day: 0, worker: 1, up: true, wait: 'none', held: false, running: null, saved: {}, tried: {}, finished: false };
     clearSteps();
-    mark('start', 'done', 'started');
+    mark('start', 'started', 'started');
     const shown = say('Someone signs up, and your app starts the workflow.');
     render();
-    later(shown, () => { go('activate'); });
+    later(shown, () => {
+      mark('start', null);
+      go('activate');
+    });
   };
 
   crashBtn.addEventListener('click', () => {
@@ -655,7 +680,7 @@
     }
     // The run hasn't reached the wait yet: the payment is held for it.
     run.held = true;
-    mark('wait', 'waiting', 'payment held');
+    mark('wait', 'held', 'payment held');
     holdUntil = Date.now() + say('The payment arrives early, so it\'s held until the workflow waits for it.');
     render();
   });
