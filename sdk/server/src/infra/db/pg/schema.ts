@@ -194,6 +194,7 @@ export const workflowRun = pgTable(
 		workflowId: text("workflow_id").notNull(),
 		scheduleId: text("schedule_id"),
 		parentWorkflowRunId: text("parent_workflow_run_id"),
+		parentWorkflowRunRevision: integer("parent_workflow_run_revision"),
 
 		status: workflowRunStatusEnum("status").notNull(),
 		clientHasherApplied: boolean("client_hasher_applied").notNull(),

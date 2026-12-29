@@ -1090,7 +1090,7 @@ describe("getChildRuns", () => {
 });
 
 describe("getChildRunsWithWorkflow", () => {
-	test("lists the parent's children with their workflow, input hash and reference", () =>
+	test("lists the parent's children with their workflow, input hash, reference and the parent's revision", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const childRun = await seedScheduledRun(
@@ -1105,7 +1105,12 @@ describe("getChildRunsWithWorkflow", () => {
 				await repos.workflowRun.getChildRunsWithWorkflow({ namespaceId: context.namespaceId, id: parentRun.runId })
 			).toEqual([
 				{
-					run: { id: childRun.runId, inputHash: childRun.inputHash, referenceId: "order-7-child" },
+					run: {
+						id: childRun.runId,
+						inputHash: childRun.inputHash,
+						referenceId: "order-7-child",
+						parentWorkflowRunRevision: parentRun.revisionWhenClaimed,
+					},
 					workflow: { name: parentRun.workflowName, versionId: parentRun.workflowVersionId },
 				},
 			]);

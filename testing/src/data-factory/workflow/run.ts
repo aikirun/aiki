@@ -40,6 +40,7 @@ export const childWorkflowRunInfoFactory = Factory.define<ChildWorkflowRunInfo>(
 	name: "child-run",
 	versionId: "1.0.0",
 	inputHash: "hash",
+	parentWorkflowRunRevision: 2,
 }));
 
 export const completedSleepFactory = Factory.define<SleepCompleted>(({ sequence }) => ({

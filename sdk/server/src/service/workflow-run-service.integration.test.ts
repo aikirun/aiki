@@ -301,6 +301,30 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				"30000": [{ id: "02-warmup", status: "cancelled", durationMs: 30_000, cancelledAt: 2_000_000 }],
 			});
 		}));
+
+	test("returns each child with the parent's revision when the child was created", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+
+			const { service } = createService(repos);
+			const childInput = { orderId: "order-9" };
+			const childRunId = await service.createWorkflowRun(context, {
+				name: parent.workflowName,
+				versionId: parent.workflowVersionId,
+				input: asOpaquePayload(childInput),
+				inputHash: { value: hashInput(childInput) },
+				clientHasherApplied: false,
+				clientCodecApplied: false,
+				definitionInputCodecApplied: false,
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+			});
+
+			const parentRun = await service.getWorkflowRunById(context, parent.runId, undefined);
+
+			expect(Object.values(parentRun.childWorkflowRuns).flat()).toEqual([
+				expect.objectContaining({ id: childRunId, parentWorkflowRunRevision: parent.revisionWhenClaimed }),
+			]);
+		}));
 });
 
 describe("WorkflowRunService hasTerminated", () => {
@@ -867,6 +891,7 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 					createdAt: expect.any(Number),
 					type: "task",
 					attempt: 1,
+					revision: revisionWhenClaimed,
 					taskId: taskInfo.id,
 					taskState: { status: "running" },
 				},
@@ -875,9 +900,39 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 					createdAt: expect.any(Number),
 					type: "task",
 					attempt: 2,
+					revision: revisionWhenClaimed,
 					taskId: taskInfo.id,
 					taskState: { status: "running" },
 				},
+			]);
+		}));
+
+	test("lists each run transition with the revision it produced", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+
+			const { service } = createService(repos);
+			const { transitions } = await service.listWorkflowRunTransitions(context, {
+				id: runId,
+				sort: { order: "asc" },
+			});
+
+			expect(transitions).toEqual([
+				expect.objectContaining({
+					type: "workflow_run",
+					revision: 0,
+					state: expect.objectContaining({ status: "scheduled" }),
+				}),
+				expect.objectContaining({
+					type: "workflow_run",
+					revision: 1,
+					state: expect.objectContaining({ status: "queued" }),
+				}),
+				expect.objectContaining({ type: "workflow_run", revision: revisionWhenClaimed, state: { status: "running" } }),
 			]);
 		}));
 });

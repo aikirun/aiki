@@ -8,6 +8,7 @@ export const workflowRunStateTransitionSchema = type({
 	createdAt: "number > 0",
 	type: "'workflow_run'",
 	attempt: "number.integer >= 1",
+	revision: "number.integer >= 0",
 	state: workflowRunStateSchema,
 });
 
@@ -16,6 +17,7 @@ export const taskStateTransitionSchema = type({
 	createdAt: "number > 0",
 	type: "'task'",
 	attempt: "number.integer >= 1",
+	revision: "number.integer >= 0",
 	taskId: "string > 0",
 	taskState: taskStateSchema,
 });

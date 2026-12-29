@@ -85,7 +85,7 @@ export type WorkflowRunWithWorkflowAndState = {
 };
 
 export type ChildRunWithWorkflow = {
-	run: Pick<WorkflowRunRow, "id" | "inputHash" | "referenceId">;
+	run: Pick<WorkflowRunRow, "id" | "inputHash" | "referenceId" | "parentWorkflowRunRevision">;
 	workflow: Pick<WorkflowRow, "name" | "versionId">;
 };
 
@@ -448,6 +448,7 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 					id: workflowRun.id,
 					inputHash: workflowRun.inputHash,
 					referenceId: workflowRun.referenceId,
+					parentWorkflowRunRevision: workflowRun.parentWorkflowRunRevision,
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId },
 			})
