@@ -907,6 +907,50 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 			]);
 		}));
 
+	test("returns a next cursor only while more transitions remain", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
+
+			const { service } = createService(repos);
+			const run = await service.getWorkflowRunById(context, runId, undefined);
+			const firstPage = await service.listWorkflowRunTransitions(context, {
+				id: runId,
+				limit: 3,
+				sort: { order: "asc" },
+			});
+			const secondPage = await service.listWorkflowRunTransitions(context, {
+				id: runId,
+				limit: 1,
+				cursor: { id: run.stateTransitionId },
+				sort: { order: "asc" },
+			});
+
+			expect(firstPage).toEqual({
+				transitions: [
+					expect.objectContaining({ type: "workflow_run", state: expect.objectContaining({ status: "scheduled" }) }),
+					expect.objectContaining({ type: "workflow_run", state: expect.objectContaining({ status: "queued" }) }),
+					expect.objectContaining({ id: run.stateTransitionId, type: "workflow_run", state: { status: "running" } }),
+				],
+				nextCursor: { id: run.stateTransitionId },
+			});
+			expect(secondPage).toEqual({
+				transitions: [expect.objectContaining({ type: "task", taskId: taskInfo.id, taskState: { status: "running" } })],
+			});
+		}));
+
+	test("refuses a cursor that is not one of the run's transitions", () =>
+		withHarness(async ({ context, repos }) => {
+			const { runId } = await seedScheduledRun({ repos, namespaceRequestContext: context });
+			const { runId: otherRunId } = await seedScheduledRun({ repos, namespaceRequestContext: context });
+
+			const { service } = createService(repos);
+			const otherRun = await service.getWorkflowRunById(context, otherRunId, undefined);
+
+			await expect(
+				service.listWorkflowRunTransitions(context, { id: runId, cursor: { id: otherRun.stateTransitionId } })
+			).rejects.toThrow(NotFoundError);
+		}));
+
 	test("lists each run transition with the revision it produced", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed } = await seedClaimedRun({

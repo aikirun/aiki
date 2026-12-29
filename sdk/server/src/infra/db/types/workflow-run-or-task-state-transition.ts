@@ -1,6 +1,7 @@
 export type {
 	TaskStateTransitionRow,
 	TaskStateTransitionRowInsert,
+	WorkflowRunOrTaskStateTransitionListCursor,
 	WorkflowRunOrTaskStateTransitionRepository,
 	WorkflowRunOrTaskStateTransitionRow,
 	WorkflowRunOrTaskStateTransitionRowInsert,

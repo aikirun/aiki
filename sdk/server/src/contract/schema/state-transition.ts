@@ -21,3 +21,5 @@ export const taskStateTransitionSchema = type({
 	taskId: "string > 0",
 	taskState: taskStateSchema,
 });
+
+export const workflowRunTransitionListCursorSchema = type({ id: "string > 0" });
