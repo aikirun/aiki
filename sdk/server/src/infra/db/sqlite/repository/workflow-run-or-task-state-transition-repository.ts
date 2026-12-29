@@ -1,7 +1,11 @@
-import { and, asc, count, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, max, or, type SQL } from "drizzle-orm";
 
+import { WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES } from "../../constants/workflow-run-or-task-state-transition";
 import { toWorkflowRunOrTaskStateTransitionRow } from "../../lib/state-transition-row";
-import type { WorkflowRunOrTaskStateTransitionRepository } from "../../types/workflow-run-or-task-state-transition";
+import type {
+	WorkflowRunOrTaskStateTransitionListCursor,
+	WorkflowRunOrTaskStateTransitionRepository,
+} from "../../types/workflow-run-or-task-state-transition";
 import type { SqliteDb } from "../provider";
 import { workflowRunOrTaskStateTransition, workflowRunOrTaskStateTransitionTypeOrder } from "../schema";
 
@@ -48,28 +52,68 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (
 		return result[0]?.taskSequence ?? null;
 	},
 
-	async listByRunId(runId, limit = 50, offset = 0, sort) {
-		const direction = sort?.order === "asc" ? asc : desc;
+	async listByRunId(runId, limit = 50, cursor, sort) {
+		const order = sort?.order ?? "desc";
+		const direction = order === "asc" ? asc : desc;
 
-		const [rows, countResult] = await Promise.all([
-			db
-				.select()
-				.from(workflowRunOrTaskStateTransition)
-				.where(eq(workflowRunOrTaskStateTransition.workflowRunId, runId))
-				.orderBy(
-					direction(workflowRunOrTaskStateTransition.revision),
-					direction(workflowRunOrTaskStateTransitionTypeOrder(workflowRunOrTaskStateTransition.type)),
-					direction(workflowRunOrTaskStateTransition.taskSequence),
-					direction(workflowRunOrTaskStateTransition.id)
+		const rows = await db
+			.select()
+			.from(workflowRunOrTaskStateTransition)
+			.where(
+				and(
+					eq(workflowRunOrTaskStateTransition.workflowRunId, runId),
+					cursor ? comesAfterCursor(cursor, order) : undefined
 				)
-				.limit(limit)
-				.offset(offset),
-			db
-				.select({ count: count() })
-				.from(workflowRunOrTaskStateTransition)
-				.where(eq(workflowRunOrTaskStateTransition.workflowRunId, runId)),
-		]);
+			)
+			.orderBy(
+				direction(workflowRunOrTaskStateTransition.revision),
+				direction(workflowRunOrTaskStateTransitionTypeOrder(workflowRunOrTaskStateTransition.type)),
+				direction(workflowRunOrTaskStateTransition.taskSequence),
+				direction(workflowRunOrTaskStateTransition.id)
+			)
+			.limit(limit);
 
-		return { rows: rows.map(toWorkflowRunOrTaskStateTransitionRow), total: countResult[0]?.count ?? 0 };
+		return { rows: rows.map(toWorkflowRunOrTaskStateTransitionRow) };
 	},
 });
+
+// Must match the order listByRunId sorts in.
+function comesAfterCursor(cursor: WorkflowRunOrTaskStateTransitionListCursor, order: "asc" | "desc"): SQL | undefined {
+	const comesAfter = order === "asc" ? gt : lt;
+	// Implied by the conditions below. It lets the database start reading the index at the cursor's revision
+	// instead of at the run's first transition.
+	const atOrAfterCursorRevision = (order === "asc" ? gte : lte)(
+		workflowRunOrTaskStateTransition.revision,
+		cursor.revision
+	);
+	const sameRevision = eq(workflowRunOrTaskStateTransition.revision, cursor.revision);
+	const typeComesAfter = comesAfter(
+		workflowRunOrTaskStateTransitionTypeOrder(workflowRunOrTaskStateTransition.type),
+		WORKFLOW_RUN_OR_TASK_STATE_TRANSITION_TYPES.indexOf(cursor.type)
+	);
+	switch (cursor.type) {
+		case "workflow_run": {
+			// Every run transition has a revision of its own, so no other run transition ties with the cursor.
+			return and(
+				atOrAfterCursorRevision,
+				or(comesAfter(workflowRunOrTaskStateTransition.revision, cursor.revision), and(sameRevision, typeComesAfter))
+			);
+		}
+		case "task": {
+			const sameType = eq(workflowRunOrTaskStateTransition.type, cursor.type);
+			const sameTaskSequence = eq(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence);
+			return and(
+				atOrAfterCursorRevision,
+				or(
+					comesAfter(workflowRunOrTaskStateTransition.revision, cursor.revision),
+					and(sameRevision, typeComesAfter),
+					and(sameRevision, sameType, comesAfter(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence)),
+					and(sameRevision, sameType, sameTaskSequence, comesAfter(workflowRunOrTaskStateTransition.id, cursor.id))
+				)
+			);
+		}
+		default: {
+			return cursor satisfies never;
+		}
+	}
+}

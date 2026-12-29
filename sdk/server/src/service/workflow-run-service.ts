@@ -52,7 +52,10 @@ import type {
 	WorkflowRunRowInsert,
 	WorkflowRunWithWorkflowAndState,
 } from "../infra/db/types/workflow-run";
-import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
+import type {
+	WorkflowRunOrTaskStateTransitionRow,
+	WorkflowRunStateTransitionRowInsert,
+} from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
 import { candidateHashes } from "../lib/hash";
 import type { NamespaceRequestContext } from "../middleware/context";
@@ -197,41 +200,52 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 	},
 
 	async listWorkflowRunTransitions(context: NamespaceRequestContext, request: WorkflowRunListTransitionsRequestV1) {
-		const { id, limit, offset, sort } = request;
+		const { id, limit = 50, cursor, sort } = request;
 		const runExists = await repos.workflowRun.exists(context.namespaceId, id);
 		if (!runExists) {
 			throw new NotFoundError(`Workflow run not found: ${id}`);
 		}
 
-		const { rows, total } = await repos.workflowRunOrTaskStateTransition.listByRunId(id, limit, offset, sort);
+		let cursorTransition: WorkflowRunOrTaskStateTransitionRow | undefined;
+		if (cursor) {
+			const transition = await repos.workflowRunOrTaskStateTransition.getById(cursor.id);
+			if (!transition || transition.workflowRunId !== id) {
+				throw new NotFoundError(`State transition not found: ${cursor.id}`);
+			}
+			cursorTransition = transition;
+		}
 
-		return {
-			transitions: rows.map((row) => {
-				if (row.type === "task") {
-					if (!row.taskId) {
-						throw new Error(`State transition ${row.id} is of type 'task' but has no taskId`);
-					}
-					return {
-						id: row.id,
-						type: row.type,
-						createdAt: row.createdAt,
-						attempt: row.attempt,
-						revision: row.revision,
-						taskId: row.taskId,
-						taskState: row.state as TaskState,
-					};
+		const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(id, limit + 1, cursorTransition, sort);
+		const transitions = rows.slice(0, limit).map((row) => {
+			if (row.type === "task") {
+				if (!row.taskId) {
+					throw new Error(`State transition ${row.id} is of type 'task' but has no taskId`);
 				}
 				return {
 					id: row.id,
-					type: row.type satisfies "workflow_run",
+					type: row.type,
 					createdAt: row.createdAt,
 					attempt: row.attempt,
 					revision: row.revision,
-					state: row.state as WorkflowRunState,
+					taskId: row.taskId,
+					taskState: row.state as TaskState,
 				};
-			}),
-			total,
-		};
+			}
+			return {
+				id: row.id,
+				type: row.type satisfies "workflow_run",
+				createdAt: row.createdAt,
+				attempt: row.attempt,
+				revision: row.revision,
+				state: row.state as WorkflowRunState,
+			};
+		});
+
+		const lastTransition = transitions.at(-1);
+		if (rows.length <= limit || lastTransition === undefined) {
+			return { transitions };
+		}
+		return { transitions, nextCursor: { id: lastTransition.id } };
 	},
 
 	async resolveRunIdsByReferences(

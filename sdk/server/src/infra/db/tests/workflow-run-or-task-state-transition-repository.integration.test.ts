@@ -11,6 +11,7 @@ import {
 	seedAwaitingTaskRetryRun,
 	seedCompletedTask,
 	seedRunningTask,
+	seedRunningTaskOnRun,
 	seedSiblingAwaitingRetryTasks,
 } from "../../../testing/seed/task";
 import type { Repositories } from "../types";
@@ -277,7 +278,7 @@ describe("workflow run or task state transition repository getLatestTaskSequence
 });
 
 describe("workflow run or task state transition repository listByRunId", () => {
-	test("lists the run's own and its tasks' transitions newest first with the total", () =>
+	test("lists the run's own and its tasks' transitions newest first", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 
@@ -288,7 +289,6 @@ describe("workflow run or task state transition repository listByRunId", () => {
 					expect.objectContaining({ type: "workflow_run", workflowRunId: runId, status: "queued" }),
 					expect.objectContaining({ type: "workflow_run", workflowRunId: runId, status: "scheduled" }),
 				],
-				total: 4,
 			});
 		}));
 
@@ -296,25 +296,94 @@ describe("workflow run or task state transition repository listByRunId", () => {
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 
-			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, 0, { order: "asc" })).toEqual({
+			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, undefined, { order: "asc" })).toEqual({
 				rows: [
 					expect.objectContaining({ type: "workflow_run", status: "scheduled" }),
 					expect.objectContaining({ type: "workflow_run", status: "queued" }),
 					expect.objectContaining({ type: "workflow_run", status: "running" }),
 					expect.objectContaining({ type: "task", taskId: taskInfo.id, status: "running" }),
 				],
-				total: 4,
 			});
 		}));
 
-	test("pages by limit and offset and still reports the full total", () =>
+	test("lists the transitions after a run transition, oldest first", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
-
-			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 1, 1)).toEqual({
-				rows: [expect.objectContaining({ type: "workflow_run", status: "running" })],
-				total: 4,
+			const { runId, revisionWhenClaimed, taskInfo } = await seedRunningTask({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
 			});
+			const runningTransitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
+			// A running → running transition moves only the revision
+			const { revision: nextRevision } = await createWorkflowRunStateMachine({ repos }).transitionState(context, {
+				type: "optimistic",
+				id: runId,
+				state: { status: "running" },
+				expectedRevision: revisionWhenClaimed,
+			});
+
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(
+				runId,
+				50,
+				{ id: runningTransitionId, revision: revisionWhenClaimed, type: "workflow_run", taskSequence: null },
+				{ order: "asc" }
+			);
+
+			expect(rows).toEqual([
+				expect.objectContaining({ type: "task", taskId: taskInfo.id, status: "running" }),
+				expect.objectContaining({ type: "workflow_run", status: "running", revision: nextRevision }),
+			]);
+		}));
+
+	test("lists the transitions after a task transition, oldest first", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			const taskTransitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
+			const { taskInfo: siblingTaskInfo } = await seedRunningTaskOnRun(
+				{ repos, namespaceRequestContext: context },
+				{ runId, revisionWhenClaimed, latestTaskSequence },
+				{ taskName: "send-receipt", input: { orderId: "order-1" } }
+			);
+
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(
+				runId,
+				50,
+				{ id: taskTransitionId, revision: revisionWhenClaimed, type: "task", taskSequence: latestTaskSequence },
+				{ order: "asc" }
+			);
+
+			expect(rows).toEqual([expect.objectContaining({ type: "task", taskId: siblingTaskInfo.id, status: "running" })]);
+		}));
+
+	test("lists the transitions after a task transition, newest first", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedCompletedTask({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			const completedTaskTransitionId = await getTaskLatestTransitionId(repos, {
+				id: taskInfo.id,
+				workflowRunId: runId,
+			});
+
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, {
+				id: completedTaskTransitionId,
+				revision: revisionWhenClaimed,
+				type: "task",
+				taskSequence: latestTaskSequence,
+			});
+
+			expect(rows).toEqual([
+				expect.objectContaining({ type: "task", taskId: taskInfo.id, status: "running" }),
+				expect.objectContaining({ type: "workflow_run", status: "running" }),
+				expect.objectContaining({ type: "workflow_run", status: "queued" }),
+				expect.objectContaining({ type: "workflow_run", status: "scheduled" }),
+			]);
 		}));
 
 	test("lists a revision's task transitions after its run transition, in sequence order whatever their ids", () =>
@@ -338,7 +407,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 				state: { status: "completed", definitionOutputCodecApplied: false },
 			});
 
-			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, 0, { order: "asc" });
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 50, undefined, { order: "asc" });
 
 			expect(rows.map((row) => row.id).slice(2)).toEqual([
 				runningTransitionId,
@@ -374,7 +443,6 @@ describe("workflow run or task state transition repository listByRunId", () => {
 
 			expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId)).toEqual({
 				rows: [expect.objectContaining({ workflowRunId: runId, status: "scheduled" })],
-				total: 1,
 			});
 		}));
 });

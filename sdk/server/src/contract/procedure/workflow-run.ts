@@ -40,7 +40,11 @@ import type { ContractProcedure, ContractProcedureToApi } from "./helper";
 import { attributeEntriesSchema, attributeNamesSchema, attributeSchema } from "../schema/attribute";
 import { inputHashSchema } from "../schema/hash";
 import { opaquePayloadSchema } from "../schema/payload";
-import { taskStateTransitionSchema, workflowRunStateTransitionSchema } from "../schema/state-transition";
+import {
+	taskStateTransitionSchema,
+	workflowRunStateTransitionSchema,
+	workflowRunTransitionListCursorSchema,
+} from "../schema/state-transition";
 import { workflowSourceSchema } from "../schema/workflow";
 import {
 	cancelByIdsRequestSchema,
@@ -242,7 +246,7 @@ const listTransitionsV1: ContractProcedure<WorkflowRunListTransitionsRequestV1, 
 			type({
 				id: "string > 0",
 				"limit?": "number.integer > 0 | undefined",
-				"offset?": "number.integer >= 0 | undefined",
+				"cursor?": workflowRunTransitionListCursorSchema.or("undefined"),
 				"sort?": {
 					order: "'asc' | 'desc'",
 				},
@@ -251,7 +255,7 @@ const listTransitionsV1: ContractProcedure<WorkflowRunListTransitionsRequestV1, 
 		.output(
 			type({
 				transitions: workflowRunStateTransitionSchema.or(taskStateTransitionSchema).array(),
-				total: "number.integer >= 0",
+				"nextCursor?": workflowRunTransitionListCursorSchema.or("undefined"),
 			})
 		);
 

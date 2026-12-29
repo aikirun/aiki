@@ -207,10 +207,14 @@ export interface WorkflowRunTransitionStateResponseV1 {
 	attempts: number;
 }
 
+export interface WorkflowRunTransitionListCursor {
+	id: string;
+}
+
 export interface WorkflowRunListTransitionsRequestV1 {
 	id: string;
 	limit?: number;
-	offset?: number;
+	cursor?: WorkflowRunTransitionListCursor;
 	sort?: {
 		order: "asc" | "desc";
 	};
@@ -218,7 +222,7 @@ export interface WorkflowRunListTransitionsRequestV1 {
 
 export interface WorkflowRunListTransitionsResponseV1 {
 	transitions: (WorkflowRunStateTransition | TaskStateTransition)[];
-	total: number;
+	nextCursor?: WorkflowRunTransitionListCursor;
 }
 
 export interface WorkflowRunSendEventRequestV1 {
