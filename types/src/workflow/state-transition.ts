@@ -6,6 +6,7 @@ export interface WorkflowRunStateTransition {
 	createdAt: number;
 	type: "workflow_run";
 	attempt: number;
+	revision: number;
 	state: WorkflowRunState;
 }
 
@@ -14,6 +15,7 @@ export interface TaskStateTransition {
 	createdAt: number;
 	type: "task";
 	attempt: number;
+	revision: number;
 	taskId: string;
 	taskState: TaskState;
 }

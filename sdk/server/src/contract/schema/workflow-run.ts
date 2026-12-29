@@ -156,6 +156,7 @@ const childWorkflowRunInfoSchema = type({
 	name: "string > 0",
 	versionId: "string > 0",
 	inputHash: "string > 0",
+	parentWorkflowRunRevision: "number.integer >= 0 | undefined",
 });
 
 const terminalChildWorkflowRunSignalSchema = type({

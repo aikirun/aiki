@@ -1,0 +1,1 @@
+ALTER TABLE "workflow_run" ADD COLUMN "parent_workflow_run_revision" integer;
