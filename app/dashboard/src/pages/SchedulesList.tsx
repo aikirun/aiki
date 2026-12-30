@@ -2,7 +2,7 @@ import { SCHEDULE_STATUSES, type Schedule, type ScheduleStatus } from "@aikirun/
 import type { WorkflowRunOptions } from "@aikirun/types/workflow/run";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { namespaceAuthedClient } from "../api/client";
 import { useSchedules, useWorkflowVersions } from "../api/hooks";
@@ -159,7 +159,6 @@ function timeAgo(ts: number): string {
 
 export function SchedulesList() {
 	const [searchParams, setSearchParams] = useSearchParams();
-	const navigate = useNavigate();
 	const queryClient = useQueryClient();
 
 	const [idFilter, setIdFilter] = useState(searchParams.get("id") ?? "");
@@ -236,10 +235,6 @@ export function SchedulesList() {
 		else if (action === "resume") await namespaceAuthedClient.schedule.resumeV1({ id });
 		else if (action === "deactivate") await namespaceAuthedClient.schedule.deactivateV1({ id });
 		queryClient.invalidateQueries({ queryKey: ["schedules"] });
-	};
-
-	const handleViewRuns = (scheduleId: string) => {
-		navigate(`/?scheduleId=${scheduleId}`);
 	};
 
 	return (
@@ -386,7 +381,6 @@ export function SchedulesList() {
 									schedule={item.schedule}
 									runCount={item.runCount}
 									idx={i}
-									onViewRuns={handleViewRuns}
 									onAction={handleAction}
 								/>
 							))}
@@ -449,13 +443,11 @@ function ScheduleRow({
 	schedule,
 	runCount,
 	idx,
-	onViewRuns,
 	onAction,
 }: {
 	schedule: Schedule;
 	runCount: number;
 	idx: number;
-	onViewRuns: (id: string) => void;
 	onAction: (action: "pause" | "resume" | "deactivate", id: string) => void;
 }) {
 	const [open, setOpen] = useHistoryEntryOpenState(`schedule-row:${schedule.id}`, false);
@@ -467,10 +459,7 @@ function ScheduleRow({
 	const isCron = spec.type === "cron";
 	const specLabel = spec.type === "cron" ? spec.expression : `every ${fmtMs(spec.everyMs)}`;
 
-	const viewRuns = (e: React.MouseEvent) => {
-		e.stopPropagation();
-		onViewRuns(schedule.id);
-	};
+	const runsPath = `/?scheduleId=${schedule.id}`;
 
 	return (
 		<div ref={rowRef} className="anim-in" style={{ animationDelay: `${idx * 30}ms` }}>
@@ -573,26 +562,19 @@ function ScheduleRow({
 								</div>
 							)}
 						</div>
-						<button
-							type="button"
-							onClick={viewRuns}
+						<Link
+							to={runsPath}
 							style={{
 								position: "relative",
 								zIndex: 1,
 								color: "var(--accent-sky)",
-								cursor: "pointer",
-								borderBottom: "1px dashed currentColor",
-								paddingBottom: 1,
-								background: "none",
-								border: "none",
-								padding: 0,
-								font: "inherit",
 								fontSize: 11,
 								whiteSpace: "nowrap",
+								textDecoration: "none",
 							}}
 						>
 							{runCount.toLocaleString()} runs →
-						</button>
+						</Link>
 					</div>
 				</div>
 			</div>
@@ -684,13 +666,12 @@ function ScheduleRow({
 								</ConfirmPrompt>
 							)}
 						</div>
-						<button
-							type="button"
-							onClick={() => onViewRuns(schedule.id)}
-							style={{ ...btnTinted("var(--accent-sky)"), fontSize: 11.5, padding: "5px 12px" }}
+						<Link
+							to={runsPath}
+							style={{ ...btnTinted("var(--accent-sky)"), fontSize: 11.5, padding: "5px 12px", textDecoration: "none" }}
 						>
 							View runs <span style={{ fontSize: 13 }}>→</span>
-						</button>
+						</Link>
 					</div>
 				</div>
 			)}
