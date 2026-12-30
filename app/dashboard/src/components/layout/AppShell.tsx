@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 
 import { Sidebar } from "./Sidebar";
 import { useAuth } from "../../auth/AuthProvider";
+import { useRecordPreviousHistoryEntries } from "../../hooks/previous-history-entry";
 import { btnPrimary, card, primaryHover } from "../common/ui";
 
 function NoNamespaceAccess() {
@@ -39,6 +40,7 @@ export function AppShell() {
 	const isSettingsRoute = location.pathname.startsWith("/settings");
 	const mainRef = useRef<HTMLElement>(null);
 	const pathnameRef = useRef(location.pathname);
+	useRecordPreviousHistoryEntries();
 
 	useLayoutEffect(() => {
 		const main = mainRef.current;

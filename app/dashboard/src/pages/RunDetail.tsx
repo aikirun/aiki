@@ -2,8 +2,8 @@ import type { ChildWorkflowRunInfo } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { TASK_STATUSES, type TaskStatus } from "@aikirun/types/workflow/task";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { type MouseEvent, useCallback, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { namespaceAuthedClient } from "../api/client";
 import { useWorkflowRun, useWorkflowRunTransitions } from "../api/hooks";
@@ -21,6 +21,7 @@ import { RunFailure } from "../components/run-detail/RunFailure";
 import { TimelineTab } from "../components/run-detail/TimelineTab";
 import { buildTimelineLookups } from "../components/run-detail/timeline-lookups";
 import { edge, TASK_STATUS_COLORS, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
+import { getPreviousHistoryEntry } from "../hooks/previous-history-entry";
 
 const POLLING_INTERVAL_MS = 2000;
 
@@ -93,6 +94,28 @@ export function RunDetail() {
 	const { id } = useParams<{ id: string }>();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const runsListSearch = sessionStorage.getItem("runsListSearch") ?? "";
+	const location = useLocation();
+	const navigate = useNavigate();
+	// Going back to the list's own history entry brings the list back where it was scrolled; a new entry opens at the top.
+	const returnToRunsList = (event: MouseEvent<HTMLAnchorElement>) => {
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+			return;
+		}
+		let stepsBack = 0;
+		let previousEntry = getPreviousHistoryEntry(location.key);
+		while (previousEntry) {
+			stepsBack++;
+			if (previousEntry.pathname === "/") {
+				event.preventDefault();
+				navigate(-stepsBack);
+				return;
+			}
+			if (previousEntry.pathname !== location.pathname) {
+				return;
+			}
+			previousEntry = getPreviousHistoryEntry(previousEntry.key);
+		}
+	};
 	const queryClient = useQueryClient();
 	const [actionLoading, setActionLoading] = useState<string | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
@@ -237,6 +260,7 @@ export function RunDetail() {
 			<div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
 				<Link
 					to={{ pathname: "/", search: runsListSearch }}
+					onClick={returnToRunsList}
 					style={{ ...btnSecondary(), fontSize: 12, padding: "5px 12px", textDecoration: "none" }}
 					{...secondaryHover}
 				>
