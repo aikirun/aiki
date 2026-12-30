@@ -4,17 +4,15 @@ import { useLocation, useNavigationType, useSearchParams } from "react-router-do
 
 import { useWorkflowRuns } from "../api/hooks";
 import { btnSecondary, card, cardGrid, LIST_ROWS, secondaryHover } from "../components/common/ui";
-import {
-	type AttributeFilterField,
-	parseAttributeParams,
-	toAttributeEntries,
-	toAttributeParams,
-} from "../components/runs/attribute-filter";
+import { parseAttributeParams, toAttributeEntries, toAttributeParams } from "../components/runs/attribute-filter";
 import { RunRow } from "../components/runs/RunRow";
 import { RunsFilterBar } from "../components/runs/RunsFilterBar";
 import { useDebounce } from "../hooks/useDebounce";
 
 const PAGE_SIZE = 25;
+
+// The state a filter change navigates with.
+const FILTER_CHANGE = "filter-change";
 
 function parseStatusParam(param: string | null): WorkflowRunStatus[] {
 	return param ? (param.split(",") as WorkflowRunStatus[]) : [];
@@ -32,13 +30,13 @@ export function RunsList() {
 	const [selectedStatuses, setSelectedStatuses] = useState(() => parseStatusParam(searchParams.get("status")));
 	const [attributeFields, setAttributeFields] = useState(() => parseAttributeParams(searchParams));
 
-	// Changing a filter replaces the URL. Any other navigation, such as the sidebar's Runs link or Back,
+	// A filter change brings the URL it made. Any other navigation, such as Back, Clear or the sidebar's Runs link,
 	// brings a URL that the filters have to follow.
 	const location = useLocation();
 	const navigationType = useNavigationType();
 	const [filterBarKey, setFilterBarKey] = useState(location.key);
 	useEffect(() => {
-		if (navigationType === "REPLACE") return;
+		if (navigationType === "PUSH" && location.state === FILTER_CHANGE) return;
 		setIdFilter(searchParams.get("id") ?? "");
 		setReferenceIdFilter(searchParams.get("refId") ?? "");
 		setScheduleIdFilter(searchParams.get("scheduleId") ?? "");
@@ -54,7 +52,7 @@ export function RunsList() {
 		});
 		// Remounted, because the workflow field holds text of its own.
 		setFilterBarKey(location.key);
-	}, [searchParams, navigationType, location.key]);
+	}, [searchParams, navigationType, location.key, location.state]);
 
 	const page = Number(searchParams.get("page") ?? "0");
 
@@ -71,21 +69,33 @@ export function RunsList() {
 
 	// Sync to URL
 	const updateParams = (updates: Record<string, string>) => {
-		const applyUpdates = (prev: URLSearchParams) => {
-			const next = new URLSearchParams(prev);
-			for (const [k, v] of Object.entries(updates)) {
-				if (v) {
-					next.set(k, v);
-				} else {
-					next.delete(k);
-				}
+		const next = new URLSearchParams(searchParams);
+		for (const [k, v] of Object.entries(updates)) {
+			if (v) {
+				next.set(k, v);
+			} else {
+				next.delete(k);
 			}
-			next.delete("page"); // Reset page on filter change
-			return next;
-		};
-		// Replaced, so that Back leaves the list instead of stepping through every keystroke.
-		setSearchParams(applyUpdates, { replace: true });
+		}
+		if (next.toString() === searchParams.toString()) return;
+		next.delete("page"); // Reset page on filter change
+		// Pushed, so that Back undoes the change.
+		setSearchParams(next, { state: FILTER_CHANGE });
 	};
+
+	// Typed filters reach the URL once typing pauses, so that Back undoes them in one step. Only a pause runs
+	// this, so that a URL brought by Back doesn't get the typed values it took away written back.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when typing pauses, as described above
+	useEffect(() => {
+		const { attributes, attributesOff } = toAttributeParams(debouncedAttributeFields);
+		updateParams({
+			id: debouncedId,
+			refId: debouncedRefId,
+			scheduleId: debouncedScheduleId,
+			attributes,
+			attributesOff,
+		});
+	}, [debouncedId, debouncedRefId, debouncedScheduleId, debouncedAttributeFields]);
 
 	const handleWorkflowChange = (v: string) => {
 		setWorkflowFilter(v);
@@ -103,18 +113,6 @@ export function RunsList() {
 		updateParams({ status: statuses.join(",") });
 	};
 
-	const handleAttributesChange = (fields: AttributeFilterField[]) => {
-		setAttributeFields(fields);
-		const { attributes, attributesOff } = toAttributeParams(fields);
-		// A field that was added with no value yet changes no filter, so the page stays where it is.
-		if (
-			attributes !== (searchParams.get("attributes") ?? "") ||
-			attributesOff !== (searchParams.get("attributesOff") ?? "")
-		) {
-			updateParams({ attributes, attributesOff });
-		}
-	};
-
 	const hasFilters =
 		idFilter !== "" ||
 		referenceIdFilter !== "" ||
@@ -123,24 +121,30 @@ export function RunsList() {
 		attributeFields.length > 0 ||
 		selectedStatuses.length > 0;
 
-	// Pushed rather than replaced, so that the filters reset from the URL and Back brings them back.
-	const handleClearFilters = () => setSearchParams({});
+	// Pushed, so that Back brings the filters back; replaced when only typing not in the URL yet is cleared.
+	const handleClearFilters = () => setSearchParams({}, { replace: searchParams.toString() === "" });
 
-	// Build API request
+	// Build API request from the URL, so that the list follows Back and Forward
 	const apiParams = useMemo(() => {
 		const filters: Record<string, unknown> = {};
 
-		if (debouncedId) filters.id = debouncedId;
-		if (debouncedScheduleId) filters.scheduleId = debouncedScheduleId;
-		if (selectedStatuses.length > 0) filters.status = selectedStatuses;
+		const id = searchParams.get("id");
+		const scheduleId = searchParams.get("scheduleId");
+		const statuses = parseStatusParam(searchParams.get("status"));
+		if (id) filters.id = id;
+		if (scheduleId) filters.scheduleId = scheduleId;
+		if (statuses.length > 0) filters.status = statuses;
 
-		const attributes = toAttributeEntries(debouncedAttributeFields);
+		const attributes = toAttributeEntries(parseAttributeParams(searchParams));
 		if (attributes.length > 0) filters.attributes = attributes;
 
-		if (workflowFilter) {
-			const wf: Record<string, string> = { name: workflowFilter, source: "user" };
-			if (versionFilter) wf.versionId = versionFilter;
-			if (debouncedRefId) wf.referenceId = debouncedRefId;
+		const workflow = searchParams.get("workflow");
+		if (workflow) {
+			const wf: Record<string, string> = { name: workflow, source: "user" };
+			const version = searchParams.get("version");
+			const refId = searchParams.get("refId");
+			if (version) wf.versionId = version;
+			if (refId) wf.referenceId = refId;
 			filters.workflow = wf;
 		}
 
@@ -150,16 +154,7 @@ export function RunsList() {
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
 			sort: { order: "desc" as const },
 		};
-	}, [
-		debouncedId,
-		debouncedRefId,
-		debouncedScheduleId,
-		workflowFilter,
-		versionFilter,
-		selectedStatuses,
-		debouncedAttributeFields,
-		page,
-	]);
+	}, [searchParams, page]);
 
 	const { data, isLoading, error } = useWorkflowRuns(apiParams);
 	const runs = data?.runs ?? [];
@@ -191,26 +186,17 @@ export function RunsList() {
 				<RunsFilterBar
 					key={filterBarKey}
 					idFilter={idFilter}
-					onIdFilterChange={(v) => {
-						setIdFilter(v);
-						updateParams({ id: v });
-					}}
+					onIdFilterChange={setIdFilter}
 					referenceIdFilter={referenceIdFilter}
-					onReferenceIdFilterChange={(v) => {
-						setReferenceIdFilter(v);
-						updateParams({ refId: v });
-					}}
+					onReferenceIdFilterChange={setReferenceIdFilter}
 					scheduleIdFilter={scheduleIdFilter}
-					onScheduleIdFilterChange={(v) => {
-						setScheduleIdFilter(v);
-						updateParams({ scheduleId: v });
-					}}
+					onScheduleIdFilterChange={setScheduleIdFilter}
 					workflowFilter={workflowFilter}
 					onWorkflowFilterChange={handleWorkflowChange}
 					versionFilter={versionFilter}
 					onVersionFilterChange={handleVersionChange}
 					attributeFields={attributeFields}
-					onAttributeFieldsChange={handleAttributesChange}
+					onAttributeFieldsChange={setAttributeFields}
 					selectedStatuses={selectedStatuses}
 					onSelectedStatusesChange={handleStatusChange}
 					onClearFilters={hasFilters ? handleClearFilters : undefined}
