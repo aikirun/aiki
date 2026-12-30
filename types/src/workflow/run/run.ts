@@ -346,7 +346,8 @@ export interface ChildWorkflowRunInfo {
 	name: string;
 	versionId: string;
 	inputHash: string;
-	parentWorkflowRunRevision: number | undefined;
+	parentWorkflowRunRevision: number;
+	parentWorkflowRunSequence: number;
 }
 
 export interface TerminalChildWorkflowRunSignal {

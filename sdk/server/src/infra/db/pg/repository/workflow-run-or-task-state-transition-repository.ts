@@ -9,25 +9,25 @@ import { workflowRunOrTaskStateTransition } from "../schema";
 
 export type WorkflowRunOrTaskStateTransitionRowSelect = typeof workflowRunOrTaskStateTransition.$inferSelect;
 type _WorkflowRunOrTaskStateTransitionRowInsert = typeof workflowRunOrTaskStateTransition.$inferInsert;
-type EntityColumn = "type" | "taskId" | "taskSequence" | "state";
+type EntityColumn = "type" | "taskId" | "sequence" | "state";
 
 export type WorkflowRunStateTransitionRow = Omit<WorkflowRunOrTaskStateTransitionRowSelect, EntityColumn> & {
 	type: "workflow_run";
 	taskId: null;
-	taskSequence: null;
+	sequence: null;
 	state: WorkflowRunState;
 };
 export type TaskStateTransitionRow = Omit<WorkflowRunOrTaskStateTransitionRowSelect, EntityColumn> & {
 	type: "task";
 	taskId: string;
-	taskSequence: number;
+	sequence: number;
 	state: TaskState;
 };
 export type WorkflowRunOrTaskStateTransitionRow = WorkflowRunStateTransitionRow | TaskStateTransitionRow;
 
 export type WorkflowRunOrTaskStateTransitionListCursor =
-	| Pick<WorkflowRunStateTransitionRow, "id" | "revision" | "type" | "taskSequence">
-	| Pick<TaskStateTransitionRow, "id" | "revision" | "type" | "taskSequence">;
+	| Pick<WorkflowRunStateTransitionRow, "id" | "revision" | "type" | "sequence">
+	| Pick<TaskStateTransitionRow, "id" | "revision" | "type" | "sequence">;
 
 export type WorkflowRunStateTransitionRowInsert = Omit<_WorkflowRunOrTaskStateTransitionRowInsert, EntityColumn> & {
 	type: "workflow_run";
@@ -36,7 +36,7 @@ export type WorkflowRunStateTransitionRowInsert = Omit<_WorkflowRunOrTaskStateTr
 export type TaskStateTransitionRowInsert = Omit<_WorkflowRunOrTaskStateTransitionRowInsert, EntityColumn> & {
 	type: "task";
 	taskId: string;
-	taskSequence: number;
+	sequence: number;
 	state: TaskState;
 };
 export type WorkflowRunOrTaskStateTransitionRowInsert =
@@ -70,9 +70,9 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (db: PgDb) => ({
 		return rows.map(toWorkflowRunOrTaskStateTransitionRow);
 	},
 
-	async getLatestTaskSequence(runId: string, revision: number): Promise<number | null> {
+	async getLatestSequence(runId: string, revision: number): Promise<number | null> {
 		const result = await db
-			.select({ taskSequence: max(workflowRunOrTaskStateTransition.taskSequence) })
+			.select({ sequence: max(workflowRunOrTaskStateTransition.sequence) })
 			.from(workflowRunOrTaskStateTransition)
 			.where(
 				and(
@@ -81,7 +81,7 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (db: PgDb) => ({
 					eq(workflowRunOrTaskStateTransition.type, "task")
 				)
 			);
-		return result[0]?.taskSequence ?? null;
+		return result[0]?.sequence ?? null;
 	},
 
 	async listByRunId(
@@ -108,7 +108,7 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (db: PgDb) => ({
 			.orderBy(
 				sql`${workflowRunOrTaskStateTransition.revision} ${sortOrder}`,
 				sql`${workflowRunOrTaskStateTransition.type} ${sortOrder}`,
-				sql`${workflowRunOrTaskStateTransition.taskSequence} ${sortOrder}`,
+				sql`${workflowRunOrTaskStateTransition.sequence} ${sortOrder}`,
 				sql`${workflowRunOrTaskStateTransition.id} ${sortOrder}`
 			)
 			.limit(limit);
@@ -140,14 +140,14 @@ function comesAfterCursor(cursor: WorkflowRunOrTaskStateTransitionListCursor, or
 		}
 		case "task": {
 			const sameType = eq(workflowRunOrTaskStateTransition.type, cursor.type);
-			const sameTaskSequence = eq(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence);
+			const sameSequence = eq(workflowRunOrTaskStateTransition.sequence, cursor.sequence);
 			return and(
 				atOrAfterCursorRevision,
 				or(
 					comesAfter(workflowRunOrTaskStateTransition.revision, cursor.revision),
 					and(sameRevision, comesAfter(workflowRunOrTaskStateTransition.type, cursor.type)),
-					and(sameRevision, sameType, comesAfter(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence)),
-					and(sameRevision, sameType, sameTaskSequence, comesAfter(workflowRunOrTaskStateTransition.id, cursor.id))
+					and(sameRevision, sameType, comesAfter(workflowRunOrTaskStateTransition.sequence, cursor.sequence)),
+					and(sameRevision, sameType, sameSequence, comesAfter(workflowRunOrTaskStateTransition.id, cursor.id))
 				)
 			);
 		}

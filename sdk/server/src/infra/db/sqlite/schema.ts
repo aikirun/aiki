@@ -186,9 +186,12 @@ export const workflowRun = sqliteTable(
 		id: text("id").primaryKey(),
 		namespaceId: text("namespace_id").notNull(),
 		workflowId: text("workflow_id").notNull(),
+
 		scheduleId: text("schedule_id"),
+
 		parentWorkflowRunId: text("parent_workflow_run_id"),
 		parentWorkflowRunRevision: integer("parent_workflow_run_revision"),
+		parentWorkflowRunSequence: integer("parent_workflow_run_sequence"),
 
 		status: text("status", { enum: WORKFLOW_RUN_STATUSES }).notNull(),
 		clientHasherApplied: boolean("client_hasher_applied").notNull(),
@@ -273,6 +276,10 @@ export const workflowRun = sqliteTable(
 		check(
 			"chk_workflow_run_retrying_requires_next_attempt_at",
 			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+		),
+		check(
+			"chk_workflow_run_parent_requires_revision_and_sequence",
+			sql`${table.parentWorkflowRunId} IS NULL OR (${table.parentWorkflowRunRevision} IS NOT NULL AND ${table.parentWorkflowRunSequence} IS NOT NULL)`
 		),
 	]
 );
@@ -368,7 +375,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 			}),
 		attempt: integer("attempt").notNull(),
 		revision: integer("revision").notNull(),
-		taskSequence: integer("task_sequence"),
+		sequence: integer("sequence"),
 		state: text("state", { mode: "json" }).notNull(),
 		createdAt: timestampMs("created_at").notNull().default(NOW_MS),
 	},
@@ -387,7 +394,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 			table.workflowRunId,
 			table.revision,
 			workflowRunOrTaskStateTransitionTypeOrder(table.type),
-			table.taskSequence,
+			table.sequence,
 			table.id
 		),
 		check(
@@ -396,7 +403,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_columns_match_type",
-			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.taskSequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.taskSequence} IS NOT NULL AND ${table.taskSequence} >= 0)`
+			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.sequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.sequence} IS NOT NULL AND ${table.sequence} >= 0)`
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_status_matches_type",

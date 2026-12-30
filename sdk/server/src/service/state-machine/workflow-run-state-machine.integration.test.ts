@@ -914,7 +914,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedCompletedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const stateMachine = createStateMachine(repos);
@@ -989,7 +989,7 @@ describe("WorkflowRunStateMachine child terminal signals", () => {
 				const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 				const child = await seedClaimedRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 				);
 
 				const stateMachine = createStateMachine(repos);
@@ -1011,7 +1011,7 @@ describe("WorkflowRunStateMachine child terminal signals", () => {
 				const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 				const child = await seedClaimedRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 				);
 
 				const stateMachine = createStateMachine(repos);
@@ -1038,7 +1038,7 @@ describe("WorkflowRunStateMachine child terminal signals", () => {
 				const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 				const child = await seedClaimedRun(
 					{ namespaceRequestContext: context, repos, publisher },
-					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 				);
 
 				const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
@@ -1152,7 +1152,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 			);
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
@@ -1196,7 +1196,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedQueuedRun(
 				{ namespaceRequestContext: context, repos },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
@@ -1327,7 +1327,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
@@ -1545,7 +1545,7 @@ describe("WorkflowRunStateMachine outbox row", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const childRun = await seedScheduledRun(
 				{ namespaceRequestContext: context, repos },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 			return {
 				runId: parentRun.runId,
@@ -1773,7 +1773,7 @@ describe("WorkflowRunStateMachine due times", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const childRun = await seedScheduledRun(
 				{ namespaceRequestContext: context, repos },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 			return {
 				runId: parentRun.runId,
@@ -1937,14 +1937,14 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 
 	test("a cancel that fails after inserting the run that cancels its child leaves the run, its task and the namespace's runs as they were", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
 			});
 			const childRun = await seedScheduledRun(
 				{ namespaceRequestContext: context, repos },
-				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed } }
+				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: latestSequence + 1 } }
 			);
 
 			let writtenBeforeFailure: unknown;

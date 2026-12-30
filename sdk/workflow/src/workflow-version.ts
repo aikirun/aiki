@@ -394,7 +394,11 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 				clientHasherApplied: parentRunHandle.run.clientHasherApplied,
 				clientCodecApplied,
 				definitionInputCodecApplied,
-				parent: { workflowRunId: parentRun.id, expectedRevision: parentRunHandle.run.revision },
+				parent: {
+					workflowRunId: parentRun.id,
+					expectedRevision: parentRunHandle.run.revision,
+					sequence: parentRunHandle[INTERNAL].nextSequence(),
+				},
 				...(attributes !== undefined ? { attributes: toAttributeEntries(attributes) } : {}),
 				options: {
 					...startOptions,

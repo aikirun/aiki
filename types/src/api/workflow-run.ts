@@ -126,6 +126,7 @@ export interface WorkflowRunCreateRequestV1 {
 	parent?: {
 		workflowRunId: string;
 		expectedRevision: number;
+		sequence: number;
 	};
 	attributes?: AttributeEntry[];
 	options?: WorkflowStartOptions;

@@ -1815,7 +1815,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: hashInput("payload") },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						attributes: [{ name: "customer", value: "abc" }],
 						options: {},
 					},
@@ -1826,6 +1826,54 @@ describe("creating a workflow run", () => {
 				await childWorkflow
 					.with("attributes", attributes({ customer: "string" }).from({ customer: "abc" }))
 					.startAsChild(parentRun, "payload");
+			}));
+
+		test("numbers the child start after the task transitions the parent sent before it", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build();
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const childRunRecord = runningWorkflowRunRecordFactory.build();
+				const reserveSeatCreateRequest = {
+					type: "create",
+					taskName: "reserve-seat",
+					options: {},
+					inputHash: "seat-hash",
+				} as const;
+
+				client.api.task.transitionStateV1.once(
+					{
+						...reserveSeatCreateRequest,
+						workflowRunId: parentRunRecord.id,
+						expectedWorkflowRunRevision: parentRunRecord.revision,
+						sequence: 1,
+					},
+					{ taskInfo: runningTaskInfoFactory.build() }
+				);
+				client.api.workflowRun.createV1.once(
+					{
+						name: "child-workflow",
+						versionId: "1.0.0",
+						input: asOpaquePayload("payload"),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: false,
+						inputHash: { value: hashInput("payload") },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 2 },
+						options: {},
+					},
+					{ id: childRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: childRunRecord.id }, { run: childRunRecord });
+
+				await parentRun[INTERNAL].handle[INTERNAL].transitionTaskState(reserveSeatCreateRequest);
+				const childHandle = await childWorkflow.startAsChild(parentRun, "payload");
+
+				expect(childHandle.run.id).toBe(childRunRecord.id);
 			}));
 
 		test("ends the parent's execution without failing it when the child's attributes are rejected", () =>
@@ -1882,7 +1930,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -1951,7 +1999,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: true,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2003,7 +2051,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2047,7 +2095,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2097,7 +2145,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: true,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2291,7 +2339,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { clientCodecPolicy: "skip" },
 					},
 					{ id: childRunRecord.id }
@@ -2332,7 +2380,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { clientCodecPolicy: "apply" },
 					},
 					{ id: childRunRecord.id }
@@ -2373,7 +2421,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2410,7 +2458,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: "run-bound-hash" },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2443,7 +2491,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: "run-bound-hash" },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2475,7 +2523,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					Object.assign(new Error("Revision conflict"), { code: "WORKFLOW_RUN_REVISION_CONFLICT" })
@@ -2506,7 +2554,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					new Error("fetch failed")
@@ -2537,7 +2585,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					new Error("fetch failed")
@@ -2573,7 +2621,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2606,7 +2654,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					rejection
@@ -2636,7 +2684,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { pool: "eu-west" },
 					},
 					{ id: childRunRecord.id }
@@ -2669,7 +2717,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { pool: "us-east" },
 					},
 					{ id: childRunRecord.id }
@@ -2702,7 +2750,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { priority: 2 },
 					},
 					{ id: childRunRecord.id }
@@ -2735,7 +2783,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { priority: 1 },
 					},
 					{ id: childRunRecord.id }
@@ -2989,7 +3037,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
