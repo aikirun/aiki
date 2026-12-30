@@ -158,13 +158,32 @@ export const inputStyle: CSSProperties = {
  * The surface of a select, with the dashboard's own arrow. The browser draws its arrow against the
  * right edge whatever the padding, so the select drops it and draws one with room around it.
  * Spread it after the select's `padding`, so its right padding is the one that applies.
+ * A disabled select keeps its surface and draws a lighter arrow, so it reads as a field that is switched off;
+ * the browser would otherwise fade the whole select, surface included.
  */
-export function selectSurface(color: string): CSSProperties {
+export function selectSurface(color: string, isDisabled = false): CSSProperties {
 	return {
 		appearance: "none",
 		WebkitAppearance: "none",
-		background: `${color} var(--select-arrow) no-repeat right 9px center / 9px 6px`,
+		background: `${color} ${isDisabled ? "var(--select-arrow-off)" : "var(--select-arrow)"} no-repeat right 9px center / 9px 6px`,
 		paddingRight: 26,
+		...(isDisabled ? { opacity: 1 } : {}),
+	};
+}
+
+/**
+ * The layout of a filter card of the given inner width: three equal columns when each can be at least
+ * 160px wide, otherwise one. Filters then share their rows evenly or take one each.
+ */
+export function filterGridLayout(innerWidth: number): { isWide: boolean; gridStyle: CSSProperties } {
+	const isWide = innerWidth >= 3 * 160 + 2 * 8;
+	return {
+		isWide,
+		gridStyle: {
+			display: "grid",
+			gridTemplateColumns: isWide ? "repeat(3, minmax(0, 1fr))" : "minmax(0, 1fr)",
+			gap: "10px 8px",
+		},
 	};
 }
 

@@ -187,55 +187,6 @@ describe("workflow repository", () => {
 			expect([...rows].sort(orderByIdentity)).toEqual([ownNamespaceRow, otherNamespaceRow].sort(orderByIdentity));
 		}));
 
-	test("listByNameAndVersion returns every version of a name when no version is given", () =>
-		withHarness(async ({ context, repos }) => {
-			const namespaceId = context.namespaceId;
-			await createWorkflows(repos, [
-				{ namespaceId, ...sendInvoicesWorkflow },
-				{ namespaceId, ...sendInvoicesWorkflowV2 },
-				{ namespaceId, ...sendInvoicesWorkflow, source: "system" },
-				{ namespaceId: namespaceRequestContextFactory.build().namespaceId, ...sendInvoicesWorkflow },
-			]);
-
-			const rows = await repos.workflow.listByNameAndVersion(namespaceId, { name: "send-invoices", source: "user" });
-
-			expect([...rows].sort(orderByIdentity)).toEqual([
-				expect.objectContaining({ namespaceId, ...sendInvoicesWorkflow }),
-				expect.objectContaining({ namespaceId, ...sendInvoicesWorkflowV2 }),
-			]);
-		}));
-
-	test("listByNameAndVersion returns only the given version", () =>
-		withHarness(async ({ context, repos }) => {
-			const namespaceId = context.namespaceId;
-			await createWorkflows(repos, [
-				{ namespaceId, ...sendInvoicesWorkflow },
-				{ namespaceId, ...sendInvoicesWorkflowV2 },
-			]);
-
-			const rows = await repos.workflow.listByNameAndVersion(namespaceId, {
-				name: "send-invoices",
-				versionId: "2.0.0",
-				source: "user",
-			});
-
-			expect(rows).toEqual([expect.objectContaining({ namespaceId, ...sendInvoicesWorkflowV2 })]);
-		}));
-
-	test("listByNameAndVersion returns only the requested source", () =>
-		withHarness(async ({ context, repos }) => {
-			const namespaceId = context.namespaceId;
-			const systemSendInvoices = { ...sendInvoicesWorkflow, source: "system" as const };
-			await createWorkflows(repos, [
-				{ namespaceId, ...sendInvoicesWorkflow },
-				{ namespaceId, ...systemSendInvoices },
-			]);
-
-			const rows = await repos.workflow.listByNameAndVersion(namespaceId, { name: "send-invoices", source: "system" });
-
-			expect(rows).toEqual([expect.objectContaining({ namespaceId, ...systemSendInvoices })]);
-		}));
-
 	test("listByNameAndVersionPairs matches only the requested source", () =>
 		withHarness(async ({ context, repos }) => {
 			const namespaceId = context.namespaceId;
@@ -282,10 +233,10 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...reconcileLedgerWorkflow },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user" })).toEqual({
-				items: [{ name: "reconcile-ledger" }, { name: "send-invoices" }],
-				total: 2,
-			});
+			expect(await repos.workflow.listNames(namespaceId, { source: "user" }, { limit: 10 })).toEqual([
+				{ name: "reconcile-ledger" },
+				{ name: "send-invoices" },
+			]);
 		}));
 
 	test("ignores other namespaces", () =>
@@ -296,10 +247,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId: namespaceRequestContextFactory.build().namespaceId, ...reconcileLedgerWorkflow },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user" })).toEqual({
-				items: [{ name: "send-invoices" }],
-				total: 1,
-			});
+			expect(await repos.workflow.listNames(namespaceId, { source: "user" }, { limit: 10 })).toEqual([
+				{ name: "send-invoices" },
+			]);
 		}));
 
 	test("lists only the requested source", () =>
@@ -310,10 +260,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...reconcileLedgerWorkflow, source: "system" },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user" })).toEqual({
-				items: [{ name: "send-invoices" }],
-				total: 1,
-			});
+			expect(await repos.workflow.listNames(namespaceId, { source: "user" }, { limit: 10 })).toEqual([
+				{ name: "send-invoices" },
+			]);
 		}));
 
 	test("a name prefix matches whatever the case", () =>
@@ -325,10 +274,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...reconcileLedgerWorkflow },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "SEND-" })).toEqual({
-				items: [{ name: "Send-Invoices" }, { name: "send-reminders" }],
-				total: 2,
-			});
+			expect(
+				await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "SEND-" }, { limit: 10 })
+			).toEqual([{ name: "Send-Invoices" }, { name: "send-reminders" }]);
 		}));
 
 	test("a name prefix matches letters beyond A to Z whatever the case", () =>
@@ -339,10 +287,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...reconcileLedgerWorkflow },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "écr" })).toEqual({
-				items: [{ name: "Écrire-facture" }],
-				total: 1,
-			});
+			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "écr" }, { limit: 10 })).toEqual(
+				[{ name: "Écrire-facture" }]
+			);
 		}));
 
 	test("a name prefix with an unaccented letter does not match the accented letter", () =>
@@ -353,10 +300,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...sendInvoicesWorkflow, name: "ecrire-rappel" as WorkflowName },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "ecr" })).toEqual({
-				items: [{ name: "ecrire-rappel" }],
-				total: 1,
-			});
+			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "ecr" }, { limit: 10 })).toEqual(
+				[{ name: "ecrire-rappel" }]
+			);
 		}));
 
 	test("a name prefix excludes the first name past its range", () =>
@@ -368,10 +314,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...sendInvoicesWorkflow, name: "sene" as WorkflowName },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "send" })).toEqual({
-				items: [{ name: "send-invoices" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "send" }, { limit: 10 })
+			).toEqual([{ name: "send-invoices" }]);
 		}));
 
 	test("a name prefix treats an underscore as a literal character", () =>
@@ -382,10 +327,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...sendInvoicesWorkflow, name: "billingXeu" as WorkflowName },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing_" })).toEqual({
-				items: [{ name: "billing_eu" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing_" }, { limit: 10 })
+			).toEqual([{ name: "billing_eu" }]);
 		}));
 
 	test("a name prefix treats a percent sign as a literal character", () =>
@@ -396,10 +340,9 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...sendInvoicesWorkflow, name: "billingXeu" as WorkflowName },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing%" })).toEqual({
-				items: [{ name: "billing%eu" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing%" }, { limit: 10 })
+			).toEqual([{ name: "billing%eu" }]);
 		}));
 
 	test("a name prefix treats a backslash as a literal character", () =>
@@ -410,25 +353,27 @@ describe("workflow repository listNames", () => {
 				{ namespaceId, ...sendInvoicesWorkflow, name: "billingXeu" as WorkflowName },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing\\" })).toEqual({
-				items: [{ name: "billing\\eu" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listNames(namespaceId, { source: "user", namePrefix: "billing\\" }, { limit: 10 })
+			).toEqual([{ name: "billing\\eu" }]);
 		}));
 
-	test("pages by limit and offset and still reports the full total", () =>
+	test("starts after the cursor's name in order whatever the case, and stops at the limit", () =>
 		withHarness(async ({ context, repos }) => {
 			const namespaceId = context.namespaceId;
 			await createWorkflows(repos, [
 				{ namespaceId, ...sendInvoicesWorkflow, name: "archive-orders" as WorkflowName },
-				{ namespaceId, ...reconcileLedgerWorkflow },
+				{ namespaceId, ...reconcileLedgerWorkflow, name: "Reconcile-Ledger" as WorkflowName },
 				{ namespaceId, ...sendInvoicesWorkflow },
 			]);
 
-			expect(await repos.workflow.listNames(namespaceId, { source: "user", limit: 1, offset: 1 })).toEqual({
-				items: [{ name: "reconcile-ledger" }],
-				total: 3,
-			});
+			expect(
+				await repos.workflow.listNames(
+					namespaceId,
+					{ source: "user" },
+					{ limit: 1, cursor: { name: "archive-orders" } }
+				)
+			).toEqual([{ name: "Reconcile-Ledger" }]);
 		}));
 });
 
@@ -441,10 +386,9 @@ describe("workflow repository listVersions", () => {
 			await withFakeClock(now + ONE_HOUR, () => createWorkflows(repos, { namespaceId, ...sendInvoicesWorkflowV2 }));
 			await createWorkflows(repos, { namespaceId, ...reconcileLedgerWorkflow });
 
-			expect(await repos.workflow.listVersions(namespaceId, { name: "send-invoices", source: "user" })).toEqual({
-				items: [{ versionId: "2.0.0" }, { versionId: "1.0.0" }],
-				total: 2,
-			});
+			expect(
+				await repos.workflow.listVersions(namespaceId, { source: "user", name: "send-invoices" }, { limit: 10 })
+			).toEqual([expect.objectContaining({ versionId: "2.0.0" }), expect.objectContaining({ versionId: "1.0.0" })]);
 		}));
 
 	test("ignores other namespaces", () =>
@@ -455,10 +399,9 @@ describe("workflow repository listVersions", () => {
 				{ namespaceId: namespaceRequestContextFactory.build().namespaceId, ...sendInvoicesWorkflowV2 },
 			]);
 
-			expect(await repos.workflow.listVersions(namespaceId, { name: "send-invoices", source: "user" })).toEqual({
-				items: [{ versionId: "1.0.0" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listVersions(namespaceId, { source: "user", name: "send-invoices" }, { limit: 10 })
+			).toEqual([expect.objectContaining({ versionId: "1.0.0" })]);
 		}));
 
 	test("lists only the requested source", () =>
@@ -469,25 +412,26 @@ describe("workflow repository listVersions", () => {
 				{ namespaceId, ...sendInvoicesWorkflowV2, source: "system" },
 			]);
 
-			expect(await repos.workflow.listVersions(namespaceId, { name: "send-invoices", source: "user" })).toEqual({
-				items: [{ versionId: "1.0.0" }],
-				total: 1,
-			});
+			expect(
+				await repos.workflow.listVersions(namespaceId, { source: "user", name: "send-invoices" }, { limit: 10 })
+			).toEqual([expect.objectContaining({ versionId: "1.0.0" })]);
 		}));
 
-	test("pages by limit and offset and still reports the full total", () =>
+	test("starts after the cursor and stops at the limit", () =>
 		withHarness(async ({ context, repos }) => {
 			const namespaceId = context.namespaceId;
 			const now = Date.now();
 			await withFakeClock(now, () => createWorkflows(repos, { namespaceId, ...sendInvoicesWorkflow }));
 			await withFakeClock(now + ONE_HOUR, () => createWorkflows(repos, { namespaceId, ...sendInvoicesWorkflowV2 }));
 			await withFakeClock(now + 2 * ONE_HOUR, () => createWorkflows(repos, { namespaceId, ...sendInvoicesWorkflowV3 }));
+			const newestVersion = await getWorkflowRow(repos, namespaceId, sendInvoicesWorkflowV3);
 
 			expect(
-				await repos.workflow.listVersions(namespaceId, { name: "send-invoices", source: "user", limit: 1, offset: 1 })
-			).toEqual({
-				items: [{ versionId: "2.0.0" }],
-				total: 3,
-			});
+				await repos.workflow.listVersions(
+					namespaceId,
+					{ source: "user", name: "send-invoices" },
+					{ limit: 1, cursor: { id: newestVersion.id } }
+				)
+			).toEqual([expect.objectContaining({ versionId: "2.0.0" })]);
 		}));
 });

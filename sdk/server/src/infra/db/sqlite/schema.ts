@@ -140,6 +140,8 @@ export const schedule = sqliteTable(
 		}),
 		uniqueIndex("uqidx_schedule_namespace_definition").on(table.namespaceId, table.definitionHash),
 		uniqueIndex("uqidx_schedule_namespace_reference").on(table.namespaceId, table.referenceId),
+		index("idx_schedule_namespace_id").on(table.namespaceId, table.id),
+		index("idx_schedule_namespace_status_id").on(table.namespaceId, table.status, table.id),
 		index("idx_schedule_namespace_workflow").on(table.namespaceId, table.workflowId),
 		index("idx_schedule_due_active").on(table.nextRunAt, table.id).where(sql`${table.status} = 'active'`),
 		check("chk_schedule_status", isOneOf(table.status, SCHEDULE_STATUSES)),
@@ -242,9 +244,7 @@ export const workflowRun = sqliteTable(
 		index("idx_workflow_run_workflow_id").on(table.workflowId, table.id),
 		index("idx_workflow_run_workflow_status_id").on(table.workflowId, table.status, table.id),
 
-		index("idx_workflow_run_schedule_namespace")
-			.on(table.scheduleId, table.namespaceId)
-			.where(sql`${table.scheduleId} IS NOT NULL`),
+		index("idx_workflow_run_schedule_id").on(table.scheduleId, table.id).where(sql`${table.scheduleId} IS NOT NULL`),
 		index("idx_workflow_run_parent_workflow_run_status")
 			.on(table.parentWorkflowRunId, table.status)
 			.where(sql`${table.parentWorkflowRunId} IS NOT NULL`),

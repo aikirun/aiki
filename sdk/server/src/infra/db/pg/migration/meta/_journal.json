@@ -414,6 +414,13 @@
 			"when": 1798587602893,
 			"tag": "0059_eager_shadowcat",
 			"breakpoints": true
+		},
+		{
+			"idx": 60,
+			"version": "7",
+			"when": 1798609652570,
+			"tag": "0060_chubby_green_goblin",
+			"breakpoints": true
 		}
 	]
 }

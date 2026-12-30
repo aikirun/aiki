@@ -1,7 +1,6 @@
 import type { WorkflowRunListItem } from "@aikirun/types/api/workflow-run";
 import { Link } from "react-router-dom";
 
-import { TaskSummaryBar } from "./TaskSummaryBar";
 import { useElementWidth } from "../../hooks/useElementWidth";
 import { CopyButton } from "../common/CopyButton";
 import { RelativeTime } from "../common/RelativeTime";
@@ -90,8 +89,6 @@ export function RunRow({ run }: RunRowProps) {
 							</div>
 						</>
 					) : null}
-
-					{run.taskCounts && <TaskSummaryBar taskCounts={run.taskCounts} />}
 				</div>
 			</div>
 

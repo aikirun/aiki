@@ -1,4 +1,4 @@
-import { asc, count, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt, sql } from "drizzle-orm";
 
 import type { ScheduleStateTransitionRepository } from "../../types/schedule-state-transition";
 import type { SqliteDb } from "../provider";
@@ -9,23 +9,24 @@ export const createScheduleStateTransitionRepository = (db: SqliteDb): ScheduleS
 		await db.insert(scheduleStateTransition).values(input);
 	},
 
-	async listByScheduleId(scheduleId, limit = 50, offset = 0, sort) {
+	async listByScheduleId(scheduleId, limit = 50, cursor, sort) {
 		const direction = sort?.order === "asc" ? asc : desc;
-
-		const [rows, countResult] = await Promise.all([
-			db
-				.select()
-				.from(scheduleStateTransition)
-				.where(eq(scheduleStateTransition.scheduleId, scheduleId))
-				.orderBy(direction(scheduleStateTransition.revision), direction(scheduleStateTransition.id))
-				.limit(limit)
-				.offset(offset),
-			db
-				.select({ count: count() })
-				.from(scheduleStateTransition)
-				.where(eq(scheduleStateTransition.scheduleId, scheduleId)),
-		]);
-
-		return { rows, total: countResult[0]?.count ?? 0 };
+		const comesAfterCursor = sort?.order === "asc" ? gt : lt;
+		return db
+			.select()
+			.from(scheduleStateTransition)
+			.where(
+				and(
+					eq(scheduleStateTransition.scheduleId, scheduleId),
+					cursor
+						? comesAfterCursor(
+								sql`(${scheduleStateTransition.revision}, ${scheduleStateTransition.id})`,
+								sql`(${cursor.revision}, ${cursor.id})`
+							)
+						: undefined
+				)
+			)
+			.orderBy(direction(scheduleStateTransition.revision), direction(scheduleStateTransition.id))
+			.limit(limit);
 	},
 });

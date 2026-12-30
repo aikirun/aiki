@@ -749,10 +749,9 @@ describe("processImminentRecurringRuns", () => {
 
 			await withFakeClock(schedule.nextRunAt + 60_000, () => processImminentRecurringRuns(context, { repos }, config));
 
-			const { rows: scheduledRuns } = await repos.workflowRun.listByFilters(
-				{ namespaceId: namespaceRequestContext.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+			const scheduledRuns = await repos.workflowRun.listByFilters(
+				{ namespaceId: namespaceRequestContext.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
 			expect(
@@ -795,10 +794,9 @@ describe("processImminentRecurringRuns", () => {
 			const firedAt = schedule.nextRunAt + 60_000;
 			await withFakeClock(firedAt, () => processImminentRecurringRuns(context, { repos, timerPriorityQueue }, config));
 
-			const { rows: scheduledRuns } = await repos.workflowRun.listByFilters(
-				{ namespaceId: namespaceRequestContext.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+			const scheduledRuns = await repos.workflowRun.listByFilters(
+				{ namespaceId: namespaceRequestContext.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
 			expect(scheduledRuns).toEqual([expect.objectContaining({ name: "cancel-child-runs" })]);

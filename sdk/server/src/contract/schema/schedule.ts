@@ -36,7 +36,7 @@ export const scheduleActivateOptionsSchema = type({
 
 export const scheduleWorkflowFilterSchema = type({
 	name: "string > 0",
-	"versionId?": "string > 0 | undefined",
+	versionId: "string > 0",
 	source: workflowSourceSchema,
 });
 
@@ -58,3 +58,5 @@ export const scheduleSchema = type({
 	"lastOccurrence?": "number > 0 | undefined",
 	nextRunAt: "number > 0",
 });
+
+export const scheduleListCursorSchema = type({ id: "string > 0" });

@@ -40,11 +40,12 @@
 	--s2: #f2f2ef;
 	--s3: #e9e8e2;
 
-	/* Ink */
+	/* Ink. --t4 writes a control that is switched off. */
 	--t0: #17171a;
 	--t1: #3f3f47;
 	--t2: #5c5c64;
 	--t3: #74747c;
+	--t4: #b3b3b5;
 
 	/* Hairlines — b0 encloses, b1 is a stronger edge, b-sep divides rows inside a card */
 	--b0: #e5e4de;
@@ -98,8 +99,10 @@
 	/* Vertical hairline rule that fills the page gutters, as on the site. */
 	--grid-rule: rgba(23, 23, 26, 0.032);
 
-	/* The arrow of a select, stroked in --t2. An image cannot read a variable, so each theme carries its own. */
+	/* The arrow of a select, stroked in --t2, and of a disabled one, stroked in --t4. An image cannot read a
+	   variable, so each theme carries its own. */
 	--select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%235c5c64' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+	--select-arrow-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23b3b3b5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
 }
 
 [data-theme="dark"] {
@@ -112,6 +115,7 @@
 	--t1: #d7d6de;
 	--t2: #a3a1ac;
 	--t3: #7e7d8a;
+	--t4: #51505b;
 
 	--b0: #2d2d37;
 	--b1: rgba(255, 255, 255, 0.1);
@@ -147,6 +151,7 @@
 
 	--grid-rule: rgba(255, 255, 255, 0.035);
 	--select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23a3a1ac' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+	--select-arrow-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%2351505b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
 }
 
 html {

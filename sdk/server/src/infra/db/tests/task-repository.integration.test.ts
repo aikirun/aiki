@@ -6,7 +6,6 @@ import { describe, expect, test } from "vitest";
 import { createTaskStateMachine } from "../../../service/state-machine/task-state-machine";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness } from "../../../testing/harness";
-import { seedClaimedRun } from "../../../testing/seed/run";
 import {
 	seedAwaitingRetryTask,
 	seedCompletedTask,
@@ -349,36 +348,6 @@ describe("task repository listByWorkflowRunIdsAndStatuses", () => {
 					{ id: firstRun.taskInfo.id, workflowRunId: firstRun.runId, attempts: 1, status: "running" as const },
 					{ id: secondRun.taskInfo.id, workflowRunId: secondRun.runId, attempts: 1, status: "running" as const },
 				].sort(orderById)
-			);
-		}));
-});
-
-describe("task repository countByWorkflowRunIds", () => {
-	test("counts each run's tasks by status with zeroes for the statuses it lacks, and omits runs with no tasks", () =>
-		withHarness(async ({ context, repos, publisher }) => {
-			const deps = { namespaceRequestContext: context, repos, publisher };
-			const retryingTasksRun = await seedSiblingAwaitingRetryTasks(deps, {
-				firstNextAttemptAt: 4_000_000,
-				siblingNextAttemptAt: 3_000_000,
-			});
-			await seedRunningTaskOnRun({ repos, namespaceRequestContext: context }, retryingTasksRun, {
-				taskName: "notify-customer",
-				input: { customerId: "cus-5" },
-			});
-			const completedTaskRun = await seedCompletedTask(deps);
-			const tasklessRun = await seedClaimedRun(deps);
-
-			const counts = await repos.task.countByWorkflowRunIds([
-				retryingTasksRun.runId,
-				completedTaskRun.runId,
-				tasklessRun.runId,
-			]);
-
-			expect(counts).toEqual(
-				new Map([
-					[retryingTasksRun.runId, { completed: 0, running: 1, failed: 0, awaiting_retry: 2, discarded: 0 }],
-					[completedTaskRun.runId, { completed: 1, running: 0, failed: 0, awaiting_retry: 0, discarded: 0 }],
-				])
 			);
 		}));
 });

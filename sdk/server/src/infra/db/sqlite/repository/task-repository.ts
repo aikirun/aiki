@@ -1,5 +1,5 @@
 import { asNonEmptyArray } from "@aikirun/lib/collection/array";
-import { and, count, eq, inArray, min, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, min, ne, sql } from "drizzle-orm";
 
 import { valuesTable } from "./lib/values-table";
 import { toTaskState } from "../../lib/state-transition-row";
@@ -107,29 +107,6 @@ export const createTaskRepository = (db: SqliteDb): TaskRepository => ({
 			.select({ id: task.id, workflowRunId: task.workflowRunId, attempts: task.attempts, status: task.status })
 			.from(task)
 			.where(and(runIdsFilter, inArray(task.status, statuses)));
-	},
-
-	async countByWorkflowRunIds(workflowRunIds) {
-		const rows = await db
-			.select({
-				workflowRunId: task.workflowRunId,
-				status: task.status,
-				count: count(),
-			})
-			.from(task)
-			.where(inArray(task.workflowRunId, workflowRunIds))
-			.groupBy(task.workflowRunId, task.status);
-
-		const result: Awaited<ReturnType<TaskRepository["countByWorkflowRunIds"]>> = new Map();
-		for (const row of rows) {
-			let taskCounts = result.get(row.workflowRunId);
-			if (!taskCounts) {
-				taskCounts = { completed: 0, running: 0, failed: 0, awaiting_retry: 0, discarded: 0 };
-				result.set(row.workflowRunId, taskCounts);
-			}
-			taskCounts[row.status] = row.count;
-		}
-		return result;
 	},
 
 	async bulkTransitionToDiscarded(tasks) {

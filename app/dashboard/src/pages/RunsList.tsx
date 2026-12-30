@@ -1,8 +1,10 @@
-import type { WorkflowRunStatus } from "@aikirun/types/workflow/run";
+import type { WorkflowRunListRequestV1 } from "@aikirun/types/api/workflow-run";
+import { WORKFLOW_RUN_STATUSES, type WorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 
-import { useWorkflowRuns } from "../api/hooks";
+import { useWorkflowRuns, useWorkflowVersions } from "../api/hooks";
+import { ShowMoreButton } from "../components/common/ShowMoreButton";
 import { btnSecondary, card, cardGrid, LIST_ROWS, secondaryHover } from "../components/common/ui";
 import { parseAttributeParams, toAttributeEntries, toAttributeParams } from "../components/runs/attribute-filter";
 import { RunRow } from "../components/runs/RunRow";
@@ -14,8 +16,8 @@ const PAGE_SIZE = 25;
 // The state a filter change navigates with.
 const FILTER_CHANGE = "filter-change";
 
-function parseStatusParam(param: string | null): WorkflowRunStatus[] {
-	return param ? (param.split(",") as WorkflowRunStatus[]) : [];
+function parseStatusParam(param: string | null): WorkflowRunStatus | undefined {
+	return WORKFLOW_RUN_STATUSES.find((status) => status === param);
 }
 
 export function RunsList() {
@@ -27,7 +29,7 @@ export function RunsList() {
 	const [scheduleIdFilter, setScheduleIdFilter] = useState(searchParams.get("scheduleId") ?? "");
 	const [workflowFilter, setWorkflowFilter] = useState(searchParams.get("workflow") ?? "");
 	const [versionFilter, setVersionFilter] = useState(searchParams.get("version") ?? "");
-	const [selectedStatuses, setSelectedStatuses] = useState(() => parseStatusParam(searchParams.get("status")));
+	const [selectedStatus, setSelectedStatus] = useState(() => parseStatusParam(searchParams.get("status")));
 	const [attributeFields, setAttributeFields] = useState(() => parseAttributeParams(searchParams));
 
 	// A filter change brings the URL it made. Any other navigation, such as Back, Clear or the sidebar's Runs link,
@@ -42,19 +44,17 @@ export function RunsList() {
 		setScheduleIdFilter(searchParams.get("scheduleId") ?? "");
 		setWorkflowFilter(searchParams.get("workflow") ?? "");
 		setVersionFilter(searchParams.get("version") ?? "");
-		setSelectedStatuses(parseStatusParam(searchParams.get("status")));
+		setSelectedStatus(parseStatusParam(searchParams.get("status")));
 		setAttributeFields((fields) => {
 			const { attributes, attributesOff } = toAttributeParams(fields);
 			const isUnchanged =
 				attributes === searchParams.get("attributes") && attributesOff === (searchParams.get("attributesOff") ?? "");
-			// Kept when unchanged, so that turning a page keeps a field with no value yet.
+			// Kept when unchanged, so that Back to the same attributes keeps a field with no value yet.
 			return isUnchanged ? fields : parseAttributeParams(searchParams);
 		});
 		// Remounted, because the workflow field holds text of its own.
 		setFilterBarKey(location.key);
 	}, [searchParams, navigationType, location.key, location.state]);
-
-	const page = Number(searchParams.get("page") ?? "0");
 
 	// Remember the current filtered URL so the run-detail "← Runs" link can return here with filters intact.
 	useEffect(() => {
@@ -78,7 +78,6 @@ export function RunsList() {
 			}
 		}
 		if (next.toString() === searchParams.toString()) return;
-		next.delete("page"); // Reset page on filter change
 		// Pushed, so that Back undoes the change.
 		setSearchParams(next, { state: FILTER_CHANGE });
 	};
@@ -108,9 +107,9 @@ export function RunsList() {
 		updateParams({ version: v });
 	};
 
-	const handleStatusChange = (statuses: WorkflowRunStatus[]) => {
-		setSelectedStatuses(statuses);
-		updateParams({ status: statuses.join(",") });
+	const handleStatusChange = (status: WorkflowRunStatus | undefined) => {
+		setSelectedStatus(status);
+		updateParams({ status: status ?? "" });
 	};
 
 	const hasFilters =
@@ -119,47 +118,49 @@ export function RunsList() {
 		scheduleIdFilter !== "" ||
 		workflowFilter !== "" ||
 		attributeFields.length > 0 ||
-		selectedStatuses.length > 0;
+		selectedStatus !== undefined;
 
 	// Pushed, so that Back brings the filters back; replaced when only typing not in the URL yet is cleared.
 	const handleClearFilters = () => setSearchParams({}, { replace: searchParams.toString() === "" });
 
+	// A workflow filter needs a version: the one in the URL, or else the workflow's newest.
+	const workflowParam = searchParams.get("workflow") ?? "";
+	const { data: workflowVersions, isLoading: isLoadingVersions } = useWorkflowVersions(workflowParam);
+	const versionParam = searchParams.get("version") || workflowVersions?.versions[0]?.versionId;
+
 	// Build API request from the URL, so that the list follows Back and Forward
 	const apiParams = useMemo(() => {
-		const filters: Record<string, unknown> = {};
+		const filters: NonNullable<WorkflowRunListRequestV1["filters"]> = {};
 
 		const id = searchParams.get("id");
 		const scheduleId = searchParams.get("scheduleId");
-		const statuses = parseStatusParam(searchParams.get("status"));
+		const status = parseStatusParam(searchParams.get("status"));
 		if (id) filters.id = id;
 		if (scheduleId) filters.scheduleId = scheduleId;
-		if (statuses.length > 0) filters.status = statuses;
+		if (status) filters.status = status;
 
 		const attributes = toAttributeEntries(parseAttributeParams(searchParams));
 		if (attributes.length > 0) filters.attributes = attributes;
 
-		const workflow = searchParams.get("workflow");
-		if (workflow) {
-			const wf: Record<string, string> = { name: workflow, source: "user" };
-			const version = searchParams.get("version");
+		if (workflowParam && versionParam) {
 			const refId = searchParams.get("refId");
-			if (version) wf.versionId = version;
-			if (refId) wf.referenceId = refId;
-			filters.workflow = wf;
+			filters.workflow = refId
+				? { name: workflowParam, source: "user", versionId: versionParam, referenceId: refId }
+				: { name: workflowParam, source: "user", versionId: versionParam };
 		}
 
 		return {
 			limit: PAGE_SIZE,
-			offset: page * PAGE_SIZE,
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
 			sort: { order: "desc" as const },
 		};
-	}, [searchParams, page]);
+	}, [searchParams, workflowParam, versionParam]);
 
-	const { data, isLoading, error } = useWorkflowRuns(apiParams);
-	const runs = data?.runs ?? [];
-	const total = data?.total ?? 0;
-	const totalPages = Math.ceil(total / PAGE_SIZE);
+	const { data, isLoading, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useWorkflowRuns(apiParams, {
+		// A workflow filter waits for its version.
+		enabled: workflowParam === "" || versionParam !== undefined,
+	});
+	const runs = data?.pages.flatMap((page) => page.runs) ?? [];
 
 	let emptyMessage = "Clear a filter, or start a workflow to see it here.";
 	if (error) {
@@ -167,18 +168,6 @@ export function RunsList() {
 	} else if (apiParams.filters?.attributes) {
 		emptyMessage = "An attribute has to match the whole value, including upper and lower case.";
 	}
-
-	const setPage = (p: number) => {
-		setSearchParams((prev) => {
-			const next = new URLSearchParams(prev);
-			if (p === 0) {
-				next.delete("page");
-			} else {
-				next.set("page", String(p));
-			}
-			return next;
-		});
-	};
 
 	return (
 		<div>
@@ -197,14 +186,14 @@ export function RunsList() {
 					onVersionFilterChange={handleVersionChange}
 					attributeFields={attributeFields}
 					onAttributeFieldsChange={setAttributeFields}
-					selectedStatuses={selectedStatuses}
-					onSelectedStatusesChange={handleStatusChange}
+					selectedStatus={selectedStatus}
+					onSelectedStatusChange={handleStatusChange}
 					onClearFilters={hasFilters ? handleClearFilters : undefined}
 				/>
 			</div>
 
 			{/* Run list — one enclosed grid, rows separated by hairlines */}
-			{isLoading && runs.length === 0 ? (
+			{(isLoading || isLoadingVersions) && runs.length === 0 ? (
 				<RunListSkeleton />
 			) : runs.length === 0 ? (
 				<div style={{ ...card, padding: "64px 24px", textAlign: "center" }}>
@@ -243,39 +232,16 @@ export function RunsList() {
 				</div>
 			)}
 
-			{/* Pagination */}
-			{totalPages > 1 && (
-				<div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 16 }}>
-					<span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--t3)" }}>
-						{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total}
-					</span>
-					<div style={{ display: "flex", gap: 6 }}>
-						<PageButton label="Prev" disabled={page === 0} onClick={() => setPage(page - 1)} />
-						<PageButton label="Next" disabled={page >= totalPages - 1} onClick={() => setPage(page + 1)} />
-					</div>
-				</div>
+			{runs.length > 0 && hasNextPage && (
+				<ShowMoreButton
+					label="Show older runs"
+					isLoading={isFetchingNextPage}
+					onClick={() => {
+						fetchNextPage();
+					}}
+				/>
 			)}
 		</div>
-	);
-}
-
-function PageButton({ label, disabled, onClick }: { label: string; disabled: boolean; onClick: () => void }) {
-	return (
-		<button
-			type="button"
-			disabled={disabled}
-			onClick={onClick}
-			style={{
-				...btnSecondary(),
-				fontSize: 12,
-				padding: "5px 12px",
-				opacity: disabled ? 0.35 : 1,
-				cursor: disabled ? "not-allowed" : "pointer",
-			}}
-			{...(disabled ? {} : secondaryHover)}
-		>
-			{label}
-		</button>
 	);
 }
 

@@ -13,6 +13,15 @@ export function BackArrowIcon({ className = "w-5 h-5" }: IconProps) {
 	);
 }
 
+export function ClearFiltersIcon({ className = "w-4 h-4" }: IconProps) {
+	return (
+		<svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M2 5h12l-4.5 6.5v7l-3 1.5v-8.5L2 5z" />
+			<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 3l5 5m0-5l-5 5" />
+		</svg>
+	);
+}
+
 export function CloseIcon({ className = "w-4 h-4" }: IconProps) {
 	return (
 		<svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">

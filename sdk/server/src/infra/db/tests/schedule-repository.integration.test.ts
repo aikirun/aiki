@@ -408,7 +408,7 @@ describe("schedule repository listByFilters", () => {
 		return a.schedule.id < b.schedule.id ? -1 : 1;
 	}
 
-	test("lists the namespace's schedules with their workflow and the total, leaving out another namespace's", () =>
+	test("lists the namespace's schedules by id with their workflow, leaving out another namespace's", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			const invoicesSchedule = await seedActiveSchedule(deps, { workflowName: "send-invoices" });
@@ -417,40 +417,30 @@ describe("schedule repository listByFilters", () => {
 			const invoicesRow = await getScheduleRow(repos, context.namespaceId, invoicesSchedule.schedule.id);
 			const remindersRow = await getScheduleRow(repos, context.namespaceId, remindersSchedule.schedule.id);
 
-			const { rows, total } = await repos.schedule.listByFilters(context.namespaceId, {});
+			const rows = await repos.schedule.listByFilters(context.namespaceId, {}, { limit: 10 });
 
-			expect([...rows].sort(orderByScheduleId)).toEqual(
+			expect(rows).toEqual(
 				[
 					{ schedule: invoicesRow, workflow: workflowColumnsOf(invoicesSchedule.schedule) },
 					{ schedule: remindersRow, workflow: workflowColumnsOf(remindersSchedule.schedule) },
 				].sort(orderByScheduleId)
 			);
-			expect(total).toBe(2);
 		}));
 
-	test("narrows to the given statuses", () =>
+	test("narrows to the given status", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			await seedActiveSchedule(deps, { workflowName: "send-invoices" });
 			const pausedSchedule = await seedPausedSchedule(deps, { workflowName: "send-reminders" });
-			const inactiveSchedule = await seedInactiveSchedule(deps, { workflowName: "archive-orders" });
+			await seedInactiveSchedule(deps, { workflowName: "archive-orders" });
 			const pausedRow = await getScheduleRow(repos, context.namespaceId, pausedSchedule.schedule.id);
-			const inactiveRow = await getScheduleRow(repos, context.namespaceId, inactiveSchedule.schedule.id);
 
-			const { rows, total } = await repos.schedule.listByFilters(context.namespaceId, {
-				status: ["paused", "inactive"],
-			});
-
-			expect([...rows].sort(orderByScheduleId)).toEqual(
-				[
-					{ schedule: pausedRow, workflow: workflowColumnsOf(pausedSchedule.schedule) },
-					{ schedule: inactiveRow, workflow: workflowColumnsOf(inactiveSchedule.schedule) },
-				].sort(orderByScheduleId)
-			);
-			expect(total).toBe(2);
+			expect(await repos.schedule.listByFilters(context.namespaceId, { status: "paused" }, { limit: 10 })).toEqual([
+				{ schedule: pausedRow, workflow: workflowColumnsOf(pausedSchedule.schedule) },
+			]);
 		}));
 
-	test("narrows to the given workflow ids", () =>
+	test("narrows to the given workflow", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
 			const invoicesSchedule = await seedActiveSchedule(deps, { workflowName: "send-invoices" });
@@ -458,10 +448,9 @@ describe("schedule repository listByFilters", () => {
 			const invoicesRow = await getScheduleRow(repos, context.namespaceId, invoicesSchedule.schedule.id);
 			const invoicesWorkflow = await getWorkflowRow(repos, context.namespaceId, invoicesSchedule.schedule);
 
-			expect(await repos.schedule.listByFilters(context.namespaceId, { workflowIds: [invoicesWorkflow.id] })).toEqual({
-				rows: [{ schedule: invoicesRow, workflow: workflowColumnsOf(invoicesSchedule.schedule) }],
-				total: 1,
-			});
+			expect(
+				await repos.schedule.listByFilters(context.namespaceId, { workflowId: invoicesWorkflow.id }, { limit: 10 })
+			).toEqual([{ schedule: invoicesRow, workflow: workflowColumnsOf(invoicesSchedule.schedule) }]);
 		}));
 
 	test("narrows to the given reference id", () =>
@@ -471,10 +460,9 @@ describe("schedule repository listByFilters", () => {
 			await seedActiveSchedule(deps, { workflowName: "send-reminders" });
 			const referencedRow = await getScheduleRow(repos, context.namespaceId, referencedSchedule.schedule.id);
 
-			expect(await repos.schedule.listByFilters(context.namespaceId, { referenceId: "monthly-close" })).toEqual({
-				rows: [{ schedule: referencedRow, workflow: workflowColumnsOf(referencedSchedule.schedule) }],
-				total: 1,
-			});
+			expect(
+				await repos.schedule.listByFilters(context.namespaceId, { referenceId: "monthly-close" }, { limit: 10 })
+			).toEqual([{ schedule: referencedRow, workflow: workflowColumnsOf(referencedSchedule.schedule) }]);
 		}));
 
 	test("narrows to the given id", () =>
@@ -484,23 +472,30 @@ describe("schedule repository listByFilters", () => {
 			await seedActiveSchedule(deps, { workflowName: "send-reminders" });
 			const invoicesRow = await getScheduleRow(repos, context.namespaceId, invoicesSchedule.schedule.id);
 
-			expect(await repos.schedule.listByFilters(context.namespaceId, { id: invoicesSchedule.schedule.id })).toEqual({
-				rows: [{ schedule: invoicesRow, workflow: workflowColumnsOf(invoicesSchedule.schedule) }],
-				total: 1,
-			});
+			expect(
+				await repos.schedule.listByFilters(context.namespaceId, { id: invoicesSchedule.schedule.id }, { limit: 10 })
+			).toEqual([{ schedule: invoicesRow, workflow: workflowColumnsOf(invoicesSchedule.schedule) }]);
 		}));
 
-	test("pages by limit and offset and still reports the full total", () =>
+	test("starts after the cursor and stops at the limit", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };
-			await seedActiveSchedule(deps, { workflowName: "send-invoices" });
-			await seedActiveSchedule(deps, { workflowName: "send-reminders" });
-			await seedActiveSchedule(deps, { workflowName: "archive-orders" });
+			const base = Date.now();
+			const firstSchedule = await withFakeClock(base, () =>
+				seedActiveSchedule(deps, { workflowName: "send-invoices" })
+			);
+			const secondSchedule = await withFakeClock(base + 1, () =>
+				seedActiveSchedule(deps, { workflowName: "send-reminders" })
+			);
+			await withFakeClock(base + 2, () => seedActiveSchedule(deps, { workflowName: "archive-orders" }));
 
-			expect(await repos.schedule.listByFilters(context.namespaceId, {}, 1, 1)).toEqual({
-				rows: [expect.anything()],
-				total: 3,
-			});
+			expect(
+				await repos.schedule.listByFilters(
+					context.namespaceId,
+					{},
+					{ limit: 1, cursor: { id: firstSchedule.schedule.id } }
+				)
+			).toEqual([expect.objectContaining({ schedule: expect.objectContaining({ id: secondSchedule.schedule.id }) })]);
 		}));
 });
 

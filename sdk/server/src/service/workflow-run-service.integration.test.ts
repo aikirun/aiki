@@ -837,9 +837,8 @@ describe("WorkflowRunService cancelByIds", () => {
 			// The child is not cancelled inline: a system workflow run is scheduled to cascade the
 			// cancellation, and the child stays untouched until that run executes.
 			const scheduledRuns = await repos.workflowRun.listByFilters(
-				{ namespaceId: context.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+				{ namespaceId: context.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{
 					order: "asc",
 				}
@@ -847,17 +846,16 @@ describe("WorkflowRunService cancelByIds", () => {
 			// The list is ordered by id. The child and the cascade run can be created in the same
 			// millisecond, and their ids then order at random, so both sides are sorted by name.
 			const orderByName = (a: { name: string }, b: { name: string }) => (a.name < b.name ? -1 : 1);
-			expect({ rows: [...scheduledRuns.rows].sort(orderByName), total: scheduledRuns.total }).toEqual({
-				rows: [
+			expect([...scheduledRuns].sort(orderByName)).toEqual(
+				[
 					{ id: childRunId, status: "scheduled", name: parent.workflowName },
 					{ status: "scheduled", name: "cancel-child-runs" },
 				]
 					.sort(orderByName)
-					.map((scheduledRun) => expect.objectContaining(scheduledRun)),
-				total: 2,
-			});
+					.map((scheduledRun) => expect.objectContaining(scheduledRun))
+			);
 
-			const cascadeRuns = scheduledRuns.rows.filter((row) => row.name === "cancel-child-runs");
+			const cascadeRuns = scheduledRuns.filter((row) => row.name === "cancel-child-runs");
 			expect(
 				await Promise.all(cascadeRuns.map((row) => service.getWorkflowRunById(context, row.id, undefined)))
 			).toEqual([expect.objectContaining({ name: "cancel-child-runs", clientCodecApplied: false })]);
@@ -1199,7 +1197,7 @@ describe("WorkflowRunService createWorkflowRun attributes", () => {
 				message: "Attributes were rejected: customer is inactive",
 			});
 
-			expect(await service.listWorkflowRuns(context, {})).toEqual({ runs: [], total: 0 });
+			expect(await service.listWorkflowRuns(context, {})).toEqual({ runs: [] });
 		}));
 
 	test("returns an existing run with its attributes unchanged, even when one has been deactivated since", () =>
@@ -1249,6 +1247,71 @@ describe("WorkflowRunService createWorkflowRun attributes", () => {
 		}));
 });
 
+describe("WorkflowRunService listWorkflowRuns", () => {
+	test("pages through the runs newest first, with no next cursor on a last page that is full", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			const base = Date.now();
+			const firstRun = await withFakeClock(base, () => seedScheduledRun(deps));
+			const secondRun = await withFakeClock(base + 1, () => seedScheduledRun(deps));
+			const thirdRun = await withFakeClock(base + 2, () => seedScheduledRun(deps));
+			const fourthRun = await withFakeClock(base + 3, () => seedScheduledRun(deps));
+
+			expect(await service.listWorkflowRuns(context, { limit: 2 })).toEqual({
+				runs: [expect.objectContaining({ id: fourthRun.runId }), expect.objectContaining({ id: thirdRun.runId })],
+				nextCursor: { id: thirdRun.runId },
+			});
+			expect(await service.listWorkflowRuns(context, { limit: 2, cursor: { id: thirdRun.runId } })).toEqual({
+				runs: [expect.objectContaining({ id: secondRun.runId }), expect.objectContaining({ id: firstRun.runId })],
+			});
+		}));
+
+	test("lists only the runs of the given workflow version", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const input = { orderId: "order-1" };
+			const checkoutRequest = {
+				name: "checkout",
+				input: asOpaquePayload(input),
+				inputHash: { value: hashInput(input) },
+				clientHasherApplied: false,
+				clientCodecApplied: false,
+				definitionInputCodecApplied: false,
+			};
+			const firstVersionRunId = await service.createWorkflowRun(context, { ...checkoutRequest, versionId: "v1" });
+			await service.createWorkflowRun(context, { ...checkoutRequest, versionId: "v2" });
+
+			expect(
+				await service.listWorkflowRuns(context, {
+					filters: { workflow: { name: "checkout", source: "user", versionId: "v1" } },
+				})
+			).toEqual({ runs: [expect.objectContaining({ id: firstVersionRunId })] });
+		}));
+
+	test("lists no runs for a workflow version that does not exist", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const input = { orderId: "order-1" };
+			await service.createWorkflowRun(context, {
+				name: "checkout",
+				versionId: "v1",
+				input: asOpaquePayload(input),
+				inputHash: { value: hashInput(input) },
+				clientHasherApplied: false,
+				clientCodecApplied: false,
+				definitionInputCodecApplied: false,
+			});
+			const absentVersionId = ulid();
+
+			expect(
+				await service.listWorkflowRuns(context, {
+					filters: { workflow: { name: "checkout", source: "user", versionId: absentVersionId } },
+				})
+			).toEqual({ runs: [] });
+		}));
+});
+
 describe("WorkflowRunService listWorkflowRuns attributes", () => {
 	test("lists only the runs that match every attribute, newest first", () =>
 		withHarness(async ({ context, repos }) => {
@@ -1280,7 +1343,6 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 					expect.objectContaining({ id: newerMatchingRunId }),
 					expect.objectContaining({ id: olderMatchingRunId }),
 				],
-				total: 4,
 			});
 			expect(
 				await service.listWorkflowRuns(context, { filters: { attributes: [reviewed, customer, region] } })
@@ -1289,11 +1351,10 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 					expect.objectContaining({ id: newerMatchingRunId }),
 					expect.objectContaining({ id: olderMatchingRunId }),
 				],
-				total: 2,
 			});
 			expect(
 				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "reviewed", value: false }] } })
-			).toEqual({ runs: [expect.objectContaining({ id: unreviewedRunId })], total: 1 });
+			).toEqual({ runs: [expect.objectContaining({ id: unreviewedRunId })] });
 		}));
 
 	test("combines attributes with the status and workflow filters", () =>
@@ -1321,15 +1382,14 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 			const checkoutRunId = await service.createWorkflowRun(context, { ...checkoutRequest, attributes });
 			await service.createWorkflowRun(context, checkoutRequest);
 
-			expect(await service.listWorkflowRuns(context, { filters: { attributes, status: ["completed"] } })).toEqual({
+			expect(await service.listWorkflowRuns(context, { filters: { attributes, status: "completed" } })).toEqual({
 				runs: [expect.objectContaining({ id: completedRunId })],
-				total: 1,
 			});
 			expect(
 				await service.listWorkflowRuns(context, {
-					filters: { attributes, workflow: { name: "checkout", source: "user" } },
+					filters: { attributes, workflow: { name: "checkout", source: "user", versionId: "v1" } },
 				})
-			).toEqual({ runs: [expect.objectContaining({ id: checkoutRunId })], total: 1 });
+			).toEqual({ runs: [expect.objectContaining({ id: checkoutRunId })] });
 		}));
 
 	test("does not list a run of another namespace that has the same attribute and value", () =>
@@ -1350,7 +1410,6 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 
 			expect(await service.listWorkflowRuns(context, { filters: { attributes } })).toEqual({
 				runs: [expect.objectContaining({ id: runIds[0] })],
-				total: 1,
 			});
 		}));
 
@@ -1368,10 +1427,10 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 
 			expect(
 				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "customer", value: "abc" }] } })
-			).toEqual({ runs: [expect.objectContaining({ id: runId })], total: 1 });
+			).toEqual({ runs: [expect.objectContaining({ id: runId })] });
 			expect(
 				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "customer", value: "xyz" }] } })
-			).toEqual({ runs: [], total: 0 });
+			).toEqual({ runs: [] });
 		}));
 
 	test("does not filter by an empty list of attributes", () =>
@@ -1381,7 +1440,6 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 
 			expect(await service.listWorkflowRuns(context, { filters: { attributes: [] } })).toEqual({
 				runs: [expect.objectContaining({ id: runId })],
-				total: 1,
 			});
 		}));
 
@@ -1397,7 +1455,7 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 			await expect(
 				service.listWorkflowRuns(context, {
 					filters: {
-						workflow: { name: "checkout", source: "user" },
+						workflow: { name: "checkout", source: "user", versionId: "v1" },
 						attributes: [
 							{ name: "channel", value: "web" },
 							{ name: "reviewed", value: "yes" },
@@ -1719,12 +1777,11 @@ describe("WorkflowRunService imminent run timers", () => {
 			await withFakeClock(cancelledAtMs, () => service.cancelByIds(context, { ids: [parent.runId] }));
 
 			const scheduledRuns = await repos.workflowRun.listByFilters(
-				{ namespaceId: context.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+				{ namespaceId: context.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
-			const cancellationRun = scheduledRuns.rows.find((row) => row.id !== childRunId);
+			const cancellationRun = scheduledRuns.find((row) => row.id !== childRunId);
 			if (!cancellationRun) {
 				throw new Error("cancel-child-runs run was not scheduled");
 			}
@@ -1765,12 +1822,11 @@ describe("WorkflowRunService imminent run timers", () => {
 			await withFakeClock(cancelledAtMs, () => service.cancelByIds(context, { ids: [parent.runId] }));
 
 			const scheduledRuns = await repos.workflowRun.listByFilters(
-				{ namespaceId: context.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+				{ namespaceId: context.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
-			const cancellationRun = scheduledRuns.rows.find((row) => row.id !== childRunId);
+			const cancellationRun = scheduledRuns.find((row) => row.id !== childRunId);
 			if (!cancellationRun) {
 				throw new Error("cancel-child-runs run was not scheduled");
 			}

@@ -21,6 +21,7 @@ import { inputHashSchema } from "../schema/hash";
 import { opaquePayloadSchema } from "../schema/payload";
 import {
 	scheduleActivateOptionsSchema,
+	scheduleListCursorSchema,
 	scheduleSchema,
 	scheduleSpecSchema,
 	scheduleStatusSchema,
@@ -51,29 +52,33 @@ const activateV1: ContractProcedure<ScheduleActivateRequestV1, ScheduleActivateR
 
 const getByIdV1: ContractProcedure<ScheduleGetByIdRequestV1, ScheduleGetByIdResponseV1> = oc
 	.input(type({ id: "string > 0" }))
-	.output(type({ schedule: scheduleSchema, runCount: "number.integer >= 0" }));
+	.output(type({ schedule: scheduleSchema }));
 
 const getByReferenceIdV1: ContractProcedure<ScheduleGetByReferenceIdRequestV1, ScheduleGetByReferenceIdResponseV1> = oc
 	.input(type({ referenceId: "string > 0" }))
-	.output(type({ schedule: scheduleSchema, runCount: "number.integer >= 0" }));
+	.output(type({ schedule: scheduleSchema }));
 
 const listV1: ContractProcedure<ScheduleListRequestV1, ScheduleListResponseV1> = oc
 	.input(
+		// Undeclared keys are refused, here and in the filters. A list that ignored a key would still answer:
+		// an ignored filter returns every row, and an ignored paging key returns the first page again.
 		type({
 			"limit?": "number.integer > 0 | undefined",
-			"offset?": "number.integer >= 0 | undefined",
+			"cursor?": scheduleListCursorSchema.or("undefined"),
 			"filters?": type({
-				"status?": scheduleStatusSchema.array().or("undefined"),
+				"status?": scheduleStatusSchema.or("undefined"),
 				"id?": "string > 0 | undefined",
 				"referenceId?": "string > 0 | undefined",
-				"workflows?": scheduleWorkflowFilterSchema.array().or("undefined"),
-			}).or("undefined"),
-		})
+				"workflow?": scheduleWorkflowFilterSchema.or("undefined"),
+			})
+				.onUndeclaredKey("reject")
+				.or("undefined"),
+		}).onUndeclaredKey("reject")
 	)
 	.output(
 		type({
-			schedules: type({ schedule: scheduleSchema, runCount: "number.integer >= 0" }).array(),
-			total: "number.integer >= 0",
+			schedules: scheduleSchema.array(),
+			"nextCursor?": scheduleListCursorSchema.or("undefined"),
 		})
 	);
 

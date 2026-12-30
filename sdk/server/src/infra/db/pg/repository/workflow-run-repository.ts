@@ -1,6 +1,7 @@
-import { isNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
+import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { AtMostOneProp, RequiredNonNullableProp } from "@aikirun/lib/object";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
+import type { WorkflowRunListCursor } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type {
@@ -12,7 +13,7 @@ import type {
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
 import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, count, eq, inArray, lte, max, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, lte, max, or, type SQL, sql } from "drizzle-orm";
 
 import { attributesFilter } from "./lib/attribute-filter";
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
@@ -556,24 +557,28 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			.where(conditions);
 	},
 
-	// TODO: remove offset based pagination
 	async listByFilters(
 		filter: {
 			namespaceId: NamespaceId;
 			id?: string;
 			scheduleId?: string;
-			status?: NonEmptyArray<WorkflowRunStatus>;
+			status?: WorkflowRunStatus;
 			workflow?: {
-				ids: NonEmptyArray<string>;
+				id: string;
 				referenceId?: string;
 			};
 			attributes?: NonEmptyArray<DefinedAttribute>;
 		},
-		limit: number,
-		offset: number,
+		page: { limit: number; cursor?: WorkflowRunListCursor },
 		sort: { order: "asc" | "desc" }
 	) {
+		const { limit, cursor } = page;
+		const comesAfterCursor = sort.order === "desc" ? lt : gt;
+
 		const runConditions: SQL[] = [];
+		if (cursor) {
+			runConditions.push(comesAfterCursor(workflowRun.id, cursor.id));
+		}
 		if (filter.id) {
 			runConditions.push(eq(workflowRun.id, filter.id));
 		}
@@ -581,10 +586,10 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			runConditions.push(eq(workflowRun.scheduleId, filter.scheduleId));
 		}
 		if (filter.status) {
-			runConditions.push(inArray(workflowRun.status, filter.status));
+			runConditions.push(eq(workflowRun.status, filter.status));
 		}
 		if (filter.workflow) {
-			runConditions.push(inArray(workflowRun.workflowId, filter.workflow.ids));
+			runConditions.push(eq(workflowRun.workflowId, filter.workflow.id));
 			if (filter.workflow.referenceId) {
 				runConditions.push(eq(workflowRun.referenceId, filter.workflow.referenceId));
 			}
@@ -602,45 +607,30 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		};
 
 		if (filter.attributes) {
-			const attributesWhereClause = attributesFilter(db, filter.namespaceId, filter.attributes);
-			const whereClause = and(attributesWhereClause, runWhereClause);
-			const isAttributesOfRun = eq(workflowRun.id, workflowRunAttribute.workflowRunId);
-
-			const [rows, countResult] = await Promise.all([
-				db
-					.select(listedColumns)
-					.from(workflowRunAttribute)
-					.innerJoin(workflowRun, isAttributesOfRun)
-					.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-					.where(whereClause)
-					.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
-					.limit(limit)
-					.offset(offset),
-				isNonEmptyArray(runConditions)
-					? db
-							.select({ count: count() })
-							.from(workflowRunAttribute)
-							.innerJoin(workflowRun, isAttributesOfRun)
-							.where(whereClause)
-					: db.select({ count: count() }).from(workflowRunAttribute).where(attributesWhereClause),
-			]);
-
-			return { rows, total: countResult[0]?.count ?? 0 };
+			// The cursor bounds the attribute rows as well as their runs. Bounded on one side only, the database joins
+			// from the first run in the order and walks every run before the cursor.
+			const whereClause = and(
+				attributesFilter(db, filter.namespaceId, filter.attributes),
+				cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined,
+				runWhereClause
+			);
+			return db
+				.select(listedColumns)
+				.from(workflowRunAttribute)
+				.innerJoin(workflowRun, eq(workflowRun.id, workflowRunAttribute.workflowRunId))
+				.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+				.where(whereClause)
+				.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
+				.limit(limit);
 		}
 
-		const [rows, countResult] = await Promise.all([
-			db
-				.select(listedColumns)
-				.from(workflowRun)
-				.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-				.where(runWhereClause)
-				.orderBy(sql`${workflowRun.id} ${sortOrder}`)
-				.limit(limit)
-				.offset(offset),
-			db.select({ count: count() }).from(workflowRun).where(runWhereClause),
-		]);
-
-		return { rows, total: countResult[0]?.count ?? 0 };
+		return db
+			.select(listedColumns)
+			.from(workflowRun)
+			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+			.where(runWhereClause)
+			.orderBy(sql`${workflowRun.id} ${sortOrder}`)
+			.limit(limit);
 	},
 
 	async listDueScheduleRuns(
@@ -1029,30 +1019,6 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			})
 			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(namespace_id, id, state_transition_id)`)
 			.where(sql`${workflowRun.namespaceId} = v.namespace_id AND ${workflowRun.id} = v.id`);
-	},
-
-	async getRunCount(namespaceId: NamespaceId, scheduleId: string): Promise<number> {
-		const result = await db
-			.select({ count: count() })
-			.from(workflowRun)
-			.where(and(eq(workflowRun.namespaceId, namespaceId), eq(workflowRun.scheduleId, scheduleId)));
-		return result[0]?.count ?? 0;
-	},
-
-	async getRunCounts(namespaceId: NamespaceId, scheduleIds: NonEmptyArray<string>): Promise<Map<string, number>> {
-		const rows = await db
-			.select({ scheduleId: workflowRun.scheduleId, count: count() })
-			.from(workflowRun)
-			.where(and(eq(workflowRun.namespaceId, namespaceId), inArray(workflowRun.scheduleId, scheduleIds)))
-			.groupBy(workflowRun.scheduleId);
-
-		const map = new Map<string, number>();
-		for (const row of rows) {
-			if (row.scheduleId) {
-				map.set(row.scheduleId, row.count);
-			}
-		}
-		return map;
 	},
 });
 

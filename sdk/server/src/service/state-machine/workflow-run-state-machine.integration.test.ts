@@ -1214,10 +1214,9 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				stateMachine.transitionState(context, { type: "pessimistic", id: parent.runId, state: { status: "cancelled" } })
 			);
 
-			const { rows: scheduledRuns } = await repos.workflowRun.listByFilters(
-				{ namespaceId: context.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+			const scheduledRuns = await repos.workflowRun.listByFilters(
+				{ namespaceId: context.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
 			expect(scheduledRuns).toEqual([expect.objectContaining({ name: "cancel-child-runs" })]);
@@ -1959,8 +1958,12 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 								run: await txRepos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId }),
 								discardedTasks: await txRepos.task.listByWorkflowRunIdsAndStatuses(runId, ["discarded"]),
 								runCount: (
-									await txRepos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, 10, 0, { order: "asc" })
-								).total,
+									await txRepos.workflowRun.listByFilters(
+										{ namespaceId: context.namespaceId },
+										{ limit: 10 },
+										{ order: "asc" }
+									)
+								).length,
 							};
 							throw new Error("child cancellation failed");
 						},
@@ -1986,11 +1989,8 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 				expect.objectContaining({ id: taskInfo.id }),
 			]);
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, 10, 0, { order: "asc" })
-			).toEqual({
-				rows: [runId, childRun.runId].sort().map((id) => expect.objectContaining({ id })),
-				total: 2,
-			});
+				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, { limit: 10 }, { order: "asc" })
+			).toEqual([runId, childRun.runId].sort().map((id) => expect.objectContaining({ id })));
 		}));
 
 	test("a child's completion that fails at its last write leaves the parent waiting", () =>

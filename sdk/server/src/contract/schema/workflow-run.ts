@@ -230,3 +230,5 @@ export const multicastEventResponseSchema = type({
 	sentIds: type("string > 0").array(),
 	failedIds: type("string > 0").array(),
 });
+
+export const workflowRunListCursorSchema = type({ id: "string > 0" });

@@ -1,3 +1,4 @@
+import type { ScheduleListRequestV1 } from "@aikirun/types/api/schedule";
 import { SCHEDULE_STATUSES, type Schedule, type ScheduleStatus } from "@aikirun/types/schedule";
 import type { WorkflowRunOptions } from "@aikirun/types/workflow/run";
 import { useQueryClient } from "@tanstack/react-query";
@@ -6,9 +7,11 @@ import { Link, useLocation, useNavigationType, useSearchParams } from "react-rou
 
 import { namespaceAuthedClient } from "../api/client";
 import { useSchedules, useWorkflowVersions } from "../api/hooks";
+import { ClearFiltersButton } from "../components/common/ClearFiltersButton";
 import { ConfirmPrompt } from "../components/common/ConfirmPrompt";
 import { CopyButton } from "../components/common/CopyButton";
 import { DataBlock } from "../components/common/DataBlock";
+import { ShowMoreButton } from "../components/common/ShowMoreButton";
 import {
 	btnSecondary,
 	btnTinted,
@@ -17,6 +20,7 @@ import {
 	chipNeutral,
 	chipStatus,
 	fieldLabel,
+	filterGridLayout,
 	inputFocusProps,
 	inputStyle,
 	LIST_ROWS,
@@ -24,13 +28,22 @@ import {
 	selectSurface,
 } from "../components/common/ui";
 import { WorkflowSearchInput } from "../components/runs/WorkflowSearchInput";
+import { WorkflowVersionSelect } from "../components/runs/WorkflowVersionSelect";
 import { SCHEDULE_STATUS_CONFIG } from "../constants/schedule-status";
-import { edge, tint } from "../constants/status-colors";
 import { useHistoryEntryOpenState } from "../hooks/use-history-entry-open-state";
 import { useDebounce } from "../hooks/useDebounce";
 import { useElementWidth } from "../hooks/useElementWidth";
 
 const PAGE_SIZE = 25;
+
+const selectStyle = {
+	...inputStyle,
+	...selectSurface("var(--s2)"),
+	flex: "0 1 auto",
+	width: "auto",
+	minWidth: 0,
+	cursor: "pointer",
+};
 
 // --- Shared styles ---
 
@@ -44,18 +57,14 @@ function FilterInput({
 	placeholder: string;
 }) {
 	return (
-		// A 160px basis, not `flex: 1`: these fields either all share a row or all take
-		// one each, rather than two sharing while the third stretches to the full width.
-		<div style={{ flex: "1 1 160px", minWidth: 0 }}>
-			<input
-				type="text"
-				value={value}
-				onChange={(e) => onChange(e.target.value)}
-				placeholder={placeholder}
-				style={inputStyle}
-				{...inputFocusProps}
-			/>
-		</div>
+		<input
+			type="text"
+			value={value}
+			onChange={(e) => onChange(e.target.value)}
+			placeholder={placeholder}
+			style={{ ...inputStyle, minWidth: 0 }}
+			{...inputFocusProps}
+		/>
 	);
 }
 
@@ -161,19 +170,21 @@ function timeAgo(ts: number): string {
 // The state a filter change navigates with.
 const FILTER_CHANGE = "filter-change";
 
-function parseStatusParam(param: string | null): ScheduleStatus[] {
-	return param ? (param.split(",") as ScheduleStatus[]) : [];
+function parseStatusParam(param: string | null): ScheduleStatus | undefined {
+	return SCHEDULE_STATUSES.find((status) => status === param);
 }
 
 export function SchedulesList() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const queryClient = useQueryClient();
+	const [filterCardRef, filterCardWidth] = useElementWidth<HTMLDivElement>();
+	const { isWide, gridStyle } = filterGridLayout(filterCardWidth);
 
 	const [idFilter, setIdFilter] = useState(searchParams.get("id") ?? "");
 	const [refIdFilter, setRefIdFilter] = useState(searchParams.get("refId") ?? "");
 	const [workflowFilter, setWorkflowFilter] = useState(searchParams.get("workflow") ?? "");
 	const [versionFilter, setVersionFilter] = useState(searchParams.get("version") ?? "");
-	const [selectedStatuses, setSelectedStatuses] = useState(() => parseStatusParam(searchParams.get("status")));
+	const [selectedStatus, setSelectedStatus] = useState(() => parseStatusParam(searchParams.get("status")));
 
 	// A filter change brings the URL it made. Any other navigation, such as Back, Clear or the sidebar's
 	// Schedules link, brings a URL that the filters have to follow.
@@ -186,15 +197,13 @@ export function SchedulesList() {
 		setRefIdFilter(searchParams.get("refId") ?? "");
 		setWorkflowFilter(searchParams.get("workflow") ?? "");
 		setVersionFilter(searchParams.get("version") ?? "");
-		setSelectedStatuses(parseStatusParam(searchParams.get("status")));
+		setSelectedStatus(parseStatusParam(searchParams.get("status")));
 		// Remounted, because the workflow field holds text of its own.
 		setWorkflowFieldKey(location.key);
 	}, [searchParams, navigationType, location.key, location.state]);
 
 	const debouncedId = useDebounce(idFilter, 500);
 	const debouncedRefId = useDebounce(refIdFilter, 500);
-
-	const page = Number(searchParams.get("page") ?? "0");
 
 	const { data: versionsData } = useWorkflowVersions(workflowFilter);
 
@@ -205,7 +214,6 @@ export function SchedulesList() {
 			else next.delete(k);
 		}
 		if (next.toString() === searchParams.toString()) return;
-		next.delete("page");
 		// Pushed, so that Back undoes the change.
 		setSearchParams(next, { state: FILTER_CHANGE });
 	};
@@ -217,58 +225,46 @@ export function SchedulesList() {
 		updateParams({ id: debouncedId, refId: debouncedRefId });
 	}, [debouncedId, debouncedRefId]);
 
-	const toggleStatus = (status: ScheduleStatus) => {
-		const next = selectedStatuses.includes(status)
-			? selectedStatuses.filter((s) => s !== status)
-			: [...selectedStatuses, status];
-		setSelectedStatuses(next);
-		updateParams({ status: next.join(",") });
+	const handleStatusChange = (status: ScheduleStatus | undefined) => {
+		setSelectedStatus(status);
+		updateParams({ status: status ?? "" });
 	};
 
-	const hasFilters = idFilter !== "" || refIdFilter !== "" || workflowFilter !== "" || selectedStatuses.length > 0;
+	const hasFilters = idFilter !== "" || refIdFilter !== "" || workflowFilter !== "" || selectedStatus !== undefined;
 
 	// Pushed, so that Back brings the filters back; replaced when only typing not in the URL yet is cleared.
 	const handleClearFilters = () => setSearchParams({}, { replace: searchParams.toString() === "" });
 
-	// Built from the URL, so that the list follows Back and Forward.
+	// A workflow filter needs a version: the one in the URL, or else the workflow's newest.
+	const workflowParam = searchParams.get("workflow") ?? "";
+	const { data: workflowVersions, isLoading: isLoadingVersions } = useWorkflowVersions(workflowParam);
+	const versionParam = searchParams.get("version") || workflowVersions?.versions[0]?.versionId;
 
+	// Built from the URL, so that the list follows Back and Forward.
 	const apiParams = useMemo(() => {
-		const filters: Record<string, unknown> = {};
+		const filters: NonNullable<ScheduleListRequestV1["filters"]> = {};
 		const id = searchParams.get("id");
 		const refId = searchParams.get("refId");
-		const statuses = parseStatusParam(searchParams.get("status"));
+		const status = parseStatusParam(searchParams.get("status"));
 		if (id) filters.id = id;
 		if (refId) filters.referenceId = refId;
-		if (statuses.length > 0) filters.status = statuses;
-
-		const workflow = searchParams.get("workflow");
-		if (workflow) {
-			const wf: Record<string, string> = { name: workflow, source: "user" };
-			const version = searchParams.get("version");
-			if (version) wf.versionId = version;
-			filters.workflows = [wf];
+		if (status) filters.status = status;
+		if (workflowParam && versionParam) {
+			filters.workflow = { name: workflowParam, source: "user", versionId: versionParam };
 		}
 
 		return {
 			limit: PAGE_SIZE,
-			offset: page * PAGE_SIZE,
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
 		};
-	}, [searchParams, page]);
+	}, [searchParams, workflowParam, versionParam]);
 
-	const { data, isLoading } = useSchedules(apiParams);
-	const schedules = data?.schedules ?? [];
-	const total = data?.total ?? 0;
-	const totalPages = Math.ceil(total / PAGE_SIZE);
-
-	const setPage = (p: number) => {
-		setSearchParams((prev) => {
-			const next = new URLSearchParams(prev);
-			if (p === 0) next.delete("page");
-			else next.set("page", String(p));
-			return next;
-		});
-	};
+	const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useSchedules(apiParams, {
+		// A workflow filter waits for its version.
+		enabled: workflowParam === "" || versionParam !== undefined,
+	});
+	const pages = data?.pages ?? [];
+	const hasSchedules = pages.some((page) => page.schedules.length > 0);
 
 	const handleAction = async (action: "pause" | "resume" | "deactivate", id: string) => {
 		if (action === "pause") await namespaceAuthedClient.schedule.pauseV1({ id });
@@ -280,17 +276,18 @@ export function SchedulesList() {
 	return (
 		<div className="anim-in">
 			{/* Filters */}
-			<div
-				style={{ ...card, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}
-			>
-				<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-					<FilterInput value={idFilter} onChange={setIdFilter} placeholder="Schedule ID" />
-					<FilterInput value={refIdFilter} onChange={setRefIdFilter} placeholder="Reference ID" />
-				</div>
-				<div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-					{/* A real basis so the version select drops to its own line rather than
-					    squeezing the name field to a few characters. */}
-					<div style={{ flex: "1 1 200px", minWidth: 0 }}>
+			<div ref={filterCardRef} style={{ ...card, padding: "14px 16px", ...gridStyle, marginBottom: 16 }}>
+				<FilterInput value={idFilter} onChange={setIdFilter} placeholder="Schedule ID" />
+				<div
+					style={{
+						gridColumn: isWide ? "span 2" : undefined,
+						display: "flex",
+						gap: 8,
+						alignItems: "center",
+						minWidth: 0,
+					}}
+				>
+					<div style={{ flex: "1 1 0", minWidth: 0 }}>
 						<WorkflowSearchInput
 							key={workflowFieldKey}
 							value={workflowFilter}
@@ -301,90 +298,44 @@ export function SchedulesList() {
 							}}
 						/>
 					</div>
-					{workflowFilter && versionsData?.versions && versionsData.versions.length > 0 && (
-						<select
-							value={versionFilter}
-							onChange={(e) => {
-								setVersionFilter(e.target.value);
-								updateParams({ version: e.target.value });
-							}}
-							style={{
-								...inputStyle,
-								...selectSurface("var(--s2)"),
-								flex: "0 1 auto",
-								width: "auto",
-								minWidth: 0,
-								cursor: "pointer",
-							}}
-						>
-							<option value="">All versions</option>
-							{versionsData.versions.map((v) => (
-								<option key={v.versionId} value={v.versionId}>
-									{v.versionId.slice(0, 8)}
-								</option>
-							))}
-						</select>
-					)}
+					<WorkflowVersionSelect
+						versionIds={workflowFilter ? versionsData?.versions.map((version) => version.versionId) : undefined}
+						value={versionFilter}
+						onChange={(versionId) => {
+							setVersionFilter(versionId);
+							updateParams({ version: versionId });
+						}}
+					/>
 				</div>
-
-				{/* Status chips */}
-				<div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }}>
-					{SCHEDULE_STATUSES.map((status) => {
-						const config = SCHEDULE_STATUS_CONFIG[status];
-						const isActive = selectedStatuses.includes(status);
-						return (
-							<button
-								key={status}
-								type="button"
-								onClick={() => toggleStatus(status)}
-								style={{
-									padding: "4px 9px",
-									borderRadius: "var(--r-chip)",
-									fontFamily: "var(--sans)",
-									fontSize: 11,
-									fontWeight: 600,
-									lineHeight: 1.45,
-									cursor: "pointer",
-									transition: "color .16s ease, background-color .16s ease, border-color .16s ease",
-									...(isActive
-										? {
-												color: config.color,
-												background: tint(config.color),
-												border: `1px solid ${edge(config.color)}`,
-											}
-										: {
-												color: "var(--t2)",
-												background: "var(--s2)",
-												border: "1px solid transparent",
-											}),
-								}}
-							>
-								{config.label}
-							</button>
-						);
-					})}
-					{hasFilters && (
-						<button
-							type="button"
-							onClick={handleClearFilters}
-							style={{
-								background: "none",
-								border: "none",
-								color: "var(--t3)",
-								fontSize: 10,
-								cursor: "pointer",
-								padding: "3px 6px",
-								fontFamily: "inherit",
-							}}
-						>
-							Clear filters
-						</button>
-					)}
+				<select
+					aria-label="Status"
+					value={selectedStatus ?? ""}
+					onChange={(e) => handleStatusChange(SCHEDULE_STATUSES.find((status) => status === e.target.value))}
+					style={{ ...selectStyle, width: "100%", fontFamily: "var(--sans)" }}
+				>
+					<option value="">All statuses</option>
+					{SCHEDULE_STATUSES.map((status) => (
+						<option key={status} value={status}>
+							{SCHEDULE_STATUS_CONFIG[status].label}
+						</option>
+					))}
+				</select>
+				<div
+					style={{
+						gridColumn: isWide ? "span 2" : undefined,
+						display: "flex",
+						gap: 8,
+						alignItems: "center",
+						minWidth: 0,
+					}}
+				>
+					<FilterInput value={refIdFilter} onChange={setRefIdFilter} placeholder="Reference ID" />
+					<ClearFiltersButton onClear={hasFilters ? handleClearFilters : undefined} />
 				</div>
 			</div>
 
 			{/* Schedule list — one enclosed grid, rows separated by hairlines */}
-			{schedules.length === 0 && !isLoading ? (
+			{!hasSchedules && !isLoading && !isLoadingVersions ? (
 				<div style={{ ...card, padding: "64px 24px", textAlign: "center" }}>
 					<p style={{ margin: 0, fontSize: 17, fontWeight: 700, letterSpacing: "-0.024em", color: "var(--t0)" }}>
 						No schedules match these filters
@@ -405,67 +356,27 @@ export function SchedulesList() {
 				</div>
 			) : (
 				<div className={LIST_ROWS} style={cardGrid}>
-					{isLoading && schedules.length === 0
+					{(isLoading || isLoadingVersions) && !hasSchedules
 						? ["a", "b", "c", "d"].map((key) => (
 								<div key={key} style={{ height: 70, background: "var(--s1)" }} className="animate-pulse" />
 							))
-						: schedules.map((item, i) => (
-								<ScheduleRow
-									key={item.schedule.id}
-									schedule={item.schedule}
-									runCount={item.runCount}
-									idx={i}
-									onAction={handleAction}
-								/>
-							))}
+						: pages.map((page) =>
+								// Indexed within its page, so that a page shown by Show more animates in from its first row.
+								page.schedules.map((schedule, indexInPage) => (
+									<ScheduleRow key={schedule.id} schedule={schedule} idx={indexInPage} onAction={handleAction} />
+								))
+							)}
 				</div>
 			)}
 
-			{/* Pagination */}
-			{totalPages > 1 && (
-				<div
-					style={{
-						display: "flex",
-						alignItems: "center",
-						justifyContent: "space-between",
-						marginTop: 16,
-						padding: "0 4px",
+			{hasSchedules && hasNextPage && (
+				<ShowMoreButton
+					label="Show more schedules"
+					isLoading={isFetchingNextPage}
+					onClick={() => {
+						fetchNextPage();
 					}}
-				>
-					<span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--t3)" }}>
-						{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, total)} of {total}
-					</span>
-					<div style={{ display: "flex", gap: 4 }}>
-						<button
-							type="button"
-							disabled={page === 0}
-							onClick={() => setPage(page - 1)}
-							style={{
-								...btnSecondary(),
-								fontSize: 12,
-								padding: "5px 12px",
-								cursor: page === 0 ? "not-allowed" : "pointer",
-								opacity: page === 0 ? 0.35 : 1,
-							}}
-						>
-							Prev
-						</button>
-						<button
-							type="button"
-							disabled={page >= totalPages - 1}
-							onClick={() => setPage(page + 1)}
-							style={{
-								...btnSecondary(),
-								fontSize: 12,
-								padding: "5px 12px",
-								cursor: page >= totalPages - 1 ? "not-allowed" : "pointer",
-								opacity: page >= totalPages - 1 ? 0.35 : 1,
-							}}
-						>
-							Next
-						</button>
-					</div>
-				</div>
+				/>
 			)}
 		</div>
 	);
@@ -475,12 +386,10 @@ export function SchedulesList() {
 
 function ScheduleRow({
 	schedule,
-	runCount,
 	idx,
 	onAction,
 }: {
 	schedule: Schedule;
-	runCount: number;
 	idx: number;
 	onAction: (action: "pause" | "resume" | "deactivate", id: string) => void;
 }) {
@@ -607,7 +516,7 @@ function ScheduleRow({
 								textDecoration: "none",
 							}}
 						>
-							{runCount.toLocaleString()} runs →
+							Runs →
 						</Link>
 					</div>
 				</div>
@@ -641,7 +550,6 @@ function ScheduleRow({
 						{schedule.workflowRunOptions?.clientCodecPolicy && (
 							<Meta label="Codec Policy" value={schedule.workflowRunOptions.clientCodecPolicy} />
 						)}
-						<Meta label="Total Runs" value={runCount.toLocaleString()} />
 						<Meta label="Created" value={fmtDate(schedule.createdAt)} />
 					</div>
 

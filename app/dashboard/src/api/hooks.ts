@@ -1,6 +1,7 @@
-import type { ScheduleListRequestV1 } from "@aikirun/types/api/schedule";
+import type { ScheduleListCursor, ScheduleListRequestV1 } from "@aikirun/types/api/schedule";
 import type { WorkflowListRequestV1, WorkflowListVersionsRequestV1 } from "@aikirun/types/api/workflow";
 import type {
+	WorkflowRunListCursor,
 	WorkflowRunListRequestV1,
 	WorkflowRunListTransitionsRequestV1,
 	WorkflowRunTransitionListCursor,
@@ -29,11 +30,20 @@ export function useWorkflowVersions(
 	});
 }
 
-export function useWorkflowRuns(params: WorkflowRunListRequestV1 = {}) {
-	return useQuery({
+export function useWorkflowRuns(params: Omit<WorkflowRunListRequestV1, "cursor">, options = { enabled: true }) {
+	return useInfiniteQuery({
 		queryKey: ["workflow-runs", params],
-		queryFn: () => namespaceAuthedClient.workflowRun.listV1(params),
-		placeholderData: keepPreviousData,
+		queryFn: ({ pageParam }: { pageParam: WorkflowRunListCursor | undefined }) => {
+			const request: WorkflowRunListRequestV1 = { ...params };
+			if (pageParam) {
+				request.cursor = pageParam;
+			}
+			return namespaceAuthedClient.workflowRun.listV1(request);
+		},
+		initialPageParam: undefined,
+		getNextPageParam: (lastPage) => lastPage.nextCursor,
+		enabled: options.enabled,
+		placeholderData: options.enabled ? keepPreviousData : undefined,
 	});
 }
 
@@ -100,11 +110,20 @@ export function useWorkflowRunTransitions(id: string, options?: { refetchInterva
 	});
 }
 
-export function useSchedules(params: ScheduleListRequestV1 = {}) {
-	return useQuery({
+export function useSchedules(params: Omit<ScheduleListRequestV1, "cursor">, options = { enabled: true }) {
+	return useInfiniteQuery({
 		queryKey: ["schedules", params],
-		queryFn: () => namespaceAuthedClient.schedule.listV1(params),
-		placeholderData: keepPreviousData,
+		queryFn: ({ pageParam }: { pageParam: ScheduleListCursor | undefined }) => {
+			const request: ScheduleListRequestV1 = { ...params };
+			if (pageParam) {
+				request.cursor = pageParam;
+			}
+			return namespaceAuthedClient.schedule.listV1(request);
+		},
+		initialPageParam: undefined,
+		getNextPageParam: (lastPage) => lastPage.nextCursor,
+		enabled: options.enabled,
+		placeholderData: options.enabled ? keepPreviousData : undefined,
 	});
 }
 

@@ -18,8 +18,7 @@ export function createScheduleRouter(scheduleService: ScheduleService) {
 		}),
 
 		listV1: os.listV1.handler(async ({ input: request, context }) => {
-			const { limit = 50, offset = 0, filters } = request;
-			return scheduleService.listSchedules(context.namespaceId, filters, limit, offset);
+			return scheduleService.listSchedules(context.namespaceId, request);
 		}),
 
 		pauseV1: os.pauseV1.handler(async ({ input: request, context }) => {

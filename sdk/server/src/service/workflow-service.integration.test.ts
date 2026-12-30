@@ -181,7 +181,33 @@ describe("workflow service", () => {
 					{ name: "reconcile-ledger", source: "user" },
 					{ name: "send-invoices", source: "user" },
 				],
-				total: 2,
+			});
+		}));
+
+	test("listWorkflows pages through the names, with no next cursor on a last page that is full", () =>
+		withHarness(async ({ context, repos }) => {
+			const service = createWorkflowService({ repos });
+			const namespaceId = context.namespaceId;
+			await createWorkflow(repos, { namespaceId, ...sendInvoicesWorkflow });
+			await createWorkflow(repos, { namespaceId, ...sendInvoicesWorkflowV2 });
+			await createWorkflow(repos, { namespaceId, ...reconcileLedgerWorkflow });
+			await createWorkflow(repos, { namespaceId, ...reconcileLedgerWorkflow, name: "archive-orders" as WorkflowName });
+			await createWorkflow(repos, { namespaceId, ...reconcileLedgerWorkflow, name: "ship-orders" as WorkflowName });
+
+			expect(await service.listWorkflows(context, { source: "user", limit: 2 })).toEqual({
+				workflows: [
+					{ name: "archive-orders", source: "user" },
+					{ name: "reconcile-ledger", source: "user" },
+				],
+				nextCursor: { name: "reconcile-ledger" },
+			});
+			expect(
+				await service.listWorkflows(context, { source: "user", limit: 2, cursor: { name: "reconcile-ledger" } })
+			).toEqual({
+				workflows: [
+					{ name: "send-invoices", source: "user" },
+					{ name: "ship-orders", source: "user" },
+				],
 			});
 		}));
 
@@ -195,7 +221,29 @@ describe("workflow service", () => {
 
 			expect(await service.listWorkflowVersions(context, { name: "send-invoices", source: "user" })).toEqual({
 				versions: [{ versionId: "2.0.0" }, { versionId: "1.0.0" }],
-				total: 2,
 			});
+		}));
+
+	test("listWorkflowVersions pages through the versions, with no next cursor on a last page that is full", () =>
+		withHarness(async ({ context, repos }) => {
+			const service = createWorkflowService({ repos });
+			const namespaceId = context.namespaceId;
+			const now = Date.now();
+			await withFakeClock(now, () => createWorkflow(repos, { namespaceId, ...sendInvoicesWorkflow }));
+			await withFakeClock(now + ONE_HOUR, () => createWorkflow(repos, { namespaceId, ...sendInvoicesWorkflowV2 }));
+			const newestVersion = await getWorkflowRow(repos, namespaceId, sendInvoicesWorkflowV2);
+
+			expect(await service.listWorkflowVersions(context, { name: "send-invoices", source: "user", limit: 1 })).toEqual({
+				versions: [{ versionId: "2.0.0" }],
+				nextCursor: { id: newestVersion.id },
+			});
+			expect(
+				await service.listWorkflowVersions(context, {
+					name: "send-invoices",
+					source: "user",
+					limit: 1,
+					cursor: { id: newestVersion.id },
+				})
+			).toEqual({ versions: [{ versionId: "1.0.0" }] });
 		}));
 });
