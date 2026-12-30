@@ -6,14 +6,23 @@ import type {
 } from "@aikirun/types/workflow/run";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
-import { edge, tint } from "../../constants/status-colors";
+import { StatusStrip } from "./StatusStrip";
+import { WORKFLOW_RUN_STATUS_COLORS } from "../../constants/status-colors";
+import { WORKFLOW_STATUS_CONFIG } from "../../constants/workflow-status";
 
-type FailedRunState = Extract<WorkflowRunRecord["state"], { status: "failed" }>;
+type RunFailureState = Extract<WorkflowRunRecord["state"], { status: "failed" | "awaiting_retry" }>;
 
 function shortId(id: string): string {
 	return id.length > 10 ? id.slice(-6) : id;
+}
+
+function formatRetryTime(timestampMs: number): string {
+	const date = new Date(timestampMs);
+	const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+	return date.toDateString() === new Date().toDateString()
+		? time
+		: `${date.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
 }
 
 export function describeChildFailure(childState: Extract<TerminalWorkflowRunState, { status: "failed" }>): string {
@@ -39,7 +48,7 @@ export function RunFailure({
 	childWorkflowRuns,
 	terminalChildWorkflowRunSignals,
 }: {
-	state: FailedRunState;
+	state: RunFailureState;
 	tasks: TaskInfo[];
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo>;
 	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>;
@@ -85,63 +94,36 @@ export function RunFailure({
 			return state satisfies never;
 	}
 
+	const color = WORKFLOW_RUN_STATUS_COLORS[state.status];
+
 	return (
-		<div
-			style={{
-				display: "flex",
-				alignItems: "flex-start",
-				gap: 10,
-				padding: "9px 14px",
-				background: tint("var(--accent-red)"),
-				border: `1px solid ${edge("var(--accent-red)")}`,
-				borderRadius: "var(--r-panel)",
-				marginBottom: 14,
-				minWidth: 0,
-				fontSize: 12.5,
-				lineHeight: "20px",
-			}}
-		>
-			<span aria-hidden="true" style={{ color: "var(--accent-red)", flexShrink: 0 }}>
-				✕
-			</span>
-			<div style={{ flex: "1 1 auto", minWidth: 0, color: "var(--t1)", overflowWrap: "anywhere" }}>
-				{subject}
-				{subject && message && ": "}
-				{message && <span style={{ color: "var(--accent-red)" }}>{message}</span>}
-				{stack && (
-					<details style={{ marginTop: 4 }}>
-						<summary style={{ cursor: "pointer", fontSize: 11, color: "var(--t3)" }}>Stack trace</summary>
-						<pre
-							style={{
-								fontFamily: "var(--mono)",
-								fontSize: 10.5,
-								color: "var(--t2)",
-								lineHeight: 1.5,
-								whiteSpace: "pre-wrap",
-								wordBreak: "break-word",
-								margin: "6px 0 0",
-							}}
-						>
-							{stack}
-						</pre>
-					</details>
-				)}
-			</div>
-			{link && (
-				<Link
-					to={link.to}
-					style={{
-						flexShrink: 0,
-						fontSize: 12,
-						fontWeight: 600,
-						color: "var(--accent-ink)",
-						textDecoration: "none",
-						whiteSpace: "nowrap",
-					}}
-				>
-					{link.label} →
-				</Link>
+		<StatusStrip color={color} glyph={WORKFLOW_STATUS_CONFIG[state.status].glyph} link={link}>
+			{subject}
+			{subject && message && ": "}
+			{message && <span style={{ color }}>{message}</span>}
+			{state.status === "awaiting_retry" && (
+				<div title={new Date(state.nextAttemptAt).toLocaleString()} style={{ fontSize: 11.5, color: "var(--t2)" }}>
+					Retries at {formatRetryTime(state.nextAttemptAt)}
+				</div>
 			)}
-		</div>
+			{stack && (
+				<details style={{ marginTop: 4 }}>
+					<summary style={{ cursor: "pointer", fontSize: 11, color: "var(--t3)" }}>Stack trace</summary>
+					<pre
+						style={{
+							fontFamily: "var(--mono)",
+							fontSize: 10.5,
+							color: "var(--t2)",
+							lineHeight: 1.5,
+							whiteSpace: "pre-wrap",
+							wordBreak: "break-word",
+							margin: "6px 0 0",
+						}}
+					>
+						{stack}
+					</pre>
+				</details>
+			)}
+		</StatusStrip>
 	);
 }

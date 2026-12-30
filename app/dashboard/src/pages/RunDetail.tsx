@@ -18,9 +18,11 @@ import { DataTab } from "../components/run-detail/DataTab";
 import { ExecutionTab } from "../components/run-detail/ExecutionTab";
 import { RunAttributes } from "../components/run-detail/RunAttributes";
 import { RunFailure } from "../components/run-detail/RunFailure";
+import { StatusStrip } from "../components/run-detail/StatusStrip";
 import { TimelineTab } from "../components/run-detail/TimelineTab";
 import { buildTimelineLookups } from "../components/run-detail/timeline-lookups";
 import { edge, TASK_STATUS_COLORS, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
+import { WORKFLOW_STATUS_CONFIG } from "../constants/workflow-status";
 import { getPreviousHistoryEntry } from "../hooks/previous-history-entry";
 
 const POLLING_INTERVAL_MS = 2000;
@@ -451,13 +453,22 @@ export function RunDetail() {
 					<CopyButton text={currentRun.id} />
 				</div>
 
-				{currentRun.state.status === "failed" && (
+				{(currentRun.state.status === "failed" || currentRun.state.status === "awaiting_retry") && (
 					<RunFailure
 						state={currentRun.state}
 						tasks={tasks}
 						childWorkflowRuns={childWorkflowRuns}
 						terminalChildWorkflowRunSignals={currentRun.terminalChildWorkflowRunSignals}
 					/>
+				)}
+				{currentRun.state.status === "cancelled" && currentRun.state.explanation && (
+					<StatusStrip
+						color={WORKFLOW_RUN_STATUS_COLORS.cancelled}
+						glyph={WORKFLOW_STATUS_CONFIG.cancelled.glyph}
+						link={undefined}
+					>
+						Cancelled: <span style={{ color: "var(--t2)" }}>{currentRun.state.explanation}</span>
+					</StatusStrip>
 				)}
 
 				{/* Metadata row */}
