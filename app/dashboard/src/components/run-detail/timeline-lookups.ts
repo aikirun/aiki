@@ -1,7 +1,5 @@
 import type {
 	ChildWorkflowRunInfo,
-	EventInfo,
-	EventWaitTimeout,
 	TerminalChildWorkflowRunSignal,
 	TerminalWorkflowRunStatus,
 	WorkflowRunStatus,
@@ -21,17 +19,13 @@ export interface TimelineLookups {
 	taskById: Map<string, TaskInfo>;
 	clientCodecApplied: boolean;
 	causeErrors: Map<number, string>;
-	scheduledContext: Map<
-		number,
-		{
-			eventData?: unknown;
-			eventDataName?: string;
-			eventTimedOut?: boolean;
-			childWorkflowStatus?: TerminalWorkflowRunStatus;
-			childWorkflowTimedOut?: boolean;
-			scheduledByChildWorkflowRunId?: string;
-		}
-	>;
+}
+
+export interface ScheduledContext {
+	eventDataName?: string;
+	eventTimedOut?: boolean;
+	childWorkflowStatus?: TerminalWorkflowRunStatus;
+	childWorkflowTimedOut?: boolean;
 }
 
 export interface FoldedRunTransition {
@@ -93,8 +87,6 @@ export function orderRows(tasks: TaskActivity[], children: ChildWorkflowRunInfo[
 	return rows.sort(compareRows);
 }
 
-export type ScheduledContext = NonNullable<ReturnType<TimelineLookups["scheduledContext"]["get"]>>;
-
 export function formatDuration(ms: number): string {
 	if (ms < 1_000) return `${ms}ms`;
 	if (ms < 60_000) return `${(ms / 1_000).toFixed(1)}s`;
@@ -104,7 +96,6 @@ export function formatDuration(ms: number): string {
 
 export function buildTimelineLookups(
 	transitions: Array<WorkflowRunStateTransition | TaskStateTransition>,
-	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>,
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo>,
 	terminalChildWorkflowRunSignals: Record<string, TerminalChildWorkflowRunSignal>,
 	taskById: Map<string, TaskInfo>,
@@ -234,33 +225,9 @@ export function buildTimelineLookups(
 				for (let j = i - 1; j >= 0; j--) {
 					const prev = transitions[j];
 					if (prev.type === "workflow_run" && prev.state.status === "awaiting_event") {
-						const eventName = prev.state.eventName;
-						context.eventDataName = eventName;
+						context.eventDataName = prev.state.eventName;
 						if (reason === "event_wait_timeout") {
 							context.eventTimedOut = true;
-							break;
-						}
-						// The event row carries the event data; it also classifies transitions written before the
-						// reason split, whose timed-out waits are labelled "event".
-						const nameEventsOrWaitTimeouts = eventsOrWaitTimeouts[eventName];
-						if (nameEventsOrWaitTimeouts && nameEventsOrWaitTimeouts.length > 0) {
-							let eventIndex = 0;
-							for (let k = 0; k < j; k++) {
-								const t2 = transitions[k];
-								if (
-									t2.type === "workflow_run" &&
-									t2.state.status === "awaiting_event" &&
-									t2.state.eventName === eventName
-								) {
-									eventIndex++;
-								}
-							}
-							const eventOrWaitTimeout = nameEventsOrWaitTimeouts[eventIndex];
-							if (eventOrWaitTimeout?.type === "event") {
-								context.eventData = eventOrWaitTimeout.data;
-							} else if (eventOrWaitTimeout?.type === "timeout") {
-								context.eventTimedOut = true;
-							}
 						}
 						break;
 					}
@@ -273,7 +240,6 @@ export function buildTimelineLookups(
 					const prev = transitions[j];
 					if (prev.type === "workflow_run" && prev.state.status === "awaiting_child_workflow") {
 						const childId = prev.state.childWorkflowRunId;
-						context.scheduledByChildWorkflowRunId = childId;
 						if (reason === "child_workflow_wait_timeout") {
 							context.childWorkflowTimedOut = true;
 							break;
@@ -313,6 +279,5 @@ export function buildTimelineLookups(
 		taskById,
 		clientCodecApplied,
 		causeErrors,
-		scheduledContext,
 	};
 }

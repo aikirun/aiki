@@ -61,7 +61,7 @@ describe("buildTimelineLookups", () => {
 		for (const child of children) {
 			childWorkflowRuns[child.id] = child;
 		}
-		return buildTimelineLookups(transitions, {}, childWorkflowRuns, {}, new Map(), false);
+		return buildTimelineLookups(transitions, childWorkflowRuns, {}, new Map(), false);
 	}
 
 	test("puts each child under the run transition at the revision it was started at", () => {
@@ -304,6 +304,23 @@ describe("buildTimelineLookups", () => {
 				[]
 			).wakeContextByRunTransitionId
 		).toEqual(new Map([["run-transition-3", { eventDataName: "confirmation", eventTimedOut: true }]]));
+	});
+
+	test("records no timeout on a wait that the row after it says its event ended", () => {
+		expect(
+			buildLookups(
+				[
+					runTransition(0, 1, 1_000, { status: "scheduled", scheduledAt: 0, reason: "new" }),
+					runTransition(1, 1, 1_007, { status: "queued", reason: "new" }),
+					runTransition(2, 1, 2_000, { status: "running" }),
+					runTransition(3, 1, 2_500, { status: "awaiting_event", eventName: "confirmation" }),
+					runTransition(4, 1, 4_500, { status: "scheduled", scheduledAt: 0, reason: "event" }),
+					runTransition(5, 1, 4_503, { status: "queued", reason: "event" }),
+					runTransition(6, 1, 5_000, { status: "running" }),
+				],
+				[]
+			).wakeContextByRunTransitionId
+		).toEqual(new Map([["run-transition-3", { eventDataName: "confirmation" }]]));
 	});
 });
 

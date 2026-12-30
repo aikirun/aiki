@@ -133,7 +133,7 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 						/>
 					))}
 				</>
-			)}{" "}
+			)}
 		</div>
 	);
 }
