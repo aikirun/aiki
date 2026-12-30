@@ -342,28 +342,27 @@ describe("claimPending", () => {
 			);
 		}));
 
-	test("claims the lowest ranks across every requested workflow and pool", () =>
+	test("takes turns between the requested workflows and pools", () =>
 		withHarness(async ({ context, repos }) => {
 			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
 				namespaceId: namespaceRequestContext.namespaceId,
 				workflowSource: "user",
 				workflowVersionId: "v1",
 			});
-			const inventoryEuRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-eu", rank: 1 });
-			const highestRankInventoryEuRow = rowFactory.build({
-				workflowName: "sync-inventory",
-				pool: "warehouse-eu",
-				rank: 5,
-			});
-			const inventoryUsRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-us", rank: 3 });
-			const ledgerEuRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-eu", rank: 4 });
-			const ledgerUsRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-us", rank: 2 });
+			const inventoryEuRowFactory = rowFactory.associations({ workflowName: "sync-inventory", pool: "warehouse-eu" });
+			const inventoryEuRankOneRow = inventoryEuRowFactory.build({ rank: 1 });
+			const inventoryEuRankTwoRow = inventoryEuRowFactory.build({ rank: 2 });
+			const inventoryEuRankThreeRow = inventoryEuRowFactory.build({ rank: 3 });
+			const inventoryUsRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-us", rank: 10 });
+			const ledgerEuRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-eu", rank: 20 });
+			const ledgerUsRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-us", rank: 30 });
 			await repos.workflowRunOutbox.createBatch(context, [
-				highestRankInventoryEuRow,
-				ledgerEuRow,
+				inventoryEuRankThreeRow,
+				inventoryEuRankTwoRow,
+				inventoryEuRankOneRow,
 				inventoryUsRow,
+				ledgerEuRow,
 				ledgerUsRow,
-				inventoryEuRow,
 			]);
 
 			const claimedRows = await repos.workflowRunOutbox.claimPending(
@@ -375,12 +374,52 @@ describe("claimPending", () => {
 					],
 					pools: ["warehouse-eu", "warehouse-us"],
 				},
-				3
+				5
 			);
 
 			expect(claimedRows.map((row) => row.workflowRunId).sort()).toEqual(
-				[inventoryEuRow.workflowRunId, ledgerUsRow.workflowRunId, inventoryUsRow.workflowRunId].sort()
+				[
+					inventoryEuRankOneRow.workflowRunId,
+					inventoryEuRankTwoRow.workflowRunId,
+					inventoryUsRow.workflowRunId,
+					ledgerEuRow.workflowRunId,
+					ledgerUsRow.workflowRunId,
+				].sort()
 			);
+		}));
+
+	test("claiming one run at a time reaches a workflow whose only run ranks behind another workflow's backlog", () =>
+		withHarness(async ({ context, repos }) => {
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowVersionId: "v1",
+				pool: null,
+			});
+			const inventoryRows = Array.from({ length: 50 }, (_, index) =>
+				rowFactory.build({ workflowName: "sync-inventory", rank: index + 1 })
+			);
+			const ledgerRow = rowFactory.build({ workflowName: "reconcile-ledger", rank: 1_000 });
+			await repos.workflowRunOutbox.createBatch(context, [ledgerRow, ...inventoryRows]);
+
+			// In rank order, all 50 claims would go to sync-inventory. The turns start at a random workflow, so the
+			// chance of all 50 missing the ledger row is 1 in 2^50.
+			const claimedRunIds: string[] = [];
+			for (let i = 0; i < 50; i++) {
+				const claimedRows = await repos.workflowRunOutbox.claimPending(
+					namespaceRequestContext.namespaceId,
+					{
+						workflows: [
+							{ source: "user", name: "sync-inventory", versionId: "v1" },
+							{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+						],
+					},
+					1
+				);
+				claimedRunIds.push(...claimedRows.map((row) => row.workflowRunId));
+			}
+
+			expect(claimedRunIds).toContain(ledgerRow.workflowRunId);
 		}));
 
 	test("a workflow and pool requested twice do not use up the limit", () =>

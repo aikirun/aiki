@@ -80,4 +80,6 @@ const handle = await orderWorkflowV1
 
 Priority is an integer from 0 (highest) to 9 (lowest), defaulting to 5. It follows the run through its whole life: a wakeup after a sleep, a retry, or an event resumption dispatches with the same priority as the original start. Child workflows inherit their parent's priority unless they set their own.
 
-Priority never moves a run ahead of its due time. A run due earlier always dispatches first, whatever the priorities — `delay` decides *when* a run becomes due, priority only breaks the tie among runs due at the same millisecond.
+Priority only decides between runs of the same workflow version and pool that are due at the same millisecond. If one of them is due earlier, it goes first, whatever its priority. To change when a run becomes due, use `delay`.
+
+A worker that runs several workflows takes turns between them, whatever the priority of their runs. That way, a workflow with many runs waiting doesn't hold up the others.
