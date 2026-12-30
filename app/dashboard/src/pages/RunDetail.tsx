@@ -1,4 +1,4 @@
-import type { ChildWorkflowRunInfo } from "@aikirun/types/workflow/run";
+import type { ChildWorkflowRunInfo, WorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { TASK_STATUSES, type TaskStatus } from "@aikirun/types/workflow/task";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,7 +25,17 @@ import { edge, TASK_STATUS_COLORS, tint, WORKFLOW_RUN_STATUS_COLORS } from "../c
 import { WORKFLOW_STATUS_CONFIG } from "../constants/workflow-status";
 import { getPreviousHistoryEntry } from "../hooks/previous-history-entry";
 
-const POLLING_INTERVAL_MS = 2000;
+// A queued or running run changes every few seconds. A waiting run changes only when something outside it
+// happens, such as its sleep ending or an event arriving.
+const ACTIVE_RUN_POLLING_INTERVAL_MS = 2000;
+const WAITING_RUN_POLLING_INTERVAL_MS = 10_000;
+
+function getPollingIntervalMs(status: WorkflowRunStatus): number | false {
+	if (isTerminalWorkflowRunStatus(status)) {
+		return false;
+	}
+	return status === "queued" || status === "running" ? ACTIVE_RUN_POLLING_INTERVAL_MS : WAITING_RUN_POLLING_INTERVAL_MS;
+}
 
 type TabId = "execution" | "timeline" | "data";
 
@@ -149,12 +159,12 @@ export function RunDetail() {
 		refetchInterval: (query) => {
 			const run = query.state.data?.run;
 			if (!run) return false;
-			return isTerminalWorkflowRunStatus(run.state.status) ? false : POLLING_INTERVAL_MS;
+			return getPollingIntervalMs(run.state.status);
 		},
 	});
 
 	const currentRun = runData?.run;
-	const isLive = currentRun ? !isTerminalWorkflowRunStatus(currentRun.state.status) : false;
+	const pollingIntervalMs = currentRun ? getPollingIntervalMs(currentRun.state.status) : false;
 
 	const {
 		data: transitionPages,
@@ -162,7 +172,7 @@ export function RunDetail() {
 		hasNextPage: hasOlderTransitions,
 		isFetchingNextPage: isLoadingOlderTransitions,
 		fetchNextPage: loadOlderTransitions,
-	} = useWorkflowRunTransitions(id || "", { refetchInterval: isLive ? POLLING_INTERVAL_MS : false });
+	} = useWorkflowRunTransitions(id || "", { refetchInterval: pollingIntervalMs });
 
 	// The pages arrive newest first, and the timeline groups transitions oldest first.
 	const transitions = useMemo(
@@ -544,11 +554,7 @@ export function RunDetail() {
 					)}
 				</div>
 
-				<RunAttributes
-					key={currentRun.id}
-					runId={currentRun.id}
-					refetchInterval={isLive ? POLLING_INTERVAL_MS : false}
-				/>
+				<RunAttributes key={currentRun.id} runId={currentRun.id} refetchInterval={pollingIntervalMs} />
 
 				{tasks.length > 0 && (
 					<div
