@@ -40,6 +40,7 @@ export const childWorkflowRunInfoFactory = Factory.define<ChildWorkflowRunInfo>(
 	name: "child-run",
 	versionId: "1.0.0",
 	inputHash: "hash",
+	createdAt: 0,
 	parentWorkflowRunRevision: 2,
 	parentWorkflowRunSequence: 3,
 }));

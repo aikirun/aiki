@@ -801,6 +801,7 @@ function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Rec
 			name: childWorkflow.name,
 			versionId: childWorkflow.versionId,
 			inputHash: childRun.inputHash,
+			createdAt: childRun.createdAt,
 			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision,
 			parentWorkflowRunSequence: childRun.parentWorkflowRunSequence,
 		};
