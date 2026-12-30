@@ -51,8 +51,7 @@ export function OrganizationSettings() {
 	const [orgData, setOrgData] = useState<FullOrganization | null>(null);
 	const [isLoading, setIsLoading] = useState(true);
 	const [state, setState] = useState<PageState>({ mode: "idle" });
-	const tabParam = searchParams.get("tab");
-	const [activeTab, setActiveTab] = useState<SettingsTab>(tabParam === "namespaces" ? "namespaces" : "members");
+	const activeTab: SettingsTab = searchParams.get("tab") === "namespaces" ? "namespaces" : "members";
 
 	// Handle query params for create flows
 	useEffect(() => {
@@ -67,7 +66,6 @@ export function OrganizationSettings() {
 				{ replace: true }
 			);
 		} else if (create === "namespace") {
-			setActiveTab("namespaces");
 			setState({ mode: "creating-namespace" });
 			setSearchParams(
 				(prev) => {
@@ -180,14 +178,13 @@ export function OrganizationSettings() {
 								key={tab}
 								type="button"
 								onClick={() => {
-									setActiveTab(tab);
-									setSearchParams(
-										(prev) => {
+									// Pushed, so that Back returns to the tab before.
+									if (tab !== activeTab) {
+										setSearchParams((prev) => {
 											prev.set("tab", tab);
 											return prev;
-										},
-										{ replace: true }
-									);
+										});
+									}
 									setState({ mode: "idle" });
 								}}
 								style={{
