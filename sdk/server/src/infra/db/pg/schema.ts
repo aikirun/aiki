@@ -152,7 +152,7 @@ export const schedule = pgTable(
 		uniqueIndex("uqidx_schedule_namespace_reference").on(table.namespaceId, table.referenceId),
 		index("idx_schedule_namespace_id").on(table.namespaceId, table.id),
 		index("idx_schedule_namespace_status_id").on(table.namespaceId, table.status, table.id),
-		index("idx_schedule_namespace_workflow").on(table.namespaceId, table.workflowId),
+		index("idx_schedule_namespace_workflow_id").on(table.namespaceId, table.workflowId, table.id),
 		// TODO: how to prevent certain namespaces from starving others
 		index("idx_schedule_due_active").on(table.nextRunAt, table.id).where(sql`${table.status} = 'active'`),
 		check(

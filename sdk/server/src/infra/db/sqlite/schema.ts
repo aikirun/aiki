@@ -142,7 +142,7 @@ export const schedule = sqliteTable(
 		uniqueIndex("uqidx_schedule_namespace_reference").on(table.namespaceId, table.referenceId),
 		index("idx_schedule_namespace_id").on(table.namespaceId, table.id),
 		index("idx_schedule_namespace_status_id").on(table.namespaceId, table.status, table.id),
-		index("idx_schedule_namespace_workflow").on(table.namespaceId, table.workflowId),
+		index("idx_schedule_namespace_workflow_id").on(table.namespaceId, table.workflowId, table.id),
 		index("idx_schedule_due_active").on(table.nextRunAt, table.id).where(sql`${table.status} = 'active'`),
 		check("chk_schedule_status", isOneOf(table.status, SCHEDULE_STATUSES)),
 		check("chk_schedule_type", isOneOf(table.type, SCHEDULE_TYPES)),

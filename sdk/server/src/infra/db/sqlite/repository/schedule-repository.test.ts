@@ -10,7 +10,7 @@ import { createSqliteHandle } from "../provider";
 
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../migration");
 
-test("listByFilters walks a namespace's schedules in id order from the cursor, with one status or none", async () => {
+test("listByFilters walks a namespace's schedules in id order from the cursor, with no filter, one status or one workflow", async () => {
 	const client = await openSqliteClient({ provider: "sqlite", path: ":memory:" });
 	try {
 		const transaction = await client.transaction();
@@ -35,6 +35,12 @@ test("listByFilters walks a namespace's schedules in id order from the cursor, w
 		await repository.listByFilters(namespaceId, {}, { limit: 50, cursor: { id: "schedule-1" } });
 		await repository.listByFilters(namespaceId, { status: "paused" }, { limit: 50 });
 		await repository.listByFilters(namespaceId, { status: "paused" }, { limit: 50, cursor: { id: "schedule-1" } });
+		await repository.listByFilters(namespaceId, { workflowId: "workflow-1" }, { limit: 50 });
+		await repository.listByFilters(
+			namespaceId,
+			{ workflowId: "workflow-1" },
+			{ limit: 50, cursor: { id: "schedule-1" } }
+		);
 
 		expect(plans).toEqual([
 			expect.stringMatching(/^SEARCH schedule USING INDEX idx_schedule_namespace_id \(namespace_id=\?\)\n/),
@@ -44,6 +50,12 @@ test("listByFilters walks a namespace's schedules in id order from the cursor, w
 			),
 			expect.stringMatching(
 				/^SEARCH schedule USING INDEX idx_schedule_namespace_status_id \(namespace_id=\? AND status=\? AND id>\?\)\n/
+			),
+			expect.stringMatching(
+				/^SEARCH schedule USING INDEX idx_schedule_namespace_workflow_id \(namespace_id=\? AND workflow_id=\?\)$/m
+			),
+			expect.stringMatching(
+				/^SEARCH schedule USING INDEX idx_schedule_namespace_workflow_id \(namespace_id=\? AND workflow_id=\? AND id>\?\)$/m
 			),
 		]);
 		for (const plan of plans) {

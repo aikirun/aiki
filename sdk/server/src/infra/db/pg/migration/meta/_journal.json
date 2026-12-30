@@ -421,6 +421,13 @@
 			"when": 1798609652570,
 			"tag": "0060_chubby_green_goblin",
 			"breakpoints": true
+		},
+		{
+			"idx": 61,
+			"version": "7",
+			"when": 1798616009477,
+			"tag": "0061_equal_natasha_romanoff",
+			"breakpoints": true
 		}
 	]
 }
