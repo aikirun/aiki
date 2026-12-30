@@ -20,6 +20,7 @@ import {
 	inputFocusProps,
 	inputStyle,
 	LIST_ROWS,
+	secondaryHover,
 	selectSurface,
 } from "../components/common/ui";
 import { WorkflowSearchInput } from "../components/runs/WorkflowSearchInput";
@@ -376,7 +377,7 @@ export function SchedulesList() {
 								fontFamily: "inherit",
 							}}
 						>
-							Clear
+							Clear filters
 						</button>
 					)}
 				</div>
@@ -391,6 +392,16 @@ export function SchedulesList() {
 					<p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.6, color: "var(--t3)" }}>
 						Clear a filter, or create a schedule to see it here.
 					</p>
+					{hasFilters && (
+						<button
+							type="button"
+							onClick={handleClearFilters}
+							style={{ ...btnSecondary(), marginTop: 18 }}
+							{...secondaryHover}
+						>
+							Clear filters
+						</button>
+					)}
 				</div>
 			) : (
 				<div className={LIST_ROWS} style={cardGrid}>
