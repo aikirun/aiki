@@ -1,8 +1,12 @@
 import type { ScheduleListRequestV1 } from "@aikirun/types/api/schedule";
 import type { WorkflowListRequestV1, WorkflowListVersionsRequestV1 } from "@aikirun/types/api/workflow";
-import type { WorkflowRunListRequestV1, WorkflowRunListTransitionsRequestV1 } from "@aikirun/types/api/workflow-run";
+import type {
+	WorkflowRunListRequestV1,
+	WorkflowRunListTransitionsRequestV1,
+	WorkflowRunTransitionListCursor,
+} from "@aikirun/types/api/workflow-run";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { namespaceAuthedClient, organizationAuthedClient } from "./client";
 
@@ -73,14 +77,24 @@ export function useTask(task: TaskInfo) {
 	});
 }
 
-export function useWorkflowRunTransitions(
-	id: string,
-	params: Omit<WorkflowRunListTransitionsRequestV1, "id"> = {},
-	options?: { refetchInterval?: number | false }
-) {
-	return useQuery({
-		queryKey: ["workflow-run-transitions", id, params],
-		queryFn: () => namespaceAuthedClient.workflowRun.listTransitionsV1({ id, ...params }),
+const TRANSITION_PAGE_SIZE = 50;
+
+export function useWorkflowRunTransitions(id: string, options?: { refetchInterval?: number | false }) {
+	return useInfiniteQuery({
+		queryKey: ["workflow-run-transitions", id],
+		queryFn: ({ pageParam }: { pageParam: WorkflowRunTransitionListCursor | undefined }) => {
+			const request: WorkflowRunListTransitionsRequestV1 = {
+				id,
+				limit: TRANSITION_PAGE_SIZE,
+				sort: { order: "desc" },
+			};
+			if (pageParam) {
+				request.cursor = pageParam;
+			}
+			return namespaceAuthedClient.workflowRun.listTransitionsV1(request);
+		},
+		initialPageParam: undefined,
+		getNextPageParam: (lastPage) => lastPage.nextCursor,
 		enabled: !!id,
 		refetchInterval: options?.refetchInterval,
 	});

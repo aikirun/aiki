@@ -1,4 +1,5 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { useLayoutEffect, useRef } from "react";
+import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 
 import { Sidebar } from "./Sidebar";
 import { useAuth } from "../../auth/AuthProvider";
@@ -26,15 +27,79 @@ function NoNamespaceAccess() {
 	);
 }
 
+// The page scrolls inside <main>, not the window, so the browser has no position of its own to restore.
+const scrollTopByLocationKey = new Map<string, number>();
+const RESTORE_WAIT_MS = 5_000;
+const USER_INPUT_EVENTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
 export function AppShell() {
 	const { activeNamespace } = useAuth();
 	const location = useLocation();
+	const navigationType = useNavigationType();
 	const isSettingsRoute = location.pathname.startsWith("/settings");
+	const mainRef = useRef<HTMLElement>(null);
+	const pathnameRef = useRef(location.pathname);
+
+	useLayoutEffect(() => {
+		const main = mainRef.current;
+		if (!main) {
+			return;
+		}
+		const isNewPage = pathnameRef.current !== location.pathname;
+		pathnameRef.current = location.pathname;
+
+		const saveScrollTop = () => {
+			scrollTopByLocationKey.set(location.key, main.scrollTop);
+		};
+		main.addEventListener("scroll", saveScrollTop, { passive: true });
+
+		const savedScrollTop = navigationType === "POP" ? scrollTopByLocationKey.get(location.key) : undefined;
+		if (savedScrollTop === undefined) {
+			if (isNewPage) {
+				main.scrollTop = 0;
+			}
+			return () => {
+				main.removeEventListener("scroll", saveScrollTop);
+			};
+		}
+
+		// The page may still be loading, so the position is applied again each time it grows.
+		const resizeObserver = new ResizeObserver(applySavedScrollTop);
+		const timeoutId = setTimeout(stopRestoring, RESTORE_WAIT_MS);
+		function applySavedScrollTop() {
+			if (!main || savedScrollTop === undefined) {
+				return;
+			}
+			main.scrollTop = savedScrollTop;
+			if (Math.abs(main.scrollTop - savedScrollTop) < 1) {
+				stopRestoring();
+			}
+		}
+		function stopRestoring() {
+			resizeObserver.disconnect();
+			clearTimeout(timeoutId);
+			for (const eventName of USER_INPUT_EVENTS) {
+				main?.removeEventListener(eventName, stopRestoring);
+			}
+		}
+		for (const eventName of USER_INPUT_EVENTS) {
+			main.addEventListener(eventName, stopRestoring, { passive: true });
+		}
+		if (main.firstElementChild) {
+			resizeObserver.observe(main.firstElementChild);
+		}
+		applySavedScrollTop();
+
+		return () => {
+			main.removeEventListener("scroll", saveScrollTop);
+			stopRestoring();
+		};
+	}, [location.key, location.pathname, navigationType]);
 
 	return (
 		<div style={{ display: "flex", height: "100vh", overflow: "hidden", background: "var(--bg)" }}>
 			<Sidebar />
-			<main className="app-canvas" style={{ flex: 1, overflowY: "auto" }}>
+			<main ref={mainRef} className="app-canvas" style={{ flex: 1, overflowY: "auto" }}>
 				{activeNamespace || isSettingsRoute ? (
 					<div style={{ maxWidth: 780, margin: "0 auto", padding: "28px var(--pad-page) 64px" }}>
 						<Outlet />

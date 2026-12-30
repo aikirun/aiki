@@ -7,24 +7,22 @@ interface DataTabProps {
 }
 
 export function DataTab({ run }: DataTabProps) {
-	const isCompleted = run.state.status === "completed";
-	const isFailed = run.state.status === "failed";
-
-	const stateTone = isCompleted ? "var(--on-code-green)" : isFailed ? "var(--on-code-red)" : undefined;
-
 	const inputJson = run.input !== undefined ? JSON.stringify(run.input, null, 2) : "void";
-	const stateJson = JSON.stringify(run.state, null, 2);
 	const optionsJson = run.options ? JSON.stringify(run.options, null, 2) : undefined;
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-			{/* Input — always shown, "void" when absent */}
-			<DataBlock label="Input" text={inputJson} />
+			<DataBlock label="Input" text={inputJson} encoded={run.clientCodecApplied || run.definitionInputCodecApplied} />
 
-			{/* Output (completed) or State (all other statuses) */}
-			<DataBlock label={isCompleted ? "Output" : "State"} text={stateJson} tone={stateTone} />
+			{run.state.status === "completed" && (
+				<DataBlock
+					label="Output"
+					text={run.state.output !== undefined ? JSON.stringify(run.state.output, null, 2) : "void"}
+					tone="var(--on-code-green)"
+					encoded={run.clientCodecApplied || run.state.definitionOutputCodecApplied}
+				/>
+			)}
 
-			{/* Options — only if present */}
 			{optionsJson && <DataBlock label="Options" text={optionsJson} />}
 		</div>
 	);

@@ -11,7 +11,7 @@ const unreliableTask = task({
 	async handler() {
 		tasAttempts++;
 		if (tasAttempts <= 2) {
-			throw new Error(`Failed (attempt ${tasAttempts})`);
+			throw new Error("Upstream service returned 503");
 		}
 		tasAttempts = 0;
 		return { ok: true };
@@ -25,7 +25,7 @@ export const retryUntilSuccessV1 = workflow({ name: "retry-until-success" }).v("
 	async handler(run) {
 		workflowAttempts++;
 		if (workflowAttempts <= 1) {
-			throw new Error(`Workflow (attempt ${workflowAttempts})`);
+			throw new Error("Order total did not match the cart");
 		}
 		await unreliableTask.start(run);
 	},

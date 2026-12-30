@@ -1,15 +1,38 @@
+import type { ChildWorkflowRunInfo } from "@aikirun/types/workflow/run";
 import type { TaskStateTransition, WorkflowRunStateTransition } from "@aikirun/types/workflow/state-transition";
+import type { CSSProperties, ReactNode } from "react";
+import { Fragment } from "react";
 import { Link } from "react-router-dom";
 
-import { formatDuration, type ScheduledContext, type TimelineLookups } from "./timeline-lookups";
-import { edge, TASK_STATUS_COLORS, WORKFLOW_RUN_STATUS_COLORS } from "../../constants/status-colors";
+import { TaskDetail } from "./TaskDetail";
+import {
+	type FoldedRunTransition,
+	formatDuration,
+	orderRows,
+	type RunStateTiming,
+	type ScheduledContext,
+	type TaskActivity,
+	type TimelineLookups,
+} from "./timeline-lookups";
+import {
+	edge,
+	TASK_STATUS_COLORS,
+	TASK_STATUS_GLYPHS,
+	tint,
+	WORKFLOW_RUN_STATUS_COLORS,
+} from "../../constants/status-colors";
 import { WORKFLOW_STATUS_CONFIG } from "../../constants/workflow-status";
-import { card, eyebrow } from "../common/ui";
+import { useHistoryEntryOpenState } from "../../hooks/use-history-entry-open-state";
+import { SpinnerIcon } from "../common/Icons";
+import { btnSecondary, card, chipStatus, eyebrow, secondaryHover } from "../common/ui";
 
 interface TimelineTabProps {
 	transitions: Array<WorkflowRunStateTransition | TaskStateTransition>;
 	isLoading: boolean;
 	lookups?: TimelineLookups;
+	hasOlderTransitions: boolean;
+	isLoadingOlderTransitions: boolean;
+	onLoadOlderTransitions: () => void;
 }
 
 function shortId(id: string): string {
@@ -42,7 +65,7 @@ function isSameDay(a: number, b: number): boolean {
 }
 
 interface Attempt {
-	number: number;
+	number: number | undefined;
 	transitions: Array<WorkflowRunStateTransition | TaskStateTransition>;
 	indexOffset: number;
 }
@@ -58,7 +81,8 @@ function groupIntoAttempts(transitions: Array<WorkflowRunStateTransition | TaskS
 		const startsNewAttempt = !last || (t.type === "workflow_run" && t.attempt !== last.number);
 
 		if (startsNewAttempt) {
-			attempts.push({ number: t.attempt, transitions: [t], indexOffset: i });
+			// Task transitions loaded before any run transition belong to a run transition on an older page.
+			attempts.push({ number: t.type === "workflow_run" ? t.attempt : undefined, transitions: [t], indexOffset: i });
 		} else {
 			last.transitions.push(t);
 		}
@@ -67,7 +91,14 @@ function groupIntoAttempts(transitions: Array<WorkflowRunStateTransition | TaskS
 	return attempts;
 }
 
-export function TimelineTab({ transitions, isLoading, lookups }: TimelineTabProps) {
+export function TimelineTab({
+	transitions,
+	isLoading,
+	lookups,
+	hasOlderTransitions,
+	isLoadingOlderTransitions,
+	onLoadOlderTransitions,
+}: TimelineTabProps) {
 	if (isLoading) return <TimelineSkeleton />;
 
 	if (transitions.length === 0) {
@@ -79,18 +110,54 @@ export function TimelineTab({ transitions, isLoading, lookups }: TimelineTabProp
 	}
 
 	const attempts = groupIntoAttempts(transitions);
-	const latestAttemptNumber = attempts[attempts.length - 1]?.number ?? 0;
+	const latestAttempt = attempts[attempts.length - 1];
+
+	let lastRunTransitionId: string | undefined;
+	let lastEntryWithRowsId: string | undefined;
+	for (const transition of transitions) {
+		if (transition.type === "workflow_run") {
+			lastRunTransitionId = transition.id;
+			if (lookups?.childrenByRunTransitionId.has(transition.id)) {
+				lastEntryWithRowsId = transition.id;
+			}
+		} else {
+			lastEntryWithRowsId = lastRunTransitionId;
+		}
+	}
 
 	return (
 		<div>
-			{attempts.map((attempt) => (
-				<AttemptGroup
-					key={attempt.number}
-					attempt={attempt}
-					isLatest={attempt.number === latestAttemptNumber}
-					lookups={lookups}
-				/>
-			))}
+			{attempts
+				.slice()
+				.reverse()
+				.map((attempt) => (
+					<AttemptGroup
+						key={attempt.number ?? "earlier"}
+						attempt={attempt}
+						isLatest={attempt === latestAttempt}
+						lastEntryWithRowsId={lastEntryWithRowsId}
+						lookups={lookups}
+					/>
+				))}
+			{hasOlderTransitions && (
+				<div style={{ display: "flex", justifyContent: "center" }}>
+					<button
+						type="button"
+						onClick={onLoadOlderTransitions}
+						disabled={isLoadingOlderTransitions}
+						style={{
+							...btnSecondary(),
+							fontSize: 12,
+							padding: "5px 12px",
+							cursor: isLoadingOlderTransitions ? "not-allowed" : "pointer",
+						}}
+						{...secondaryHover}
+					>
+						{isLoadingOlderTransitions && <SpinnerIcon />}
+						Load more
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -98,10 +165,12 @@ export function TimelineTab({ transitions, isLoading, lookups }: TimelineTabProp
 function AttemptGroup({
 	attempt,
 	isLatest,
+	lastEntryWithRowsId,
 	lookups,
 }: {
 	attempt: Attempt;
 	isLatest: boolean;
+	lastEntryWithRowsId: string | undefined;
 	lookups?: TimelineLookups;
 }) {
 	const times = attempt.transitions.map((t) => t.createdAt);
@@ -112,13 +181,21 @@ function AttemptGroup({
 	const spansDays = !isSameDay(first, last);
 	const stamp = (ts: number) => (spansDays ? `${fmtShortDate(ts)} ${fmtTime(ts)}` : fmtTime(ts));
 	const timeRange = times.length > 1 ? `${stamp(first)} – ${stamp(last)}` : stamp(first);
+	const entries: TimelineEntry[] = [];
+	for (const entry of groupIntoEntries(attempt).reverse()) {
+		if (entry.type === "run_state" && lookups?.foldedRunTransitionIds.has(entry.id)) {
+			continue;
+		}
+		const folded = lookups?.foldedTransitionByRunTransitionId.get(entry.id);
+		entries.push(folded ? { ...entry, lastAt: Math.max(entry.lastAt, folded.transition.createdAt) } : entry);
+	}
 
 	return (
 		<div style={{ marginBottom: 16 }}>
 			{/* Attempt header */}
 			<div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
 				<span style={{ ...eyebrow(isLatest ? "var(--accent-ink)" : "var(--t3)"), whiteSpace: "nowrap" }}>
-					Attempt {attempt.number}
+					{attempt.number === undefined ? "Earlier" : `Attempt ${attempt.number}`}
 				</span>
 				<div style={{ flex: 1, height: 1, background: "var(--b0)" }} />
 				<span
@@ -142,18 +219,94 @@ function AttemptGroup({
 						background: "var(--b0)",
 					}}
 				/>
-				{attempt.transitions.map((t, i) => {
-					const previous = attempt.transitions[i - 1];
+				{entries.map((entry, i) => {
+					const newerEntry = entries[i - 1];
 					return (
-						<div key={t.id}>
-							{previous && !isSameDay(previous.createdAt, t.createdAt) && <DaySeparator ts={t.createdAt} />}
-							<TimelineItem transition={t} globalIndex={attempt.indexOffset + i} lookups={lookups} />
+						<div key={entry.id}>
+							{newerEntry && !isSameDay(entry.lastAt, newerEntry.firstAt) && <DaySeparator ts={entry.lastAt} />}
+							{entry.type === "run_state" ? (
+								<RunStateEntry
+									entry={entry}
+									initiallyOpen={
+										entry.id === lastEntryWithRowsId ||
+										entry.tasks.some((taskActivity) => taskActivity.last.taskState.status !== "completed")
+									}
+									lookups={lookups}
+								/>
+							) : (
+								<TasksEntry tasks={entry.tasks} lookups={lookups} />
+							)}
 						</div>
 					);
 				})}
 			</div>
 		</div>
 	);
+}
+
+type TimelineEntry =
+	| {
+			type: "run_state";
+			id: string;
+			transition: WorkflowRunStateTransition;
+			globalIndex: number;
+			tasks: TaskActivity[];
+			firstAt: number;
+			lastAt: number;
+	  }
+	| { type: "tasks"; id: string; tasks: TaskActivity[]; firstAt: number; lastAt: number };
+
+// The server sorts each task transition right after the run transition it was recorded under.
+function groupIntoEntries(attempt: Attempt): TimelineEntry[] {
+	const entries: TimelineEntry[] = [];
+	let taskActivityById = new Map<string, TaskActivity>();
+
+	for (let i = 0; i < attempt.transitions.length; i++) {
+		const transition = attempt.transitions[i];
+		if (transition.type === "workflow_run") {
+			entries.push({
+				type: "run_state",
+				id: transition.id,
+				transition,
+				globalIndex: attempt.indexOffset + i,
+				tasks: [],
+				firstAt: transition.createdAt,
+				lastAt: transition.createdAt,
+			});
+			taskActivityById = new Map();
+			continue;
+		}
+
+		let entry = entries[entries.length - 1];
+		if (!entry) {
+			entry = {
+				type: "tasks",
+				id: transition.id,
+				tasks: [],
+				firstAt: transition.createdAt,
+				lastAt: transition.createdAt,
+			};
+			entries.push(entry);
+		}
+		entry.lastAt = Math.max(entry.lastAt, transition.createdAt);
+
+		const taskActivity = taskActivityById.get(transition.taskId);
+		if (taskActivity) {
+			taskActivity.transitions.push(transition);
+			taskActivity.last = transition;
+		} else {
+			const newTaskActivity = {
+				taskId: transition.taskId,
+				first: transition,
+				last: transition,
+				transitions: [transition],
+			};
+			taskActivityById.set(transition.taskId, newTaskActivity);
+			entry.tasks.push(newTaskActivity);
+		}
+	}
+
+	return entries;
 }
 
 const contextStyle: React.CSSProperties = {
@@ -168,160 +321,604 @@ const inlineLinkStyle: React.CSSProperties = {
 	borderBottom: "1px dashed currentColor",
 };
 
-function ChildWorkflowLink({ id, children }: { id: string; children: React.ReactNode }) {
+const rowNameStyle: CSSProperties = {
+	...inlineLinkStyle,
+	fontFamily: "var(--mono)",
+	fontSize: 11.5,
+	fontWeight: 500,
+	color: "var(--t1)",
+	minWidth: 0,
+	overflow: "hidden",
+	textOverflow: "ellipsis",
+	whiteSpace: "nowrap",
+};
+
+function childName(lookups: TimelineLookups | undefined, id: string): string {
+	return lookups?.childWorkflowById.get(id)?.name ?? shortId(id);
+}
+
+interface ChildWake {
+	glyph: string;
+	label: string;
+	color: string;
+}
+
+function describeChildWake(scheduledContext: ScheduledContext): ChildWake | undefined {
+	if (scheduledContext.childWorkflowTimedOut) {
+		return { glyph: "◷", label: "timed out", color: "var(--accent-orange)" };
+	}
+	if (scheduledContext.childWorkflowStatus === undefined) {
+		return undefined;
+	}
+	const config = WORKFLOW_STATUS_CONFIG[scheduledContext.childWorkflowStatus];
+	return { glyph: config.glyph, label: scheduledContext.childWorkflowStatus, color: config.color };
+}
+
+function ChildChip({ id, name, wake }: { id: string; name: string; wake: ChildWake | undefined }) {
 	return (
-		<Link to={`/runs/${id}`} style={{ ...inlineLinkStyle, color: "inherit" }}>
-			{children}
+		<Link
+			to={`/runs/${id}`}
+			className="child-chip"
+			title={`Child run ${id}`}
+			style={{
+				position: "relative",
+				zIndex: 1,
+				display: "inline-flex",
+				alignItems: "center",
+				gap: 6,
+				marginLeft: 8,
+				padding: "0 7px",
+				lineHeight: "16px",
+				verticalAlign: "top",
+				border: "1px solid var(--b1)",
+				borderRadius: "var(--r-chip)",
+				fontFamily: "var(--mono)",
+				fontSize: 11,
+				color: "var(--t1)",
+				textDecoration: "none",
+				whiteSpace: "nowrap",
+			}}
+		>
+			<span style={{ color: "var(--t3)" }}>↳</span>
+			{name}
+			{wake && (
+				<span style={{ color: wake.color }}>
+					{wake.glyph} {wake.label}
+				</span>
+			)}
 		</Link>
 	);
 }
 
-function ScheduledContextInfo({ ctx, color }: { ctx: ScheduledContext; color: string }) {
-	const parts: React.ReactNode[] = [];
-
-	if (ctx.actualSleepDuration) {
-		parts.push(
-			<span key="sleep" style={{ ...contextStyle, color }}>
-				slept {ctx.actualSleepDuration}
-			</span>
-		);
+function FailureCause({
+	state,
+	causeError,
+	lookups,
+	color,
+}: {
+	state: Extract<WorkflowRunStateTransition["state"], { status: "awaiting_retry" | "failed" }>;
+	causeError: string | undefined;
+	lookups: TimelineLookups | undefined;
+	color: string;
+}) {
+	let subject: ReactNode;
+	let message: string | undefined;
+	switch (state.cause) {
+		case "task":
+			subject = (
+				<>
+					Task{" "}
+					<span style={{ fontFamily: "var(--mono)", fontSize: 11.5 }}>
+						{lookups?.taskById.get(state.taskId)?.name ?? shortId(state.taskId)}
+					</span>{" "}
+					failed
+				</>
+			);
+			message = causeError;
+			break;
+		case "child_workflow":
+			subject = (
+				<>
+					Child workflow{" "}
+					<span style={{ fontFamily: "var(--mono)", fontSize: 11.5 }}>
+						{childName(lookups, state.childWorkflowRunId)}
+					</span>{" "}
+					failed
+				</>
+			);
+			message = causeError;
+			break;
+		case "self":
+			message = state.error.message || "Unknown error";
+			break;
+		default:
+			return state satisfies never;
 	}
 
-	if (ctx.eventDataName) {
-		const outcome = ctx.eventTimedOut ? "timed out" : "received";
-		parts.push(
-			<span key="event" style={{ ...contextStyle, color }}>
-				{ctx.eventDataName} ({outcome})
-			</span>
-		);
+	return (
+		<span style={{ overflowWrap: "anywhere" }}>
+			<RowSeparator />
+			{subject && <span style={{ color: "var(--t2)" }}>{subject}</span>}
+			{subject && message && <span style={{ color: "var(--t2)" }}>: </span>}
+			{message && <span style={{ color }}>{message}</span>}
+		</span>
+	);
+}
+
+function describeTiming(timing: RunStateTiming): string[] {
+	switch (timing.type) {
+		case "ran":
+			return [`ran ${formatDuration(timing.ranMs)}`];
+		case "waited":
+			return [`waited ${formatDuration(timing.waitedMs)}`];
+		case "scheduled": {
+			const queuedAfter = `queued after ${formatDuration(timing.queuedAfterMs)}`;
+			return timing.queueMs === undefined ? [queuedAfter] : [queuedAfter, `${formatDuration(timing.queueMs)} in queue`];
+		}
+		case "queued":
+			return [`${formatDuration(timing.queueMs)} in queue`];
+		default:
+			return timing satisfies never;
+	}
+}
+
+function RowSeparator() {
+	return <span style={{ margin: "0 5px", color: "var(--t2)", fontWeight: 700 }}>·</span>;
+}
+
+function RunStateLabel({
+	transition,
+	globalIndex,
+	wakeContext,
+	lookups,
+}: {
+	transition: WorkflowRunStateTransition;
+	globalIndex: number;
+	wakeContext: ScheduledContext | undefined;
+	lookups?: TimelineLookups;
+}) {
+	const { status } = transition.state;
+	const config = WORKFLOW_STATUS_CONFIG[status];
+	const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
+
+	let reason: string | undefined;
+	if (transition.state.status === "scheduled" || transition.state.status === "queued") {
+		reason = transition.state.reason;
 	}
 
-	if (ctx.scheduledByChildWorkflowRunId) {
-		const outcome = ctx.childWorkflowTimedOut ? "timed out" : (ctx.childWorkflowStatus ?? "resolved");
-		parts.push(
-			<span key="child" style={{ ...contextStyle, color: "var(--accent-purple)" }}>
-				child{" "}
-				<ChildWorkflowLink id={ctx.scheduledByChildWorkflowRunId}>
-					{shortId(ctx.scheduledByChildWorkflowRunId)}
-				</ChildWorkflowLink>{" "}
+	// Inline context for specific statuses
+	let inlineContext: React.ReactNode = null;
+
+	if (transition.state.status === "sleeping") {
+		inlineContext = (
+			<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>
+				{formatDuration(transition.state.durationMs)}
+			</span>
+		);
+	} else if (transition.state.status === "awaiting_event") {
+		let outcome = "";
+		if (wakeContext?.eventTimedOut) {
+			outcome = " (timed out)";
+		} else if (wakeContext?.eventDataName) {
+			outcome = " (received)";
+		}
+		inlineContext = (
+			<span style={{ ...contextStyle, color: "var(--accent-pink)" }}>
+				{transition.state.eventName}
 				{outcome}
 			</span>
 		);
+	} else if (transition.state.status === "awaiting_child_workflow") {
+		const childId = transition.state.childWorkflowRunId;
+		inlineContext = (
+			<ChildChip
+				id={childId}
+				name={childName(lookups, childId)}
+				wake={wakeContext ? describeChildWake(wakeContext) : undefined}
+			/>
+		);
+	} else if (transition.state.status === "awaiting_retry" || transition.state.status === "failed") {
+		inlineContext = (
+			<FailureCause
+				state={transition.state}
+				causeError={lookups?.causeErrors.get(globalIndex)}
+				lookups={lookups}
+				color={color}
+			/>
+		);
 	}
 
-	if (parts.length === 0) return null;
-	return <>{parts}</>;
+	return (
+		<span>
+			<span style={{ fontWeight: 500, color: "var(--t1)" }}>{config?.label ?? status}</span>
+			{reason && <span style={{ ...contextStyle, color }}>{reason}</span>}
+			{inlineContext}
+		</span>
+	);
 }
 
-function TimelineItem({
-	transition,
-	globalIndex,
+function RunStateEntry({
+	entry,
+	initiallyOpen,
 	lookups,
 }: {
-	transition: WorkflowRunStateTransition | TaskStateTransition;
-	globalIndex: number;
+	entry: Extract<TimelineEntry, { type: "run_state" }>;
+	initiallyOpen: boolean;
 	lookups?: TimelineLookups;
 }) {
-	if (transition.type === "workflow_run") {
-		const { status } = transition.state;
-		const config = WORKFLOW_STATUS_CONFIG[status];
-		const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
-		const isRunning = status === "running";
-
-		let reason: string | undefined;
-		if (transition.state.status === "scheduled" || transition.state.status === "queued") {
-			reason = transition.state.reason;
-		}
-
-		// Inline context for specific statuses
-		let inlineContext: React.ReactNode = null;
-
-		if (transition.state.status === "sleeping") {
-			inlineContext = (
-				<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>
-					{formatDuration(transition.state.durationMs)}
-				</span>
-			);
-		} else if (transition.state.status === "awaiting_event") {
-			inlineContext = (
-				<span style={{ ...contextStyle, color: "var(--accent-pink)" }}>{transition.state.eventName}</span>
-			);
-		} else if (transition.state.status === "awaiting_child_workflow") {
-			const childId = transition.state.childWorkflowRunId;
-			inlineContext = (
-				<span style={{ ...contextStyle, color: "var(--accent-purple)" }}>
-					child <ChildWorkflowLink id={childId}>{shortId(childId)}</ChildWorkflowLink>
-				</span>
-			);
-		} else if (
-			(transition.state.status === "scheduled" || transition.state.status === "queued") &&
-			lookups?.scheduledContext
-		) {
-			const ctx = lookups.scheduledContext.get(globalIndex);
-			if (ctx) {
-				inlineContext = <ScheduledContextInfo ctx={ctx} color={color} />;
-			}
-		}
-
-		return (
-			<div style={{ position: "relative", marginBottom: 6 }}>
-				<Dot color={color} isRunning={isRunning} />
-				<Card
-					time={fmtTime(transition.createdAt)}
-					fullTime={fmtFull(transition.createdAt)}
-					content={
-						<span>
-							<span style={{ fontWeight: 500, color: "var(--t1)" }}>{config?.label ?? status}</span>
-							{reason && <span style={{ color: "var(--t3)", fontWeight: 400 }}> · {reason}</span>}
-							{inlineContext}
-						</span>
-					}
-				/>
-			</div>
-		);
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`run-state-rows:${entry.transition.id}`, initiallyOpen);
+	const [isFoldedOpen, setIsFoldedOpen] = useHistoryEntryOpenState(`run-state-folded:${entry.transition.id}`, false);
+	const { transition, tasks } = entry;
+	const folded = lookups?.foldedTransitionByRunTransitionId.get(transition.id);
+	const wakeContext = lookups?.wakeContextByRunTransitionId.get(transition.id);
+	const timing = lookups?.timingByRunTransitionId.get(transition.id);
+	const { status } = transition.state;
+	const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
+	const children = lookups?.childrenByRunTransitionId.get(transition.id) ?? [];
+	const rows = orderRows(tasks, children);
+	const hasRows = rows.length > 0;
+	const rowCounts: string[] = [];
+	if (tasks.length > 0) {
+		rowCounts.push(`${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`);
+	}
+	if (children.length > 0) {
+		rowCounts.push(`${children.length} ${children.length === 1 ? "child run" : "child runs"}`);
 	}
 
-	if (transition.type === "task") {
-		const { status } = transition.taskState;
-		const color = TASK_STATUS_COLORS[status] ?? "var(--t3)";
-		const taskId = transition.taskId;
-
-		const taskName = lookups?.taskById.get(taskId)?.name;
-
-		const attempts =
-			transition.taskState.status === "running" ||
-			transition.taskState.status === "awaiting_retry" ||
-			transition.taskState.status === "completed" ||
-			transition.taskState.status === "failed"
-				? transition.attempt
-				: undefined;
-
-		return (
-			<div style={{ position: "relative", marginBottom: 6 }}>
-				<Dot color={color} isRunning={status === "running"} />
-				<Card
-					time={fmtTime(transition.createdAt)}
-					fullTime={fmtFull(transition.createdAt)}
-					content={
-						<span>
-							<Link
-								to="?tab=execution"
-								style={{ ...inlineLinkStyle, fontFamily: "var(--mono)", color: "var(--t3)", fontSize: 10 }}
-							>
-								{taskName ?? shortId(taskId)}
-							</Link>{" "}
-							<span style={{ color, fontWeight: 500 }}>{status}</span>
-							{attempts !== undefined && attempts > 1 && (
-								<span style={{ color: "var(--t3)", marginLeft: 4 }}>×{attempts}</span>
-							)}
-						</span>
-					}
-				/>
+	return (
+		<div style={{ position: "relative" }}>
+			<Dot color={color} isRunning={status === "running"} />
+			<div
+				className={hasRows || folded ? "fold-row" : undefined}
+				style={{
+					position: "relative",
+					padding: "7px 10px",
+					borderRadius: "var(--r-chip)",
+					display: "flex",
+					alignItems: "center",
+					gap: 8,
+					cursor: hasRows || folded ? "pointer" : "default",
+				}}
+			>
+				<span style={{ fontSize: 12, minWidth: 0 }}>
+					<RunStateLabel
+						transition={transition}
+						globalIndex={entry.globalIndex}
+						wakeContext={wakeContext}
+						lookups={lookups}
+					/>
+					{timing &&
+						describeTiming(timing).map((part) => (
+							<Fragment key={part}>
+								<RowSeparator />
+								<span style={{ color: "var(--t3)" }}>{part}</span>
+							</Fragment>
+						))}
+				</span>
+				{hasRows && (
+					<button
+						type="button"
+						className="row-target fold-chip"
+						aria-expanded={isOpen}
+						onClick={() => setIsOpen(!isOpen)}
+						style={{
+							display: "inline-flex",
+							alignItems: "center",
+							gap: 3,
+							border: "1px solid var(--b1)",
+							borderRadius: "var(--r-chip)",
+							padding: "0 5px 0 8px",
+							lineHeight: "16px",
+							cursor: "pointer",
+							fontFamily: "inherit",
+							fontSize: 11.5,
+							whiteSpace: "nowrap",
+						}}
+					>
+						{rowCounts.join(" · ")}
+						<ChevronIcon open={isOpen} />
+					</button>
+				)}
+				{folded && (
+					<button
+						type="button"
+						className={hasRows ? "fold-chip" : "row-target fold-chip"}
+						aria-expanded={isFoldedOpen}
+						onClick={() => setIsFoldedOpen(!isFoldedOpen)}
+						style={{
+							position: hasRows ? "relative" : undefined,
+							zIndex: hasRows ? 1 : undefined,
+							display: "inline-flex",
+							alignItems: "center",
+							gap: 3,
+							border: "1px solid var(--b1)",
+							borderRadius: "var(--r-chip)",
+							padding: "0 5px 0 8px",
+							lineHeight: "16px",
+							cursor: "pointer",
+							fontFamily: "inherit",
+							fontSize: 11.5,
+							whiteSpace: "nowrap",
+						}}
+					>
+						1 more
+						<ChevronIcon open={isFoldedOpen} />
+					</button>
+				)}
+				<span style={{ flex: 1 }} />
+				<span
+					title={fmtFull(transition.createdAt)}
+					style={{
+						position: "relative",
+						zIndex: 1,
+						fontFamily: "var(--mono)",
+						fontSize: 10,
+						color: "var(--t3)",
+						whiteSpace: "nowrap",
+						flexShrink: 0,
+					}}
+				>
+					{fmtTime(transition.createdAt)}
+				</span>
 			</div>
-		);
-	}
+			{hasRows && isOpen && (
+				<div style={{ ...card, overflow: "hidden", padding: "4px 0", margin: "2px 0 8px" }}>
+					{rows
+						.slice()
+						.reverse()
+						.map((row) =>
+							row.type === "task" ? (
+								<TaskActivityRow key={row.taskActivity.first.id} taskActivity={row.taskActivity} lookups={lookups} />
+							) : (
+								<ChildActivityRow key={row.child.id} child={row.child} />
+							)
+						)}
+				</div>
+			)}
+			{folded && isFoldedOpen && (
+				<div style={{ ...card, overflow: "hidden", padding: "4px 0", margin: "2px 0 8px" }}>
+					<FoldedRunStateRow folded={folded} lookups={lookups} />
+				</div>
+			)}
+		</div>
+	);
+}
 
-	return null;
+function TasksEntry({ tasks, lookups }: { tasks: TaskActivity[]; lookups?: TimelineLookups }) {
+	return (
+		<div style={{ position: "relative", marginBottom: 6 }}>
+			<Dot color="var(--t3)" isRunning={false} />
+			<div style={{ ...card, overflow: "hidden", padding: "4px 0" }}>
+				{tasks
+					.slice()
+					.reverse()
+					.map((taskActivity) => (
+						<TaskActivityRow key={taskActivity.first.id} taskActivity={taskActivity} lookups={lookups} />
+					))}
+			</div>
+		</div>
+	);
+}
+
+function statusLabel(status: string): string {
+	return status.replace(/_/g, " ");
+}
+
+function TaskActivityRow({ taskActivity, lookups }: { taskActivity: TaskActivity; lookups?: TimelineLookups }) {
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`task-activity:${taskActivity.first.id}`, false);
+	const { first, last } = taskActivity;
+	const status = last.taskState.status;
+	const color = TASK_STATUS_COLORS[status] ?? "var(--t3)";
+	const task = lookups?.taskById.get(taskActivity.taskId);
+	const attempt = status === "discarded" ? undefined : last.attempt;
+	const durationMs =
+		first.taskState.status === "running" && last !== first && status !== "running"
+			? last.createdAt - first.createdAt
+			: undefined;
+	const errorMessage =
+		last.taskState.status === "awaiting_retry" || last.taskState.status === "failed"
+			? last.taskState.error.message
+			: undefined;
+	const steps = taskActivity.transitions
+		.map((t) => `${statusLabel(t.taskState.status)}  ${fmtTime(t.createdAt)}`)
+		.join("\n");
+
+	const earlierAttempt =
+		task !== undefined && last.attempt < task.attempts ? { number: last.attempt, state: last.taskState } : undefined;
+
+	return (
+		<div>
+			<div
+				title={steps}
+				className="list-row"
+				style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}
+			>
+				<RowGlyph glyph={TASK_STATUS_GLYPHS[status]} color={color} isRunning={status === "running"} />
+				{task ? (
+					<button
+						type="button"
+						className="row-target"
+						aria-expanded={isOpen}
+						onClick={() => setIsOpen(!isOpen)}
+						style={{
+							background: "none",
+							border: "none",
+							padding: 0,
+							cursor: "pointer",
+							textAlign: "left",
+							...rowNameStyle,
+						}}
+					>
+						{task.name}
+					</button>
+				) : (
+					<span style={rowNameStyle}>{shortId(taskActivity.taskId)}</span>
+				)}
+				{attempt !== undefined && attempt > 1 && (
+					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--accent-orange)" }}>×{attempt}</span>
+				)}
+				{errorMessage ? (
+					<span
+						title={errorMessage}
+						style={{
+							fontSize: 11.5,
+							fontWeight: 500,
+							color,
+							flex: "0 1 auto",
+							minWidth: 0,
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+							whiteSpace: "nowrap",
+						}}
+					>
+						{errorMessage}
+					</span>
+				) : (
+					<span style={{ fontSize: 11.5, fontWeight: 500, color, whiteSpace: "nowrap" }}>{statusLabel(status)}</span>
+				)}
+				{durationMs !== undefined && (
+					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap" }}>
+						{formatDuration(durationMs)}
+					</span>
+				)}
+				<span style={{ flex: 1 }} />
+				<span
+					title={fmtFull(first.createdAt)}
+					style={{
+						position: "relative",
+						zIndex: 1,
+						fontFamily: "var(--mono)",
+						fontSize: 10,
+						color: "var(--t3)",
+						whiteSpace: "nowrap",
+						flexShrink: 0,
+					}}
+				>
+					{fmtTime(first.createdAt)}
+				</span>
+				{task && <ChevronIcon open={isOpen} />}
+			</div>
+			{task && isOpen && (
+				<div style={{ padding: "2px 14px 12px 38px" }}>
+					<TaskDetail
+						task={task}
+						color={color}
+						clientCodecApplied={lookups?.clientCodecApplied ?? false}
+						earlierAttempt={earlierAttempt}
+						onLoaded={undefined}
+					/>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function FoldedRunStateRow({ folded, lookups }: { folded: FoldedRunTransition; lookups?: TimelineLookups }) {
+	const { transition } = folded;
+	const status = transition.state.status;
+	const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
+
+	return (
+		<div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}>
+			<RowGlyph glyph={WORKFLOW_STATUS_CONFIG[status].glyph} color={color} isRunning={false} />
+			<span style={{ fontSize: 12, minWidth: 0 }}>
+				<RunStateLabel transition={transition} globalIndex={folded.index} wakeContext={undefined} lookups={lookups} />
+			</span>
+			<span style={{ flex: 1 }} />
+			<span
+				title={fmtFull(transition.createdAt)}
+				style={{
+					fontFamily: "var(--mono)",
+					fontSize: 10,
+					color: "var(--t3)",
+					whiteSpace: "nowrap",
+					flexShrink: 0,
+				}}
+			>
+				{fmtTime(transition.createdAt)}
+			</span>
+		</div>
+	);
+}
+
+function ChildActivityRow({ child }: { child: ChildWorkflowRunInfo }) {
+	return (
+		<div
+			className="list-row"
+			style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}
+		>
+			<RowGlyph glyph="↳" color="var(--t3)" isRunning={false} />
+			<Link to={`/runs/${child.id}`} className="row-target" title={`Child run ${child.id}`} style={rowNameStyle}>
+				{child.name}
+			</Link>
+			<span style={{ ...chipStatus("var(--accent-purple)"), padding: "0 6px", lineHeight: "16px", fontSize: 10 }}>
+				child
+			</span>
+			<span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--t2)", whiteSpace: "nowrap" }}>started</span>
+			<span style={{ flex: 1 }} />
+			<span
+				title={fmtFull(child.createdAt)}
+				style={{
+					position: "relative",
+					zIndex: 1,
+					fontFamily: "var(--mono)",
+					fontSize: 10,
+					color: "var(--t3)",
+					whiteSpace: "nowrap",
+					flexShrink: 0,
+				}}
+			>
+				{fmtTime(child.createdAt)}
+			</span>
+			<span style={{ width: 12, flexShrink: 0 }} />
+		</div>
+	);
+}
+
+function RowGlyph({ glyph, color, isRunning }: { glyph: string; color: string; isRunning: boolean }) {
+	return (
+		<span
+			className={isRunning ? "anim-blink" : undefined}
+			style={{
+				width: 16,
+				height: 16,
+				borderRadius: "50%",
+				background: tint(color),
+				border: `1px solid ${edge(color)}`,
+				color,
+				fontSize: 8.5,
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+				flexShrink: 0,
+			}}
+		>
+			{glyph}
+		</span>
+	);
+}
+
+function ChevronIcon({ open }: { open: boolean }) {
+	return (
+		<svg
+			width="12"
+			height="12"
+			viewBox="0 0 14 14"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="1.5"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			style={{
+				flexShrink: 0,
+				transition: "transform .15s",
+				transform: open ? "rotate(180deg)" : "none",
+				pointerEvents: "none",
+			}}
+		>
+			<polyline points="3.5 5 7 8.5 10.5 5" />
+		</svg>
+	);
 }
 
 function Dot({ color, isRunning }: { color: string; isRunning: boolean }) {
@@ -355,29 +952,6 @@ function DaySeparator({ ts }: { ts: number }) {
 				{fmtDay(ts)}
 			</span>
 			<div style={{ flex: 1, height: 1, background: "var(--b0)" }} />
-		</div>
-	);
-}
-
-function Card({ content, time, fullTime }: { content: React.ReactNode; time: string; fullTime?: string }) {
-	return (
-		<div
-			style={{
-				...card,
-				padding: "9px 14px",
-				display: "flex",
-				alignItems: "center",
-				justifyContent: "space-between",
-				gap: 8,
-			}}
-		>
-			<span style={{ fontSize: 12 }}>{content}</span>
-			<span
-				title={fullTime}
-				style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap", flexShrink: 0 }}
-			>
-				{time}
-			</span>
 		</div>
 	);
 }

@@ -57,7 +57,7 @@
 	--accent-ink: #5d3a83;
 	--accent-tint: rgba(118, 75, 162, 0.1);
 	--accent-tint-border: rgba(118, 75, 162, 0.22);
-	--accent-wash: #faf8fc;
+	--hover: #f3f1f6;
 	--accent-glow: rgba(118, 75, 162, 0.24);
 
 	/* Status */
@@ -106,7 +106,7 @@
 	--bg: #0c0c10;
 	--s1: #1b1b23;
 	--s2: #24242d;
-	--s3: #2f2f39;
+	--s3: #363442;
 
 	--t0: #e8e6ea;
 	--t1: #d7d6de;
@@ -122,7 +122,7 @@
 	--accent-ink: #b78ce0;
 	--accent-tint: rgba(183, 140, 224, 0.14);
 	--accent-tint-border: rgba(183, 140, 224, 0.28);
-	--accent-wash: #1c1a22;
+	--hover: #2a2733;
 	--accent-glow: rgba(118, 75, 162, 0.4);
 
 	--accent-green: #6bd6a0;
@@ -361,7 +361,37 @@ body {
 }
 
 .list-row:hover {
-	background: var(--accent-wash);
+	background: var(--hover);
+}
+
+.fold-chip {
+	background: var(--s2);
+	color: var(--t2);
+	transition:
+		background-color 0.16s ease,
+		color 0.16s ease;
+}
+
+.fold-row {
+	transition: background-color 0.16s ease;
+}
+
+.fold-row:hover {
+	background: var(--hover);
+}
+
+.fold-row:hover .fold-chip {
+	background: var(--s3);
+	color: var(--t1);
+}
+
+.child-chip {
+	background: var(--s2);
+	transition: background-color 0.16s ease;
+}
+
+.child-chip:hover {
+	background: var(--s3);
 }
 
 .list-rows > * + *::before {

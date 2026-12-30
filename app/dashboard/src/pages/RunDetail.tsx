@@ -1,5 +1,6 @@
 import type { ChildWorkflowRunInfo } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
+import { TASK_STATUSES, type TaskStatus } from "@aikirun/types/workflow/task";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -11,14 +12,15 @@ import { CopyButton } from "../components/common/CopyButton";
 import { SpinnerIcon } from "../components/common/Icons";
 import { NotFound } from "../components/common/NotFound";
 import { RelativeTime } from "../components/common/RelativeTime";
-import { StatusBadge, StatusDot } from "../components/common/StatusBadge";
+import { StatusBadge } from "../components/common/StatusBadge";
 import { btnSecondary, btnTinted, card, chipStatus, fieldLabel, secondaryHover } from "../components/common/ui";
 import { DataTab } from "../components/run-detail/DataTab";
 import { ExecutionTab } from "../components/run-detail/ExecutionTab";
 import { RunAttributes } from "../components/run-detail/RunAttributes";
+import { RunFailure } from "../components/run-detail/RunFailure";
 import { TimelineTab } from "../components/run-detail/TimelineTab";
 import { buildTimelineLookups } from "../components/run-detail/timeline-lookups";
-import { edge, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
+import { edge, TASK_STATUS_COLORS, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
 
 const POLLING_INTERVAL_MS = 2000;
 
@@ -97,15 +99,19 @@ export function RunDetail() {
 	// A link from one run to another keeps this page mounted, so the question is tied to the run it
 	// was asked about.
 	const [confirmingCancelRunId, setConfirmingCancelRunId] = useState<string | null>(null);
-	// scrollToTaskId is preserved for ExecutionTab deep-link support (future use)
-	const [scrollToTaskId] = useState<string | null>(null);
 
-	const activeTab = (searchParams.get("tab") as TabId) || "execution";
+	const tabParam = searchParams.get("tab");
+	const activeTab: TabId = tabParam === "execution" || tabParam === "data" ? tabParam : "timeline";
+	const scrollToTaskId = searchParams.get("task");
 	const setActiveTab = (tab: TabId) => {
 		setSearchParams((prev) => {
 			const next = new URLSearchParams(prev);
-			if (tab === "execution") next.delete("tab");
-			else next.set("tab", tab);
+			next.delete("task");
+			if (tab === "timeline") {
+				next.delete("tab");
+			} else {
+				next.set("tab", tab);
+			}
 			return next;
 		});
 	};
@@ -125,10 +131,18 @@ export function RunDetail() {
 	const currentRun = runData?.run;
 	const isLive = currentRun ? !isTerminalWorkflowRunStatus(currentRun.state.status) : false;
 
-	const { data: transitions, isLoading: transitionsLoading } = useWorkflowRunTransitions(
-		id || "",
-		{ sort: { order: "asc" } },
-		{ refetchInterval: isLive ? POLLING_INTERVAL_MS : false }
+	const {
+		data: transitionPages,
+		isLoading: transitionsLoading,
+		hasNextPage: hasOlderTransitions,
+		isFetchingNextPage: isLoadingOlderTransitions,
+		fetchNextPage: loadOlderTransitions,
+	} = useWorkflowRunTransitions(id || "", { refetchInterval: isLive ? POLLING_INTERVAL_MS : false });
+
+	// The pages arrive newest first, and the timeline groups transitions oldest first.
+	const transitions = useMemo(
+		() => transitionPages?.pages.flatMap((page) => page.transitions).reverse(),
+		[transitionPages]
 	);
 
 	const childWorkflowRuns = useMemo(() => {
@@ -146,6 +160,14 @@ export function RunDetail() {
 
 	const childRunCount = useMemo(() => Object.keys(childWorkflowRuns).length, [childWorkflowRuns]);
 
+	const taskCountByStatus = useMemo(() => {
+		const counts = new Map<TaskStatus, number>();
+		for (const task of tasks) {
+			counts.set(task.state.status, (counts.get(task.state.status) ?? 0) + 1);
+		}
+		return counts;
+	}, [tasks]);
+
 	const taskById = useMemo(() => {
 		const map = new Map<string, (typeof tasks)[number]>();
 		for (const task of tasks) {
@@ -155,15 +177,18 @@ export function RunDetail() {
 	}, [tasks]);
 
 	const timelineLookups = useMemo(() => {
-		if (!currentRun || !transitions?.transitions) return undefined;
+		if (!currentRun || !transitions) {
+			return undefined;
+		}
 		return buildTimelineLookups(
-			transitions.transitions,
+			transitions,
 			currentRun.eventsOrWaitTimeouts,
 			childWorkflowRuns,
 			currentRun.terminalChildWorkflowRunSignals,
-			taskById
+			taskById,
+			currentRun.clientCodecApplied
 		);
-	}, [transitions?.transitions, currentRun, childWorkflowRuns, taskById]);
+	}, [transitions, currentRun, childWorkflowRuns, taskById]);
 
 	const invalidateQueries = useCallback(() => {
 		queryClient.invalidateQueries({ queryKey: ["workflow-run", id] });
@@ -206,8 +231,6 @@ export function RunDetail() {
 	const canResume = status === "paused";
 	const canRequeue = status === "stalled";
 	const canWake = status === "sleeping";
-
-	const executionCount = tasks.length + childRunCount;
 
 	return (
 		<div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
@@ -405,6 +428,15 @@ export function RunDetail() {
 					<CopyButton text={currentRun.id} />
 				</div>
 
+				{currentRun.state.status === "failed" && (
+					<RunFailure
+						state={currentRun.state}
+						tasks={tasks}
+						childWorkflowRuns={childWorkflowRuns}
+						terminalChildWorkflowRunSignals={currentRun.terminalChildWorkflowRunSignals}
+					/>
+				)}
+
 				{/* Metadata row */}
 				<div
 					style={{
@@ -484,20 +516,36 @@ export function RunDetail() {
 					refetchInterval={isLive ? POLLING_INTERVAL_MS : false}
 				/>
 
-				{/* Task dots */}
 				{tasks.length > 0 && (
-					<div style={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap", marginTop: 14 }}>
-						{tasks.map((task) => (
-							<StatusDot
-								key={task.id}
-								status={task.state.status as Parameters<typeof StatusDot>[0]["status"]}
-								size={6}
-							/>
-						))}
-						<span style={{ fontSize: 10, color: "var(--t3)", marginLeft: 4 }}>
-							{tasks.length} task{tasks.length !== 1 ? "s" : ""}
-							{childRunCount > 0 && `, ${childRunCount} child run${childRunCount !== 1 ? "s" : ""}`}
-						</span>
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							gap: 12,
+							flexWrap: "wrap",
+							marginTop: 14,
+							fontSize: 10,
+							color: "var(--t3)",
+						}}
+					>
+						{TASK_STATUSES.filter((taskStatus) => taskCountByStatus.has(taskStatus)).map((taskStatus, i) => {
+							const count = taskCountByStatus.get(taskStatus) ?? 0;
+							const noun = i === 0 ? (count === 1 ? "task " : "tasks ") : "";
+							return (
+								<span key={taskStatus} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+									<span
+										style={{ width: 6, height: 6, borderRadius: "50%", background: TASK_STATUS_COLORS[taskStatus] }}
+									/>
+									{count} {noun}
+									{taskStatus.replace(/_/g, " ")}
+								</span>
+							);
+						})}
+						{childRunCount > 0 && (
+							<span>
+								· {childRunCount} child run{childRunCount !== 1 ? "s" : ""}
+							</span>
+						)}
 					</div>
 				)}
 			</div>
@@ -552,10 +600,9 @@ export function RunDetail() {
 						gap: 2,
 					}}
 				>
-					{(["execution", "timeline", "data"] as const).map((tab) => {
+					{(["timeline", "execution", "data"] as const).map((tab) => {
 						const isActive = activeTab === tab;
-						const label =
-							tab === "execution" ? `Execution · ${executionCount}` : tab === "timeline" ? "Timeline" : "Data";
+						const label = tab === "timeline" ? "Timeline" : tab === "execution" ? "Execution" : "Data";
 						return (
 							<button
 								key={tab}
@@ -588,9 +635,12 @@ export function RunDetail() {
 				{activeTab === "execution" && <ExecutionTab run={currentRun} scrollToTaskId={scrollToTaskId} />}
 				{activeTab === "timeline" && (
 					<TimelineTab
-						transitions={transitions?.transitions ?? []}
+						transitions={transitions ?? []}
 						isLoading={transitionsLoading}
 						lookups={timelineLookups}
+						hasOlderTransitions={hasOlderTransitions}
+						isLoadingOlderTransitions={isLoadingOlderTransitions}
+						onLoadOlderTransitions={() => loadOlderTransitions()}
 					/>
 				)}
 				{activeTab === "data" && <DataTab run={currentRun} />}

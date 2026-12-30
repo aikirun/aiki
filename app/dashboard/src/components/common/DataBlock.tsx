@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { CopyButton } from "./CopyButton";
-import { eyebrow } from "./ui";
+import { chipStatus, eyebrow } from "./ui";
 
 export type CodeLang = "json" | "ts";
 
@@ -131,25 +131,47 @@ function looksLikeCode(text: string): boolean {
  * uses for code, with the same syntax palette — in both themes, because this is
  * machine text either way.
  *
- * `tone` colours the label and any unhighlighted body (an error message). Code always
- * gets syntax colours; an outcome is carried by the label instead.
+ * `tone` colours any unhighlighted body (an error message); code always gets syntax colours.
+ * The label stays muted unless `labelColor` says otherwise.
  */
 export function DataBlock({
 	label,
 	text,
 	tone,
+	labelColor,
 	lang,
+	encoded = false,
 }: {
 	label?: string;
 	text: string;
 	tone?: string;
+	labelColor?: string;
 	lang?: CodeLang;
+	encoded?: boolean;
 }) {
 	const highlighted = lang !== undefined || looksLikeCode(text);
 
 	return (
 		<div>
-			{label && <div style={{ ...eyebrow(tone ?? "var(--t3)"), marginBottom: 7 }}>{label}</div>}
+			{label && (
+				<div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
+					<span style={eyebrow(labelColor ?? "var(--t3)")}>{label}</span>
+					{encoded && (
+						<span
+							title="Encoded by a codec. Shown as stored."
+							style={{
+								...chipStatus("var(--accent-purple)"),
+								fontFamily: "var(--mono)",
+								fontSize: 9.5,
+								fontWeight: 500,
+								padding: "1px 6px",
+							}}
+						>
+							encoded
+						</span>
+					)}
+				</div>
+			)}
 			<div
 				style={{
 					position: "relative",

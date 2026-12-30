@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type MouseEvent as ReactMouseEvent, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../auth/AuthProvider";
@@ -112,9 +112,11 @@ export function Sidebar() {
 	};
 
 	/* A floating rail covers what you are navigating to, so it closes behind you. */
-	const go = (to: string) => {
-		navigate(to);
-		if (small) setCollapsed(true);
+	const closeFloatingRail = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+		const opensElsewhere = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+		if (small && !opensElsewhere) {
+			setCollapsed(true);
+		}
 	};
 
 	const activePage =
@@ -197,7 +199,8 @@ export function Sidebar() {
 							primary
 							active={activePage === key}
 							collapsed={collapsed}
-							onClick={() => go(key)}
+							to={key}
+							onClick={closeFloatingRail}
 						/>
 					))}
 				</nav>
@@ -212,7 +215,8 @@ export function Sidebar() {
 							label="Settings"
 							active={location.pathname.startsWith("/settings")}
 							collapsed={collapsed}
-							onClick={() => go("/settings")}
+							to="/settings"
+							onClick={closeFloatingRail}
 						/>
 					)}
 
@@ -267,6 +271,7 @@ function NavButton({
 	active,
 	collapsed,
 	primary = false,
+	to,
 	onClick,
 }: {
 	icon: IconName;
@@ -275,21 +280,23 @@ function NavButton({
 	collapsed: boolean;
 	/** The rail's main destinations carry more weight than the utility rows below them. */
 	primary?: boolean;
-	onClick: () => void;
+	to: string;
+	onClick: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 }) {
 	const [hovered, setHovered] = useState(false);
 
-	const bg = active ? "var(--accent-tint)" : hovered ? "var(--s2)" : "transparent";
+	const bg = active ? "var(--accent-tint)" : hovered ? "var(--hover)" : "transparent";
 	const color = active ? "var(--accent-ink)" : hovered ? "var(--t0)" : "var(--t3)";
 
 	return (
-		<button
-			type="button"
+		<Link
+			to={to}
 			onClick={onClick}
 			title={collapsed ? label : undefined}
 			onMouseEnter={() => setHovered(true)}
 			onMouseLeave={() => setHovered(false)}
 			style={{
+				boxSizing: "border-box",
 				width: "100%",
 				display: "flex",
 				alignItems: "center",
@@ -306,6 +313,7 @@ function NavButton({
 				fontSize: 13,
 				fontWeight: primary ? 700 : 600,
 				letterSpacing: "-0.012em",
+				textDecoration: "none",
 				transition: "background .14s ease, color .14s ease, border-color .14s ease",
 			}}
 		>
@@ -323,7 +331,7 @@ function NavButton({
 				<NavIcon name={icon} />
 			</span>
 			{!collapsed && <span>{label}</span>}
-		</button>
+		</Link>
 	);
 }
 
@@ -360,7 +368,7 @@ function ThemeToggle({ collapsed }: { collapsed: boolean }) {
 				gap: 8,
 				padding: collapsed ? "8px 0" : "8px 10px",
 				borderRadius: "var(--r-control)",
-				background: hovered ? "var(--s2)" : "transparent",
+				background: hovered ? "var(--hover)" : "transparent",
 				border: "1px solid transparent",
 				cursor: "pointer",
 				color: hovered ? "var(--t0)" : "var(--t3)",
@@ -458,7 +466,7 @@ function CollapseButton({ collapsed, onClick }: { collapsed: boolean; onClick: (
 				gap: 8,
 				padding: collapsed ? "8px 0" : "8px 10px",
 				borderRadius: "var(--r-control)",
-				background: hovered ? "var(--s2)" : "transparent",
+				background: hovered ? "var(--hover)" : "transparent",
 				border: "1px solid transparent",
 				cursor: "pointer",
 				color: hovered ? "var(--t0)" : "var(--t3)",
@@ -543,7 +551,7 @@ function UserMenu({
 					gap: 8,
 					padding: collapsed ? "8px 0" : "8px 10px",
 					borderRadius: "var(--r-control)",
-					background: isOpen ? "var(--s2)" : hovered ? "var(--s2)" : "transparent",
+					background: isOpen ? "var(--s2)" : hovered ? "var(--hover)" : "transparent",
 					border: "1px solid transparent",
 					cursor: "pointer",
 					color: isOpen || hovered ? "var(--t0)" : "var(--t3)",
@@ -955,7 +963,7 @@ function DropdownItem({
 				border: "none",
 				cursor: "pointer",
 				fontFamily: "inherit",
-				background: selected ? "var(--accent-tint)" : hovered ? "var(--s2)" : "transparent",
+				background: selected ? "var(--accent-tint)" : hovered ? "var(--hover)" : "transparent",
 				color: selected ? "var(--accent-ink)" : "var(--t1)",
 				transition: "background 100ms, color 100ms",
 			}}
