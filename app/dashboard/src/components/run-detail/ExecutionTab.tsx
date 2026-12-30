@@ -9,7 +9,7 @@ import type {
 import type { TaskInfo } from "@aikirun/types/workflow/task";
 import type { CSSProperties } from "react";
 import { memo, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import { describeChildFailure } from "./RunFailure";
 import { TaskDetail } from "./TaskDetail";
@@ -149,6 +149,9 @@ function SectionHeader({ label }: { label: string }) {
 
 // ── Task card ─────────────────────────────────────────────────────────────────
 
+// Back and forward restore the place the reader left, so a task link scrolls only the first time its history entry is shown.
+const locationKeysScrolledToTask = new Set<string>();
+
 const TaskCard = memo(function TaskCard({
 	task,
 	scrollTo,
@@ -160,6 +163,7 @@ const TaskCard = memo(function TaskCard({
 }) {
 	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`task-card:${task.id}`, false);
 	const [isScrollPending, setIsScrollPending] = useState(false);
+	const { key: locationKey } = useLocation();
 	const ref = useRef<HTMLDivElement>(null);
 
 	const color = TASK_STATUS_COLORS[task.state.status];
@@ -167,11 +171,12 @@ const TaskCard = memo(function TaskCard({
 	const attempts = task.attempts;
 
 	useEffect(() => {
-		if (scrollTo) {
+		if (scrollTo && !locationKeysScrolledToTask.has(locationKey)) {
+			locationKeysScrolledToTask.add(locationKey);
 			setIsOpen(true);
 			setIsScrollPending(true);
 		}
-	}, [scrollTo, setIsOpen]);
+	}, [scrollTo, locationKey, setIsOpen]);
 
 	// The card grows when its payloads load, so scrolling earlier leaves part of it off screen.
 	const scrollIntoViewOnce = () => {
