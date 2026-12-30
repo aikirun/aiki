@@ -20,6 +20,8 @@ const aikiWorker = worker({
 
 The claim endpoint atomically fetches and claims ready runs. Abandoned claims are recovered server-side: after `claimIdleTimeoutMs` without a refresh, the recovery daemon returns the run to the claimable pool (see [Workflow Run Claims](./workflow-run-claims.md)).
 
+A claim request can ask for at most 100 runs from at most 50 queues, one for each workflow and pool: 10 workflows and 5 pools make 50 queues. A worker that needs more sends several requests, one after another, until its slots are full or no runs are left.
+
 ### HTTP Subscriber Configuration
 
 | Option | Default | Description |

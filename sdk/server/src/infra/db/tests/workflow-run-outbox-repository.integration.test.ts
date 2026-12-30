@@ -342,6 +342,74 @@ describe("claimPending", () => {
 			);
 		}));
 
+	test("claims the lowest ranks across every requested workflow and pool", () =>
+		withHarness(async ({ context, repos }) => {
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowVersionId: "v1",
+			});
+			const inventoryEuRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-eu", rank: 1 });
+			const highestRankInventoryEuRow = rowFactory.build({
+				workflowName: "sync-inventory",
+				pool: "warehouse-eu",
+				rank: 5,
+			});
+			const inventoryUsRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-us", rank: 3 });
+			const ledgerEuRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-eu", rank: 4 });
+			const ledgerUsRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-us", rank: 2 });
+			await repos.workflowRunOutbox.createBatch(context, [
+				highestRankInventoryEuRow,
+				ledgerEuRow,
+				inventoryUsRow,
+				ledgerUsRow,
+				inventoryEuRow,
+			]);
+
+			const claimedRows = await repos.workflowRunOutbox.claimPending(
+				namespaceRequestContext.namespaceId,
+				{
+					workflows: [
+						{ source: "user", name: "sync-inventory", versionId: "v1" },
+						{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+					],
+					pools: ["warehouse-eu", "warehouse-us"],
+				},
+				3
+			);
+
+			expect(claimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+				[inventoryEuRow.workflowRunId, ledgerUsRow.workflowRunId, inventoryUsRow.workflowRunId].sort()
+			);
+		}));
+
+	test("a workflow and pool requested twice do not use up the limit", () =>
+		withHarness(async ({ context, repos }) => {
+			const workflowName = "sync-inventory";
+			const workflowVersionId = "v1";
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowName,
+				workflowVersionId,
+				pool: "warehouse-eu",
+			});
+			const firstRow = rowFactory.build({ rank: 1 });
+			const secondRow = rowFactory.build({ rank: 2 });
+			await repos.workflowRunOutbox.createBatch(context, [firstRow, secondRow]);
+
+			const workflow = { source: "user", name: workflowName, versionId: workflowVersionId } as const;
+			const claimedRows = await repos.workflowRunOutbox.claimPending(
+				namespaceRequestContext.namespaceId,
+				{ workflows: [workflow, workflow], pools: ["warehouse-eu", "warehouse-eu"] },
+				2
+			);
+
+			expect(claimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+				[firstRow.workflowRunId, secondRow.workflowRunId].sort()
+			);
+		}));
+
 	test("a backed-off pending row is invisible to the delivery lease but visible to claimPending", () =>
 		withHarness(async ({ context, repos }) => {
 			const now = 1_000_000;

@@ -232,3 +232,27 @@ export const multicastEventResponseSchema = type({
 });
 
 export const workflowRunListCursorSchema = type({ id: "string > 0" });
+
+const MAX_QUEUES_PER_CLAIM = 50;
+
+export const claimReadyRequestSchema = type({
+	workflows: type({
+		source: workflowSourceSchema,
+		name: "string > 0",
+		versionId: "string > 0",
+	})
+		.array()
+		.atLeastLength(1),
+	"pools?": type("string > 0").array().or("undefined"),
+	limit: "0 < number.integer <= 100",
+}).narrow(({ workflows, pools }, context) => {
+	// The claim query runs one read per workflow and pool.
+	const queueCount = workflows.length * Math.max(pools?.length ?? 0, 1);
+	return (
+		queueCount <= MAX_QUEUES_PER_CLAIM ||
+		context.reject({
+			expected: `at most ${MAX_QUEUES_PER_CLAIM} queues, one per workflow and pool`,
+			actual: `${queueCount}`,
+		})
+	);
+});
