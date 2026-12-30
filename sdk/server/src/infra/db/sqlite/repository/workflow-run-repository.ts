@@ -360,6 +360,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					id: workflowRun.id,
 					inputHash: workflowRun.inputHash,
 					referenceId: workflowRun.referenceId,
+					createdAt: workflowRun.createdAt,
 					parentWorkflowRunRevision: sql<number>`${workflowRun.parentWorkflowRunRevision}`.mapWith(
 						workflowRun.parentWorkflowRunRevision
 					),

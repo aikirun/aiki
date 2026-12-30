@@ -346,6 +346,7 @@ export interface ChildWorkflowRunInfo {
 	name: string;
 	versionId: string;
 	inputHash: string;
+	createdAt: number;
 	parentWorkflowRunRevision: number;
 	parentWorkflowRunSequence: number;
 }
