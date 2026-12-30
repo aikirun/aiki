@@ -154,7 +154,7 @@ export function TimelineTab({
 						{...secondaryHover}
 					>
 						{isLoadingOlderTransitions && <SpinnerIcon />}
-						Load more
+						Show older
 					</button>
 				</div>
 			)}
@@ -313,7 +313,7 @@ const contextStyle: React.CSSProperties = {
 	fontSize: 10,
 	fontWeight: 400,
 	fontStyle: "italic",
-	marginLeft: 6,
+	whiteSpace: "nowrap",
 };
 
 const inlineLinkStyle: React.CSSProperties = {
@@ -331,6 +331,51 @@ const rowNameStyle: CSSProperties = {
 	overflow: "hidden",
 	textOverflow: "ellipsis",
 	whiteSpace: "nowrap",
+};
+
+/** A row inside an entry's card: its glyph, its text, and an optional control at the end. */
+const activityRowStyle: CSSProperties = {
+	position: "relative",
+	display: "flex",
+	alignItems: "baseline",
+	gap: 8,
+	lineHeight: "18px",
+};
+
+/** The text of a task or child row. Its details wrap under the name when they don't fit beside it. */
+const activityRowContentStyle: CSSProperties = {
+	flex: "1 1 auto",
+	minWidth: 0,
+	display: "flex",
+	flexWrap: "wrap",
+	alignItems: "baseline",
+	columnGap: 8,
+};
+
+const activityRowNameGroupStyle: CSSProperties = {
+	display: "flex",
+	alignItems: "baseline",
+	gap: 8,
+	minWidth: 0,
+	maxWidth: "100%",
+};
+
+/** The details of a row stay beside the name while they get at least this much room. */
+const activityRowDetailStyle: CSSProperties = {
+	flex: "1 1 200px",
+	minWidth: 0,
+	display: "flex",
+	alignItems: "baseline",
+	gap: 8,
+};
+
+/** Holds a control centred on the row's first line. */
+const activityRowEndStyle: CSSProperties = {
+	alignSelf: "flex-start",
+	display: "flex",
+	alignItems: "center",
+	height: 18,
+	flexShrink: 0,
 };
 
 function childName(lookups: TimelineLookups | undefined, id: string): string {
@@ -366,10 +411,10 @@ function ChildChip({ id, name, wake }: { id: string; name: string; wake: ChildWa
 				display: "inline-flex",
 				alignItems: "center",
 				gap: 6,
-				marginLeft: 8,
 				padding: "0 7px",
 				lineHeight: "16px",
 				verticalAlign: "top",
+				maxWidth: "100%",
 				border: "1px solid var(--b1)",
 				borderRadius: "var(--r-chip)",
 				fontFamily: "var(--mono)",
@@ -379,10 +424,10 @@ function ChildChip({ id, name, wake }: { id: string; name: string; wake: ChildWa
 				whiteSpace: "nowrap",
 			}}
 		>
-			<span style={{ color: "var(--t3)" }}>↳</span>
-			{name}
+			<span style={{ color: "var(--t3)", flexShrink: 0 }}>↳</span>
+			<span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
 			{wake && (
-				<span style={{ color: wake.color }}>
+				<span style={{ color: wake.color, flexShrink: 0 }}>
 					{wake.glyph} {wake.label}
 				</span>
 			)}
@@ -436,12 +481,15 @@ function FailureCause({
 	}
 
 	return (
-		<span style={{ overflowWrap: "anywhere" }}>
-			<RowSeparator />
-			{subject && <span style={{ color: "var(--t2)" }}>{subject}</span>}
-			{subject && message && <span style={{ color: "var(--t2)" }}>: </span>}
-			{message && <span style={{ color }}>{message}</span>}
-		</span>
+		<>
+			<InlineBreak gap={5} />
+			<span style={{ overflowWrap: "anywhere" }}>
+				<RowSeparator />
+				{subject && <span style={{ color: "var(--t2)" }}>{subject}</span>}
+				{subject && message && <span style={{ color: "var(--t2)" }}>: </span>}
+				{message && <span style={{ color }}>{message}</span>}
+			</span>
+		</>
 	);
 }
 
@@ -462,8 +510,22 @@ function describeTiming(timing: RunStateTiming): string[] {
 	}
 }
 
+/** Opens a phrase, so a line that breaks before the phrase starts with the separator. Follows an `InlineBreak`. */
 function RowSeparator() {
-	return <span style={{ margin: "0 5px", color: "var(--t2)", fontWeight: 700 }}>·</span>;
+	return <span style={{ marginRight: 5, color: "var(--t2)", fontWeight: 700 }}>·</span>;
+}
+
+/**
+ * A gap between two parts of a row and a place for the line to break. The gap stays at the end of a line
+ * that breaks here, so the next line starts flush with the first.
+ */
+function InlineBreak({ gap }: { gap: number }) {
+	return (
+		<>
+			<span style={{ marginRight: gap }} />
+			<wbr />
+		</>
+	);
 }
 
 function RunStateLabel({
@@ -491,9 +553,12 @@ function RunStateLabel({
 
 	if (transition.state.status === "sleeping") {
 		inlineContext = (
-			<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>
-				{formatDuration(transition.state.durationMs)}
-			</span>
+			<>
+				<InlineBreak gap={6} />
+				<span style={{ ...contextStyle, color: "var(--accent-indigo)" }}>
+					{formatDuration(transition.state.durationMs)}
+				</span>
+			</>
 		);
 	} else if (transition.state.status === "awaiting_event") {
 		let outcome = "";
@@ -503,19 +568,25 @@ function RunStateLabel({
 			outcome = " (received)";
 		}
 		inlineContext = (
-			<span style={{ ...contextStyle, color: "var(--accent-pink)" }}>
-				{transition.state.eventName}
-				{outcome}
-			</span>
+			<>
+				<InlineBreak gap={6} />
+				<span style={{ ...contextStyle, color: "var(--accent-pink)" }}>
+					{transition.state.eventName}
+					{outcome}
+				</span>
+			</>
 		);
 	} else if (transition.state.status === "awaiting_child_workflow") {
 		const childId = transition.state.childWorkflowRunId;
 		inlineContext = (
-			<ChildChip
-				id={childId}
-				name={childName(lookups, childId)}
-				wake={wakeContext ? describeChildWake(wakeContext) : undefined}
-			/>
+			<>
+				<InlineBreak gap={8} />
+				<ChildChip
+					id={childId}
+					name={childName(lookups, childId)}
+					wake={wakeContext ? describeChildWake(wakeContext) : undefined}
+				/>
+			</>
 		);
 	} else if (transition.state.status === "awaiting_retry" || transition.state.status === "failed") {
 		inlineContext = (
@@ -530,8 +601,13 @@ function RunStateLabel({
 
 	return (
 		<span>
-			<span style={{ fontWeight: 500, color: "var(--t1)" }}>{config?.label ?? status}</span>
-			{reason && <span style={{ ...contextStyle, color }}>{reason}</span>}
+			<span style={{ fontWeight: 500, color: "var(--t1)", whiteSpace: "nowrap" }}>{config?.label ?? status}</span>
+			{reason && (
+				<>
+					<InlineBreak gap={6} />
+					<span style={{ ...contextStyle, color }}>{reason}</span>
+				</>
+			)}
 			{inlineContext}
 		</span>
 	);
@@ -568,6 +644,7 @@ function RunStateEntry({
 	return (
 		<div style={{ position: "relative" }}>
 			<Dot color={color} isRunning={status === "running"} />
+			{/* The time lines up with the first line of the label, which wraps between phrases on a narrow timeline. */}
 			<div
 				className={hasRows || folded ? "fold-row" : undefined}
 				style={{
@@ -575,12 +652,13 @@ function RunStateEntry({
 					padding: "7px 10px",
 					borderRadius: "var(--r-chip)",
 					display: "flex",
-					alignItems: "center",
+					alignItems: "baseline",
 					gap: 8,
+					lineHeight: "18px",
 					cursor: hasRows || folded ? "pointer" : "default",
 				}}
 			>
-				<span style={{ fontSize: 12, minWidth: 0 }}>
+				<span style={{ flex: "1 1 auto", minWidth: 0, fontSize: 12 }}>
 					<RunStateLabel
 						transition={transition}
 						globalIndex={entry.globalIndex}
@@ -590,62 +668,70 @@ function RunStateEntry({
 					{timing &&
 						describeTiming(timing).map((part) => (
 							<Fragment key={part}>
-								<RowSeparator />
-								<span style={{ color: "var(--t3)" }}>{part}</span>
+								<InlineBreak gap={5} />
+								<span style={{ whiteSpace: "nowrap" }}>
+									<RowSeparator />
+									<span style={{ color: "var(--t3)" }}>{part}</span>
+								</span>
 							</Fragment>
 						))}
+					{hasRows && (
+						<>
+							<InlineBreak gap={8} />
+							<button
+								type="button"
+								className="row-target fold-chip"
+								aria-expanded={isOpen}
+								onClick={() => setIsOpen(!isOpen)}
+								style={{
+									display: "inline-flex",
+									alignItems: "center",
+									gap: 3,
+									border: "1px solid var(--b1)",
+									borderRadius: "var(--r-chip)",
+									padding: "0 5px 0 8px",
+									lineHeight: "16px",
+									cursor: "pointer",
+									fontFamily: "inherit",
+									fontSize: 11.5,
+									whiteSpace: "nowrap",
+								}}
+							>
+								{rowCounts.join(" · ")}
+								<ChevronIcon open={isOpen} />
+							</button>
+						</>
+					)}
+					{folded && (
+						<>
+							<InlineBreak gap={8} />
+							<button
+								type="button"
+								className={hasRows ? "fold-chip" : "row-target fold-chip"}
+								aria-expanded={isFoldedOpen}
+								onClick={() => setIsFoldedOpen(!isFoldedOpen)}
+								style={{
+									position: hasRows ? "relative" : undefined,
+									zIndex: hasRows ? 1 : undefined,
+									display: "inline-flex",
+									alignItems: "center",
+									gap: 3,
+									border: "1px solid var(--b1)",
+									borderRadius: "var(--r-chip)",
+									padding: "0 5px 0 8px",
+									lineHeight: "16px",
+									cursor: "pointer",
+									fontFamily: "inherit",
+									fontSize: 11.5,
+									whiteSpace: "nowrap",
+								}}
+							>
+								1 more
+								<ChevronIcon open={isFoldedOpen} />
+							</button>
+						</>
+					)}
 				</span>
-				{hasRows && (
-					<button
-						type="button"
-						className="row-target fold-chip"
-						aria-expanded={isOpen}
-						onClick={() => setIsOpen(!isOpen)}
-						style={{
-							display: "inline-flex",
-							alignItems: "center",
-							gap: 3,
-							border: "1px solid var(--b1)",
-							borderRadius: "var(--r-chip)",
-							padding: "0 5px 0 8px",
-							lineHeight: "16px",
-							cursor: "pointer",
-							fontFamily: "inherit",
-							fontSize: 11.5,
-							whiteSpace: "nowrap",
-						}}
-					>
-						{rowCounts.join(" · ")}
-						<ChevronIcon open={isOpen} />
-					</button>
-				)}
-				{folded && (
-					<button
-						type="button"
-						className={hasRows ? "fold-chip" : "row-target fold-chip"}
-						aria-expanded={isFoldedOpen}
-						onClick={() => setIsFoldedOpen(!isFoldedOpen)}
-						style={{
-							position: hasRows ? "relative" : undefined,
-							zIndex: hasRows ? 1 : undefined,
-							display: "inline-flex",
-							alignItems: "center",
-							gap: 3,
-							border: "1px solid var(--b1)",
-							borderRadius: "var(--r-chip)",
-							padding: "0 5px 0 8px",
-							lineHeight: "16px",
-							cursor: "pointer",
-							fontFamily: "inherit",
-							fontSize: 11.5,
-							whiteSpace: "nowrap",
-						}}
-					>
-						1 more
-						<ChevronIcon open={isFoldedOpen} />
-					</button>
-				)}
-				<span style={{ flex: 1 }} />
 				<span
 					title={fmtFull(transition.createdAt)}
 					style={{
@@ -728,75 +814,84 @@ function TaskActivityRow({ taskActivity, lookups }: { taskActivity: TaskActivity
 
 	return (
 		<div>
-			<div
-				title={steps}
-				className="list-row"
-				style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}
-			>
+			{/* The status, duration and time move under the name when the row is too narrow for one line. */}
+			<div title={steps} className="list-row" style={{ ...activityRowStyle, padding: "6px 14px" }}>
 				<RowGlyph glyph={TASK_STATUS_GLYPHS[status]} color={color} isRunning={status === "running"} />
-				{task ? (
-					<button
-						type="button"
-						className="row-target"
-						aria-expanded={isOpen}
-						onClick={() => setIsOpen(!isOpen)}
-						style={{
-							background: "none",
-							border: "none",
-							padding: 0,
-							cursor: "pointer",
-							textAlign: "left",
-							...rowNameStyle,
-						}}
-					>
-						{task.name}
-					</button>
-				) : (
-					<span style={rowNameStyle}>{shortId(taskActivity.taskId)}</span>
-				)}
-				{attempt !== undefined && attempt > 1 && (
-					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--accent-orange)" }}>×{attempt}</span>
-				)}
-				{errorMessage ? (
-					<span
-						title={errorMessage}
-						style={{
-							fontSize: 11.5,
-							fontWeight: 500,
-							color,
-							flex: "0 1 auto",
-							minWidth: 0,
-							overflow: "hidden",
-							textOverflow: "ellipsis",
-							whiteSpace: "nowrap",
-						}}
-					>
-						{errorMessage}
+				<div style={activityRowContentStyle}>
+					<span style={activityRowNameGroupStyle}>
+						{task ? (
+							<button
+								type="button"
+								className="row-target"
+								aria-expanded={isOpen}
+								onClick={() => setIsOpen(!isOpen)}
+								style={{
+									background: "none",
+									border: "none",
+									padding: 0,
+									cursor: "pointer",
+									textAlign: "left",
+									...rowNameStyle,
+								}}
+							>
+								{task.name}
+							</button>
+						) : (
+							<span style={rowNameStyle}>{shortId(taskActivity.taskId)}</span>
+						)}
+						{attempt !== undefined && attempt > 1 && (
+							<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--accent-orange)" }}>×{attempt}</span>
+						)}
 					</span>
-				) : (
-					<span style={{ fontSize: 11.5, fontWeight: 500, color, whiteSpace: "nowrap" }}>{statusLabel(status)}</span>
-				)}
-				{durationMs !== undefined && (
-					<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap" }}>
-						{formatDuration(durationMs)}
+					<span style={activityRowDetailStyle}>
+						{errorMessage ? (
+							<span
+								title={errorMessage}
+								style={{
+									fontSize: 11.5,
+									fontWeight: 500,
+									color,
+									flex: "0 1 auto",
+									minWidth: 0,
+									overflow: "hidden",
+									textOverflow: "ellipsis",
+									whiteSpace: "nowrap",
+								}}
+							>
+								{errorMessage}
+							</span>
+						) : (
+							<span style={{ fontSize: 11.5, fontWeight: 500, color, whiteSpace: "nowrap" }}>
+								{statusLabel(status)}
+							</span>
+						)}
+						{durationMs !== undefined && (
+							<span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)", whiteSpace: "nowrap" }}>
+								{formatDuration(durationMs)}
+							</span>
+						)}
+						<span style={{ flex: 1 }} />
+						<span
+							title={fmtFull(first.createdAt)}
+							style={{
+								position: "relative",
+								zIndex: 1,
+								fontFamily: "var(--mono)",
+								fontSize: 10,
+								color: "var(--t3)",
+								whiteSpace: "nowrap",
+								flexShrink: 0,
+							}}
+						>
+							{fmtTime(first.createdAt)}
+						</span>
+					</span>
+				</div>
+				{task && (
+					<span style={activityRowEndStyle}>
+						<ChevronIcon open={isOpen} />
 					</span>
 				)}
-				<span style={{ flex: 1 }} />
-				<span
-					title={fmtFull(first.createdAt)}
-					style={{
-						position: "relative",
-						zIndex: 1,
-						fontFamily: "var(--mono)",
-						fontSize: 10,
-						color: "var(--t3)",
-						whiteSpace: "nowrap",
-						flexShrink: 0,
-					}}
-				>
-					{fmtTime(first.createdAt)}
-				</span>
-				{task && <ChevronIcon open={isOpen} />}
 			</div>
 			{task && isOpen && (
 				<div style={{ padding: "2px 14px 12px 38px" }}>
@@ -819,12 +914,11 @@ function FoldedRunStateRow({ folded, lookups }: { folded: FoldedRunTransition; l
 	const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
 
 	return (
-		<div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}>
+		<div style={{ ...activityRowStyle, padding: "6px 14px" }}>
 			<RowGlyph glyph={WORKFLOW_STATUS_CONFIG[status].glyph} color={color} isRunning={false} />
-			<span style={{ fontSize: 12, minWidth: 0 }}>
+			<span style={{ flex: "1 1 auto", minWidth: 0, fontSize: 12 }}>
 				<RunStateLabel transition={transition} globalIndex={folded.index} wakeContext={undefined} lookups={lookups} />
 			</span>
-			<span style={{ flex: 1 }} />
 			<span
 				title={fmtFull(transition.createdAt)}
 				style={{
@@ -843,34 +937,37 @@ function FoldedRunStateRow({ folded, lookups }: { folded: FoldedRunTransition; l
 
 function ChildActivityRow({ child }: { child: ChildWorkflowRunInfo }) {
 	return (
-		<div
-			className="list-row"
-			style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "6px 14px" }}
-		>
+		<div className="list-row" style={{ ...activityRowStyle, padding: "6px 14px" }}>
 			<RowGlyph glyph="↳" color="var(--t3)" isRunning={false} />
-			<Link to={`/runs/${child.id}`} className="row-target" title={`Child run ${child.id}`} style={rowNameStyle}>
-				{child.name}
-			</Link>
-			<span style={{ ...chipStatus("var(--accent-purple)"), padding: "0 6px", lineHeight: "16px", fontSize: 10 }}>
-				child
-			</span>
-			<span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--t2)", whiteSpace: "nowrap" }}>started</span>
-			<span style={{ flex: 1 }} />
-			<span
-				title={fmtFull(child.createdAt)}
-				style={{
-					position: "relative",
-					zIndex: 1,
-					fontFamily: "var(--mono)",
-					fontSize: 10,
-					color: "var(--t3)",
-					whiteSpace: "nowrap",
-					flexShrink: 0,
-				}}
-			>
-				{fmtTime(child.createdAt)}
-			</span>
-			<span style={{ width: 12, flexShrink: 0 }} />
+			<div style={activityRowContentStyle}>
+				<span style={activityRowNameGroupStyle}>
+					<Link to={`/runs/${child.id}`} className="row-target" title={`Child run ${child.id}`} style={rowNameStyle}>
+						{child.name}
+					</Link>
+					<span style={{ ...chipStatus("var(--accent-purple)"), padding: "0 6px", lineHeight: "16px", fontSize: 10 }}>
+						child
+					</span>
+				</span>
+				<span style={activityRowDetailStyle}>
+					<span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--t2)", whiteSpace: "nowrap" }}>started</span>
+					<span style={{ flex: 1 }} />
+					<span
+						title={fmtFull(child.createdAt)}
+						style={{
+							position: "relative",
+							zIndex: 1,
+							fontFamily: "var(--mono)",
+							fontSize: 10,
+							color: "var(--t3)",
+							whiteSpace: "nowrap",
+							flexShrink: 0,
+						}}
+					>
+						{fmtTime(child.createdAt)}
+					</span>
+				</span>
+			</div>
+			<span style={{ ...activityRowEndStyle, width: 12 }} />
 		</div>
 	);
 }
@@ -891,6 +988,9 @@ function RowGlyph({ glyph, color, isRunning }: { glyph: string; color: string; i
 				alignItems: "center",
 				justifyContent: "center",
 				flexShrink: 0,
+				// Centred on the first 18px line of a row that may wrap.
+				alignSelf: "flex-start",
+				marginTop: 1,
 			}}
 		>
 			{glyph}
