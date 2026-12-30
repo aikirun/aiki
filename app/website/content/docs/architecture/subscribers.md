@@ -22,6 +22,8 @@ The claim endpoint atomically fetches and claims ready runs. Abandoned claims ar
 
 A claim request can ask for at most 100 runs from at most 50 queues, one for each workflow and pool: 10 workflows and 5 pools make 50 queues. A worker that needs more sends several requests, one after another, until its slots are full or no runs are left.
 
+When several queues have runs waiting, the worker takes one run from each in turn, so a long queue doesn't hold up the others. From each queue, it takes the run that became due first.
+
 ### HTTP Subscriber Configuration
 
 | Option | Default | Description |

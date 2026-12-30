@@ -1,5 +1,5 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
-import { isNonEmptyArray } from "@aikirun/lib/collection/array";
+import { isNonEmptyArray, shuffleArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
@@ -300,35 +300,41 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 
 	async claimPending(namespaceId: string, filters: ClaimFilter, limit: number) {
 		const pools = isNonEmptyArray(filters.pools) ? filters.pools : [null];
+		const queues = filters.workflows.flatMap((workflow) => pools.map((pool) => ({ workflow, pool })));
 
-		// One query per workflow and pool. A single query for all of them makes Postgres sort every
-		// pending run, because the index is only in rank order within one workflow and pool.
-		const lowestRankedEntriesQueries = filters.workflows.flatMap((workflow) =>
-			pools.map((pool) =>
-				db
-					.select({ id: workflowRunOutbox.id, rank: workflowRunOutbox.rank })
-					.from(workflowRunOutbox)
-					.where(
-						and(
-							eq(workflowRunOutbox.namespaceId, namespaceId),
-							eq(workflowRunOutbox.status, "pending"),
-							eq(workflowRunOutbox.workflowSource, workflow.source),
-							eq(workflowRunOutbox.workflowName, workflow.name),
-							eq(workflowRunOutbox.workflowVersionId, workflow.versionId),
-							pool === null ? isNull(workflowRunOutbox.pool) : eq(workflowRunOutbox.pool, pool)
-						)
+		// Shuffled, so that a worker with room for one run doesn't always claim from the same queue.
+		const queueEntriesQueries = shuffleArray(queues).map(({ workflow, pool }, queueIndex) => {
+			// One query per queue. A single query for all of them makes Postgres sort every pending
+			// run, because the index is only in rank order within one workflow and pool.
+			const lowestRankedEntries = db
+				.select({ id: workflowRunOutbox.id, rank: workflowRunOutbox.rank })
+				.from(workflowRunOutbox)
+				.where(
+					and(
+						eq(workflowRunOutbox.namespaceId, namespaceId),
+						eq(workflowRunOutbox.status, "pending"),
+						eq(workflowRunOutbox.workflowSource, workflow.source),
+						eq(workflowRunOutbox.workflowName, workflow.name),
+						eq(workflowRunOutbox.workflowVersionId, workflow.versionId),
+						pool === null ? isNull(workflowRunOutbox.pool) : eq(workflowRunOutbox.pool, pool)
 					)
-					// Keep pool here. Without it, Postgres sorts every pending run when pool is null.
-					.orderBy(workflowRunOutbox.pool, workflowRunOutbox.rank, workflowRunOutbox.id)
-					.limit(limit)
-			)
-		);
+				)
+				// Keep pool here. Without it, Postgres sorts every pending run when pool is null.
+				.orderBy(workflowRunOutbox.pool, workflowRunOutbox.rank, workflowRunOutbox.id)
+				.limit(limit);
+			return sql`
+				select id, row_number() over (order by rank, id) as turn, cast(${queueIndex} as integer) as queue_index
+				from ${lowestRankedEntries} as lowest_ranked_entry
+			`;
+		});
 
-		// Not `union all`: if a pool is listed twice, its runs would count twice towards the limit.
+		// Every queue's first run, then every queue's second, and so on.
+		// Grouped by id, so that a queue requested twice doesn't use up the limit.
 		const claimableEntryIds = db
 			.select({ id: sql<string>`id` })
-			.from(sql`(${sql.join(lowestRankedEntriesQueries, sql` union `)}) as lowest_ranked_entry`)
-			.orderBy(sql`rank`, sql`id`)
+			.from(sql`(${sql.join(queueEntriesQueries, sql` union all `)}) as queue_entry`)
+			.groupBy(sql`id`)
+			.orderBy(sql`min(turn)`, sql`min(queue_index)`)
 			.limit(limit);
 
 		return db

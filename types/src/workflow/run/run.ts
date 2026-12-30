@@ -78,8 +78,9 @@ export interface WorkflowRunOptions {
 	retry?: RetryStrategy;
 	pool?: string;
 	/**
-	 * Integer 0 (highest) to 9 (lowest), default 5. Breaks dispatch ties between runs due in the
-	 * same millisecond; a run due earlier always dispatches first, whatever the priorities.
+	 * Integer 0 (highest) to 9 (lowest), default 5. Decides which run goes first when several
+	 * runs of the same workflow version and pool are due in the same millisecond. A run due earlier
+	 * goes first, whatever its priority.
 	 */
 	priority?: number;
 	/**
