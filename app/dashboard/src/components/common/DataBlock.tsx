@@ -134,6 +134,23 @@ function looksLikeCode(text: string): boolean {
  * `tone` colours any unhighlighted body (an error message); code always gets syntax colours.
  * The label stays muted unless `labelColor` says otherwise.
  */
+export function EncodedChip() {
+	return (
+		<span
+			title="Encoded by a codec. Shown as stored."
+			style={{
+				...chipStatus("var(--accent-purple)"),
+				fontFamily: "var(--mono)",
+				fontSize: 9.5,
+				fontWeight: 500,
+				padding: "1px 6px",
+			}}
+		>
+			encoded
+		</span>
+	);
+}
+
 export function DataBlock({
 	label,
 	text,
@@ -156,20 +173,7 @@ export function DataBlock({
 			{label && (
 				<div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7 }}>
 					<span style={eyebrow(labelColor ?? "var(--t3)")}>{label}</span>
-					{encoded && (
-						<span
-							title="Encoded by a codec. Shown as stored."
-							style={{
-								...chipStatus("var(--accent-purple)"),
-								fontFamily: "var(--mono)",
-								fontSize: 9.5,
-								fontWeight: 500,
-								padding: "1px 6px",
-							}}
-						>
-							encoded
-						</span>
-					)}
+					{encoded && <EncodedChip />}
 				</div>
 			)}
 			<div

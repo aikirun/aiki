@@ -23,7 +23,7 @@ import {
 } from "../../constants/status-colors";
 import { useHistoryEntryOpenState } from "../../hooks/use-history-entry-open-state";
 import { CopyButton } from "../common/CopyButton";
-import { DataBlock } from "../common/DataBlock";
+import { DataBlock, EncodedChip } from "../common/DataBlock";
 import { StatusBadge } from "../common/StatusBadge";
 import { chipNeutral, chipStatus, eyebrow, LIST_ROWS } from "../common/ui";
 
@@ -696,6 +696,7 @@ function EventOrWaitTimeoutRow({
 	const label = isEvent ? "Sent" : "Timed out";
 	const reference = isEvent ? eventOrWaitTimeout.reference : undefined;
 	const data = isEvent ? eventOrWaitTimeout.data : undefined;
+	const isDataEncoded = isEvent && eventOrWaitTimeout.clientCodecApplied;
 	const labelStyle: CSSProperties = { fontSize: 10.5, fontWeight: 600, color, minWidth: 56, flexShrink: 0 };
 
 	return (
@@ -746,6 +747,7 @@ function EventOrWaitTimeoutRow({
 						<CopyButton text={reference.id} />
 					</span>
 				)}
+				{data !== undefined && isDataEncoded && <EncodedChip />}
 				{data !== undefined && (
 					<span
 						style={{

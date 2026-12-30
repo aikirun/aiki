@@ -632,7 +632,11 @@ function ScheduleRow({
 					{schedule.workflowRunInput != null &&
 						Object.keys(schedule.workflowRunInput as Record<string, unknown>).length > 0 && (
 							<div style={{ marginBottom: 14 }}>
-								<DataBlock label="Input" text={JSON.stringify(schedule.workflowRunInput, null, 2)} />
+								<DataBlock
+									label="Input"
+									text={JSON.stringify(schedule.workflowRunInput, null, 2)}
+									encoded={schedule.clientCodecApplied || schedule.definitionInputCodecApplied}
+								/>
 							</div>
 						)}
 
