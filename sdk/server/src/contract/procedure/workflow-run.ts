@@ -49,6 +49,7 @@ import { workflowSourceSchema } from "../schema/workflow";
 import {
 	cancelByIdsRequestSchema,
 	cancelByIdsResponseSchema,
+	claimReadyRequestSchema,
 	listChildRunsRequestSchema,
 	listChildRunsResponseSchema,
 	multicastEventResponseSchema,
@@ -315,19 +316,7 @@ const cancelByIdsV1: ContractProcedure<WorkflowRunCancelByIdsRequestV1, Workflow
 	.output(cancelByIdsResponseSchema);
 
 const claimReadyV1: ContractProcedure<WorkflowRunClaimReadyRequestV1, WorkflowRunClaimReadyResponseV1> = oc
-	.input(
-		type({
-			workflows: type({
-				source: workflowSourceSchema,
-				name: "string > 0",
-				versionId: "string > 0",
-			})
-				.array()
-				.atLeastLength(1),
-			"pools?": type("string > 0").array().or("undefined"),
-			limit: "number.integer > 0",
-		})
-	)
+	.input(claimReadyRequestSchema)
 	.output(
 		type({
 			runs: type({ id: "string > 0" }).array(),

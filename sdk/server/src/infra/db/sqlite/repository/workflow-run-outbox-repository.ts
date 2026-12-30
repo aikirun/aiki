@@ -1,6 +1,6 @@
 import { asNonEmptyArray, isNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
-import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import { valuesTable } from "./lib/values-table";
@@ -241,28 +241,37 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 	},
 
 	async claimPending(namespaceId, filters, limit) {
-		const claimableEntryIds = db
-			.select({ id: workflowRunOutbox.id })
-			.from(workflowRunOutbox)
-			.where(
-				and(
-					eq(workflowRunOutbox.namespaceId, namespaceId),
-					eq(workflowRunOutbox.status, "pending"),
-					or(
-						...filters.workflows.map((workflow) =>
-							and(
-								eq(workflowRunOutbox.workflowSource, workflow.source),
-								eq(workflowRunOutbox.workflowName, workflow.name),
-								eq(workflowRunOutbox.workflowVersionId, workflow.versionId)
-							)
+		const pools = isNonEmptyArray(filters.pools) ? filters.pools : [null];
+
+		// One query per workflow and pool. A single query for all of them makes SQLite sort every
+		// pending run, because the index is only in rank order within one workflow and pool.
+		const lowestRankedEntriesQueries = filters.workflows.flatMap((workflow) =>
+			pools.map((pool) => {
+				const lowestRankedEntries = db
+					.select({ id: workflowRunOutbox.id, rank: workflowRunOutbox.rank })
+					.from(workflowRunOutbox)
+					.where(
+						and(
+							eq(workflowRunOutbox.namespaceId, namespaceId),
+							eq(workflowRunOutbox.status, "pending"),
+							eq(workflowRunOutbox.workflowSource, workflow.source),
+							eq(workflowRunOutbox.workflowName, workflow.name),
+							eq(workflowRunOutbox.workflowVersionId, workflow.versionId),
+							pool === null ? isNull(workflowRunOutbox.pool) : eq(workflowRunOutbox.pool, pool)
 						)
-					),
-					isNonEmptyArray(filters.pools)
-						? inArray(workflowRunOutbox.pool, filters.pools)
-						: isNull(workflowRunOutbox.pool)
-				)
-			)
-			.orderBy(workflowRunOutbox.rank, workflowRunOutbox.id)
+					)
+					.orderBy(workflowRunOutbox.rank, workflowRunOutbox.id)
+					.limit(limit);
+				// SQLite only allows a limit inside a union when it is in a subquery.
+				return sql`select * from ${lowestRankedEntries}`;
+			})
+		);
+
+		// Not `union all`: if a pool is listed twice, its runs would count twice towards the limit.
+		const claimableEntryIds = db
+			.select({ id: sql<string>`id` })
+			.from(sql`(${sql.join(lowestRankedEntriesQueries, sql` union `)}) as lowest_ranked_entry`)
+			.orderBy(sql`rank`, sql`id`)
 			.limit(limit);
 
 		return db
