@@ -11,7 +11,7 @@ import type {
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
 import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, count, eq, inArray, lte, or, type SQL, sql } from "drizzle-orm";
+import { and, count, eq, inArray, lte, max, or, type SQL, sql } from "drizzle-orm";
 
 import { attributesFilter } from "./lib/attribute-filter";
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
@@ -360,7 +360,12 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					id: workflowRun.id,
 					inputHash: workflowRun.inputHash,
 					referenceId: workflowRun.referenceId,
-					parentWorkflowRunRevision: workflowRun.parentWorkflowRunRevision,
+					parentWorkflowRunRevision: sql<number>`${workflowRun.parentWorkflowRunRevision}`.mapWith(
+						workflowRun.parentWorkflowRunRevision
+					),
+					parentWorkflowRunSequence: sql<number>`${workflowRun.parentWorkflowRunSequence}`.mapWith(
+						workflowRun.parentWorkflowRunSequence
+					),
 				},
 				workflow: { name: workflow.name, versionId: workflow.versionId },
 			})
@@ -368,6 +373,24 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
 			.where(and(eq(workflowRun.namespaceId, filter.namespaceId), eq(workflowRun.parentWorkflowRunId, filter.id)))
 			.limit(10_000);
+	},
+
+	async getLatestChildRunSequence(filter: {
+		namespaceId: NamespaceId;
+		id: string;
+		revision: number;
+	}): Promise<number | null> {
+		const result = await db
+			.select({ sequence: max(workflowRun.parentWorkflowRunSequence) })
+			.from(workflowRun)
+			.where(
+				and(
+					eq(workflowRun.namespaceId, filter.namespaceId),
+					eq(workflowRun.parentWorkflowRunId, filter.id),
+					eq(workflowRun.parentWorkflowRunRevision, filter.revision)
+				)
+			);
+		return result[0]?.sequence ?? null;
 	},
 
 	async hasChildRuns(

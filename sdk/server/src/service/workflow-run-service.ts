@@ -227,6 +227,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 					createdAt: row.createdAt,
 					attempt: row.attempt,
 					revision: row.revision,
+					sequence: row.sequence,
 					taskId: row.taskId,
 					taskState: row.state as TaskState,
 				};
@@ -390,6 +391,7 @@ async function createWorkflowRunInTx(
 		workflowId: workflow.id,
 		parentWorkflowRunId: parent?.workflowRunId,
 		parentWorkflowRunRevision: parent?.expectedRevision,
+		parentWorkflowRunSequence: parent?.sequence,
 		status: "scheduled",
 		clientHasherApplied: request.clientHasherApplied,
 		clientCodecApplied: request.clientCodecApplied,
@@ -799,7 +801,8 @@ function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Rec
 			name: childWorkflow.name,
 			versionId: childWorkflow.versionId,
 			inputHash: childRun.inputHash,
-			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision ?? undefined,
+			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision,
+			parentWorkflowRunSequence: childRun.parentWorkflowRunSequence,
 		};
 
 		const addressChildRuns = childRunsByAddress[childRunAddress];

@@ -302,7 +302,7 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			});
 		}));
 
-	test("returns each child with the parent's revision when the child was created", () =>
+	test("returns each child with the parent's revision and sequence from when the child was started", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 
@@ -316,13 +316,17 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
-				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 3 },
 			});
 
 			const parentRun = await service.getWorkflowRunById(context, parent.runId, undefined);
 
 			expect(Object.values(parentRun.childWorkflowRuns).flat()).toEqual([
-				expect.objectContaining({ id: childRunId, parentWorkflowRunRevision: parent.revisionWhenClaimed }),
+				expect.objectContaining({
+					id: childRunId,
+					parentWorkflowRunRevision: parent.revisionWhenClaimed,
+					parentWorkflowRunSequence: 3,
+				}),
 			]);
 		}));
 });
@@ -496,7 +500,7 @@ describe("WorkflowRunService cancelByIds", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const { service } = createService(repos);
@@ -517,7 +521,7 @@ describe("WorkflowRunService cancelByIds", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const { service } = createService(repos);
@@ -544,11 +548,11 @@ describe("WorkflowRunService cancelByIds", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const firstChild = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 			const secondChild = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 2 } }
 			);
 
 			const { service } = createService(repos);
@@ -593,7 +597,7 @@ describe("WorkflowRunService cancelByIds", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const timerPriorityQueue = createTimerPriorityQueue();
@@ -622,7 +626,7 @@ describe("WorkflowRunService cancelByIds", () => {
 			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const child = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const { service, stateMachine } = createService(repos);
@@ -804,7 +808,7 @@ describe("WorkflowRunService cancelByIds", () => {
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
-					parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+					parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 },
 				})
 			).rejects.toThrow(WorkflowRunRevisionConflictError);
 
@@ -825,7 +829,7 @@ describe("WorkflowRunService cancelByIds", () => {
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
-				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 },
 			});
 
 			await service.cancelByIds(context, { ids: [parent.runId] });
@@ -861,9 +865,9 @@ describe("WorkflowRunService cancelByIds", () => {
 });
 
 describe("WorkflowRunService listWorkflowRunTransitions", () => {
-	test("lists a task's transitions with their stored states", () =>
+	test("lists a task's transitions with their sequences and stored states", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -874,7 +878,7 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 				type: "retry",
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				id: taskInfo.id,
 				attempts: 2,
 			});
@@ -892,6 +896,7 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 					type: "task",
 					attempt: 1,
 					revision: revisionWhenClaimed,
+					sequence: latestSequence,
 					taskId: taskInfo.id,
 					taskState: { status: "running" },
 				},
@@ -901,6 +906,7 @@ describe("WorkflowRunService listWorkflowRunTransitions", () => {
 					type: "task",
 					attempt: 2,
 					revision: revisionWhenClaimed,
+					sequence: latestSequence + 1,
 					taskId: taskInfo.id,
 					taskState: { status: "running" },
 				},
@@ -1233,7 +1239,7 @@ describe("WorkflowRunService createWorkflowRun attributes", () => {
 
 			const childRunId = await service.createWorkflowRun(context, {
 				...request,
-				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
+				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 },
 				attributes: [{ name: "region", value: "eu" }],
 			});
 
@@ -1702,7 +1708,7 @@ describe("WorkflowRunService imminent run timers", () => {
 					clientHasherApplied: false,
 					clientCodecApplied: false,
 					definitionInputCodecApplied: false,
-					parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+					parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 },
 				})
 			);
 			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
@@ -1751,7 +1757,7 @@ describe("WorkflowRunService imminent run timers", () => {
 				clientHasherApplied: false,
 				clientCodecApplied: false,
 				definitionInputCodecApplied: false,
-				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed },
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 },
 			});
 			await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 });
 

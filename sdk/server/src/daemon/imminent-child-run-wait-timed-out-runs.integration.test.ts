@@ -30,7 +30,7 @@ async function suspendParentOnChild(deps: DaemonHarnessDeps, params?: { timeoutI
 	const parent = await seedClaimedRun({ daemonContext: context, namespaceRequestContext, repos, publisher });
 	const child = await seedScheduledRun(
 		{ namespaceRequestContext, repos },
-		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 	);
 
 	const stateMachine = createWorkflowRunStateMachine({ repos });

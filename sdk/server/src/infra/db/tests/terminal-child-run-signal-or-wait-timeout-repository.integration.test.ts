@@ -18,7 +18,7 @@ function seedClaimedChildRun(
 	const { context, repos, publisher } = deps;
 	return seedClaimedRun(
 		{ namespaceRequestContext: context, repos, publisher },
-		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 	);
 }
 

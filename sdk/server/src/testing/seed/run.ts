@@ -35,7 +35,7 @@ export interface SeedRunDeps {
 
 export interface SeedRunOverrides {
 	options?: WorkflowStartOptions;
-	parent?: { workflowRunId: string; expectedRevision: number };
+	parent?: { workflowRunId: string; expectedRevision: number; sequence: number };
 }
 
 export async function seedPooledScheduledRun(deps: Pick<SeedRunDeps, "repos" | "namespaceRequestContext">) {
@@ -326,7 +326,7 @@ export async function seedAwaitingChildRun(
 	const parent = await seedClaimedRun({ ...deps, namespaceRequestContext });
 	const child = await seedClaimedRun(
 		{ ...deps, namespaceRequestContext },
-		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed } }
+		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 	);
 
 	const services = createServices(repos);

@@ -82,13 +82,21 @@ async function setTaskStateInTx(
 				}
 			: { status: request.state.status satisfies "failed", error: request.state.error };
 
-	// Only the worker assigns task sequences, so a result set from outside it takes the next one after
-	// every task transition already at this revision.
+	// Only the worker assigns sequences, so a result set from outside it takes the next one after every
+	// task transition and child run already at this revision.
 	// A worker still executing the run can't write this task again at this revision: its write is guarded
 	// by the status and attempts it last saw, and this result changes both. It can write another task's
-	// transition here with a lower task sequence; it sent that without knowing about this result, so
-	// neither happened first, and either order is right.
-	const latestTaskSequence = await txRepos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, run.revision);
+	// transition or start a child here with a lower sequence; it sent that without knowing about this
+	// result, so neither happened first, and either order is right.
+	const latestTransitionSequence = await txRepos.workflowRunOrTaskStateTransition.getLatestSequence(
+		runId,
+		run.revision
+	);
+	const latestChildRunSequence = await txRepos.workflowRun.getLatestChildRunSequence({
+		namespaceId,
+		id: runId,
+		revision: run.revision,
+	});
 	const transitionId = ulid();
 	await txRepos.workflowRunOrTaskStateTransition.append({
 		id: transitionId,
@@ -97,7 +105,7 @@ async function setTaskStateInTx(
 		taskId: existingTaskRow.id,
 		attempt: attempts,
 		revision: run.revision,
-		taskSequence: (latestTaskSequence ?? 0) + 1,
+		sequence: Math.max(latestTransitionSequence ?? 0, latestChildRunSequence ?? 0) + 1,
 		state: state,
 	});
 	const updatedTask = await txRepos.task.update(

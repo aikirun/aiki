@@ -1047,14 +1047,17 @@ describe("getChildRuns", () => {
 	test("lists the parent's children with their options", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
-			const childOfParent = {
-				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
-			};
 			const pooledChildRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ ...childOfParent, options: { pool: "warehouse-eu" } }
+				{
+					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 },
+					options: { pool: "warehouse-eu" },
+				}
 			);
-			const plainChildRun = await seedScheduledRun({ repos, namespaceRequestContext: context }, childOfParent);
+			const plainChildRun = await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
 			const rows = await repos.workflowRun.getChildRuns({ namespaceId: context.namespaceId, id: parentRun.runId });
@@ -1070,14 +1073,14 @@ describe("getChildRuns", () => {
 	test("narrows to children in the given statuses", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
-			const childOfParent = {
-				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
-			};
 			const runningChildRun = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				childOfParent
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
-			await seedScheduledRun({ repos, namespaceRequestContext: context }, childOfParent);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
 
 			const rows = await repos.workflowRun.getChildRuns({
 				namespaceId: context.namespaceId,
@@ -1090,13 +1093,13 @@ describe("getChildRuns", () => {
 });
 
 describe("getChildRunsWithWorkflow", () => {
-	test("lists the parent's children with their workflow, input hash, reference and the parent's revision", () =>
+	test("lists the parent's children with their workflow, input hash, reference and the parent's revision and sequence", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const childRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
 				{
-					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
+					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 3 },
 					options: { reference: { id: "order-7-child" } },
 				}
 			);
@@ -1110,10 +1113,79 @@ describe("getChildRunsWithWorkflow", () => {
 						inputHash: childRun.inputHash,
 						referenceId: "order-7-child",
 						parentWorkflowRunRevision: parentRun.revisionWhenClaimed,
+						parentWorkflowRunSequence: 3,
 					},
 					workflow: { name: parentRun.workflowName, versionId: parentRun.workflowVersionId },
 				},
 			]);
+		}));
+});
+
+describe("getLatestChildRunSequence", () => {
+	test("returns the highest sequence among the children started at the revision", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			for (const sequence of [2, 5]) {
+				await seedScheduledRun(
+					{ repos, namespaceRequestContext: context },
+					{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence } }
+				);
+			}
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: parentRun.runId,
+					revision: parentRun.revisionWhenClaimed,
+				})
+			).toBe(5);
+		}));
+
+	test("leaves out the children of other runs", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			const otherParentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			// Both parents are at the same revision, so only the parent filter keeps the other run's child out.
+			expect(otherParentRun.revisionWhenClaimed).toBe(parentRun.revisionWhenClaimed);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{
+					parent: {
+						workflowRunId: otherParentRun.runId,
+						expectedRevision: otherParentRun.revisionWhenClaimed,
+						sequence: 5,
+					},
+				}
+			);
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: parentRun.runId,
+					revision: parentRun.revisionWhenClaimed,
+				})
+			).toBe(2);
+		}));
+
+	test("returns null at a revision no child was started at, even when an earlier revision has some", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenSuspended } = await seedAwaitingChildRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: runId,
+					revision: revisionWhenSuspended,
+				})
+			).toBeNull();
 		}));
 });
 
@@ -1123,7 +1195,7 @@ describe("hasChildRuns", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 			const childlessRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 
@@ -1137,7 +1209,7 @@ describe("hasChildRuns", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			expect(await repos.workflowRun.hasChildRuns([{ id: parentRun.runId }], ["running"])).toEqual(new Set());

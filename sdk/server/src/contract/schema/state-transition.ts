@@ -18,6 +18,7 @@ export const taskStateTransitionSchema = type({
 	type: "'task'",
 	attempt: "number.integer >= 1",
 	revision: "number.integer >= 0",
+	sequence: "number.integer >= 0",
 	taskId: "string > 0",
 	taskState: taskStateSchema,
 });

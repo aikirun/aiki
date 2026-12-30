@@ -16,6 +16,7 @@ export interface TaskStateTransition {
 	type: "task";
 	attempt: number;
 	revision: number;
+	sequence: number;
 	taskId: string;
 	taskState: TaskState;
 }

@@ -400,6 +400,20 @@
 			"when": 1798510016911,
 			"tag": "0057_wooden_master_mold",
 			"breakpoints": true
+		},
+		{
+			"idx": 58,
+			"version": "7",
+			"when": 1798529362051,
+			"tag": "0058_chief_franklin_storm",
+			"breakpoints": true
+		},
+		{
+			"idx": 59,
+			"version": "7",
+			"when": 1798587602893,
+			"tag": "0059_eager_shadowcat",
+			"breakpoints": true
 		}
 	]
 }
