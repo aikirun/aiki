@@ -25,6 +25,7 @@ import {
 import { WorkflowSearchInput } from "../components/runs/WorkflowSearchInput";
 import { SCHEDULE_STATUS_CONFIG } from "../constants/schedule-status";
 import { edge, tint } from "../constants/status-colors";
+import { useHistoryEntryOpenState } from "../hooks/use-history-entry-open-state";
 import { useDebounce } from "../hooks/useDebounce";
 import { useElementWidth } from "../hooks/useElementWidth";
 
@@ -457,7 +458,7 @@ function ScheduleRow({
 	onViewRuns: (id: string) => void;
 	onAction: (action: "pause" | "resume" | "deactivate", id: string) => void;
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useHistoryEntryOpenState(`schedule-row:${schedule.id}`, false);
 	const [isConfirmingDeactivate, setIsConfirmingDeactivate] = useState(false);
 	const [rowRef, rowWidth] = useElementWidth<HTMLDivElement>();
 	const showRef = rowWidth >= 480;
