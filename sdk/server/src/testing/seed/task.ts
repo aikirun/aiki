@@ -25,7 +25,7 @@ const seededTask = {
 export async function seedRunningTaskOnRun(
 	deps: Pick<SeedRunDeps, "repos" | "namespaceRequestContext">,
 	run: { runId: string; revisionWhenClaimed: number; latestTaskSequence?: number },
-	params: { taskName: string; input: unknown }
+	params: { taskName: string; input: unknown; callOrdinal?: number }
 ) {
 	const { repos } = deps;
 	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
@@ -40,6 +40,7 @@ export async function seedRunningTaskOnRun(
 		taskName: params.taskName,
 		input: asOpaquePayload(params.input),
 		inputHash: hashInput(params.input),
+		...(params.callOrdinal !== undefined ? { callOrdinal: params.callOrdinal } : {}),
 	});
 
 	return { taskInfo, taskInput: params.input, latestTaskSequence: taskSequence };

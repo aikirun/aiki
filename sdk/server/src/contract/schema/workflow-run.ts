@@ -186,6 +186,7 @@ export const workflowRunRecordSchema = type({
 	attempts: "number.integer >= 0",
 	state: workflowRunStateSchema,
 	tasks: type({ "[string]": taskInfoSchema.array() }),
+	"nextTaskCallOrdinal?": "number.integer >= 0 | undefined",
 	sleeps: type({ "[string]": sleepSchema.array() }),
 	eventsOrWaitTimeouts: type({ "[string]": eventInfoSchema.or(eventWaitTimeoutSchema).array() }),
 	childWorkflowRuns: type({ "[string]": childWorkflowRunInfoSchema.array() }),

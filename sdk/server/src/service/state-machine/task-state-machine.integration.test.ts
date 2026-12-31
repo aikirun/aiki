@@ -279,4 +279,95 @@ describe("TaskStateMachine transitionState", () => {
 				}),
 			]);
 		}));
+
+	test("stores callOrdinal as null when omitted on create", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			const taskStateMachine = createTaskStateMachine({ repos });
+			const input = { sku: "SKU-1" };
+
+			const firstTask = await withFakeClock(1_000_000, () =>
+				taskStateMachine.transitionState(context, {
+					type: "create",
+					workflowRunId: runId,
+					expectedWorkflowRunRevision: revisionWhenClaimed,
+					sequence: 1,
+					taskName: "fetch-quote",
+					input: asOpaquePayload(input),
+					inputHash: hashInput(input),
+				})
+			);
+			const secondTask = await withFakeClock(2_000_000, () =>
+				taskStateMachine.transitionState(context, {
+					type: "create",
+					workflowRunId: runId,
+					expectedWorkflowRunRevision: revisionWhenClaimed,
+					sequence: 2,
+					taskName: "fetch-quote",
+					input: asOpaquePayload(input),
+					inputHash: hashInput(input),
+				})
+			);
+
+			expect(await repos.task.listByWorkflowRunIdWithState(runId)).toEqual([
+				expect.objectContaining({ id: firstTask.id, callOrdinal: null }),
+				expect.objectContaining({ id: secondTask.id, callOrdinal: null }),
+			]);
+		}));
+
+	test("assigns the next callOrdinal when omitted on a run that already has a numbered task", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			const taskStateMachine = createTaskStateMachine({ repos });
+			const input = { sku: "SKU-1" };
+
+			const legacyTask = await withFakeClock(1_000_000, () =>
+				taskStateMachine.transitionState(context, {
+					type: "create",
+					workflowRunId: runId,
+					expectedWorkflowRunRevision: revisionWhenClaimed,
+					sequence: 1,
+					taskName: "fetch-quote",
+					input: asOpaquePayload(input),
+					inputHash: hashInput(input),
+				})
+			);
+			const numberedTask = await withFakeClock(2_000_000, () =>
+				taskStateMachine.transitionState(context, {
+					type: "create",
+					workflowRunId: runId,
+					expectedWorkflowRunRevision: revisionWhenClaimed,
+					sequence: 2,
+					taskName: "fetch-quote",
+					input: asOpaquePayload(input),
+					inputHash: hashInput(input),
+					callOrdinal: 0,
+				})
+			);
+			const laterLegacyTask = await withFakeClock(3_000_000, () =>
+				taskStateMachine.transitionState(context, {
+					type: "create",
+					workflowRunId: runId,
+					expectedWorkflowRunRevision: revisionWhenClaimed,
+					sequence: 3,
+					taskName: "fetch-quote",
+					input: asOpaquePayload(input),
+					inputHash: hashInput(input),
+				})
+			);
+
+			expect(await repos.task.listByWorkflowRunIdWithState(runId)).toEqual([
+				expect.objectContaining({ id: legacyTask.id, callOrdinal: null }),
+				expect.objectContaining({ id: numberedTask.id, callOrdinal: 0 }),
+				expect.objectContaining({ id: laterLegacyTask.id, callOrdinal: 1 }),
+			]);
+		}));
 });

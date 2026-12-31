@@ -400,6 +400,13 @@
 			"when": 1798510016911,
 			"tag": "0057_wooden_master_mold",
 			"breakpoints": true
+		},
+		{
+			"idx": 58,
+			"version": "7",
+			"when": 1798658321321,
+			"tag": "0058_glossy_tarantula",
+			"breakpoints": true
 		}
 	]
 }

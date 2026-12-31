@@ -322,6 +322,7 @@ export const task = sqliteTable(
 
 		status: text("status", { enum: TASK_STATUSES }).notNull(),
 		attempts: integer("attempts").notNull(),
+		callOrdinal: integer("call_ordinal"),
 
 		input: text("input", { mode: "json" }).$type<OpaquePayload>(),
 		inputHash: text("input_hash").notNull(),
@@ -339,6 +340,9 @@ export const task = sqliteTable(
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
+		uniqueIndex("uqidx_task_workflow_run_call_ordinal")
+			.on(table.workflowRunId, table.callOrdinal)
+			.where(sql`${table.callOrdinal} IS NOT NULL AND ${table.status} <> 'discarded'`),
 		index("idx_task_workflow_run_id").on(table.workflowRunId, table.id),
 		index("idx_task_workflow_run_status").on(table.workflowRunId, table.status),
 		check("chk_task_status", isOneOf(table.status, TASK_STATUSES)),

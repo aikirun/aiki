@@ -14,6 +14,7 @@ import { describe, expect, test } from "vitest";
 import { createCancelChildRunsV1 } from "./cancel-child-runs";
 import type { WorkflowRun } from "../run";
 import { createReplayManifest } from "../run/execution/replay-manifest";
+import { createTaskCallOrderTracker } from "../run/execution/task-call-order";
 import { taskExecutionTracker } from "../run/execution/task-execution-tracker";
 import { workflowRunHandle } from "../run/handle/workflow-run";
 
@@ -36,6 +37,7 @@ function createTestWorkflowRun(client: Client, record: WorkflowRunRecord): Workf
 		[INTERNAL]: {
 			handle,
 			replayManifest: createReplayManifest(record),
+			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal ?? 0),
 			createTaskExecutionTracker: taskExecutionTracker(handle, client.logger).create,
 			configProvider: asConfigProvider(() => ({ claimRefreshIntervalMs: 30_000, maxInlineWaitMs: 10 })),
 			hasher: hashInput,
@@ -107,6 +109,7 @@ describe("createCancelChildRunsV1", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningListNonTerminalChildrenTask }
@@ -135,6 +138,7 @@ describe("createCancelChildRunsV1", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 1,
 						sequence: 3,
 					},
 					{ taskInfo: runningCancelRunsTask }
@@ -219,6 +223,7 @@ describe("createCancelChildRunsV1", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningListNonTerminalChildrenTask }

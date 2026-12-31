@@ -9,6 +9,7 @@ import type { ReplayManifest, SleepResult, WorkflowRunId, WorkflowRunOptions } f
 import type { EventsDefinition } from "./event/definition";
 import type { EventReceivers } from "./event/receiver";
 import type { WorkflowExecutionConfig } from "./execution/config";
+import type { ClaimTaskCallOrder } from "./execution/task-call-order";
 import type { CreateTaskExecutionTracker } from "./execution/task-execution-tracker";
 import type { WorkflowRunHandle } from "./handle/workflow-run";
 
@@ -24,6 +25,7 @@ export interface WorkflowRun<Context, TEvents extends EventsDefinition = EventsD
 	[INTERNAL]: {
 		handle: WorkflowRunHandle<unknown, Context, TEvents>;
 		replayManifest: ReplayManifest;
+		claimTaskCallOrder: ClaimTaskCallOrder;
 		createTaskExecutionTracker: CreateTaskExecutionTracker;
 		configProvider: ConfigProvider<WorkflowExecutionConfig>;
 		hasher: BoundHasher;

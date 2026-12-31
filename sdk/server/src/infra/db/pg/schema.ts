@@ -330,6 +330,7 @@ export const task = pgTable(
 
 		status: taskStatusEnum("status").notNull(),
 		attempts: integer("attempts").notNull(),
+		callOrdinal: integer("call_ordinal"),
 
 		input: jsonb("input").$type<OpaquePayload>(),
 		inputHash: text("input_hash").notNull(),
@@ -347,6 +348,9 @@ export const task = pgTable(
 			columns: [table.workflowRunId],
 			foreignColumns: [workflowRun.id],
 		}),
+		uniqueIndex("uqidx_task_workflow_run_call_ordinal")
+			.on(table.workflowRunId, table.callOrdinal)
+			.where(sql`${table.callOrdinal} IS NOT NULL AND ${table.status} <> 'discarded'`),
 		index("idx_task_workflow_run_id").on(table.workflowRunId, table.id),
 		index("idx_task_workflow_run_status").on(table.workflowRunId, table.status),
 	]

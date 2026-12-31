@@ -28,6 +28,7 @@ import { TaskDefinitionOutputCodecMissingError } from "@aikirun/types/workflow/t
 import type { WorkflowExecutionConfig } from "./config";
 import { isControlFlowError } from "./control-flow-error";
 import { createReplayManifest } from "./replay-manifest";
+import { createTaskCallOrderTracker } from "./task-call-order";
 import { taskExecutionTracker } from "./task-execution-tracker";
 import type { AnyWorkflowVersion } from "../../workflow-version";
 import { instantiateWorkflowDefinitionCodec } from "../codec";
@@ -135,6 +136,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 		}
 
 		const replayManifest = createReplayManifest(workflowRun);
+		const claimTaskCallOrder = createTaskCallOrderTracker(workflowRun.nextTaskCallOrdinal ?? 0);
 		await workflowVersion[INTERNAL].handler(
 			{
 				id: workflowRunId,
@@ -147,6 +149,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 				[INTERNAL]: {
 					handle,
 					replayManifest,
+					claimTaskCallOrder,
 					createTaskExecutionTracker,
 					configProvider,
 					hasher,

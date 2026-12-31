@@ -36,6 +36,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
 import { composeCodecs, instantiateCodec, type OpaquePayloadCodec, resolveAppliedClientCodec } from "./run/codec";
+import type { TaskCallOrderTicket } from "./run/execution/task-call-order";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
 import { isRequestInvalid, type WorkflowRunHandle } from "./run/handle/workflow-run";
@@ -166,11 +167,13 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 
 	public async start(run: UnknownWorkflowRun, ...args: Input extends void ? [] : [Input]): Promise<Output> {
 		const executionTracker = run[INTERNAL].createTaskExecutionTracker();
+		const callOrder = run[INTERNAL].claimTaskCallOrder();
 		try {
 			return await run[INTERNAL].handle[INTERNAL].executeIfAllowed(() =>
-				this.startWithOptions(run, this.startOptionsBuilder.build(), executionTracker, ...args)
+				this.startWithOptions(run, this.startOptionsBuilder.build(), executionTracker, callOrder, ...args)
 			);
 		} finally {
+			callOrder.release();
 			executionTracker.end();
 		}
 	}
@@ -179,6 +182,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		run: UnknownWorkflowRun,
 		startOptions: TaskStartOptions,
 		executionTracker: TaskExecutionTracker,
+		callOrder: TaskCallOrderTicket,
 		...args: Input extends void ? [] : [Input]
 	): Promise<Output> {
 		const {
@@ -203,13 +207,28 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		const inputHash = inputHashResult instanceof Promise ? await inputHashResult : inputHashResult;
 		const address = getCompositeId<TaskAddress>({ name: this.name, referenceId: inputHash });
 
-		if (replayManifest.hasUnconsumedEntries()) {
-			const existingTaskInfo = replayManifest.consumeNextTask(address);
-			if (existingTaskInfo) {
-				return this.getExistingTaskResult(run, executionTracker, input, existingTaskInfo);
+		let existingTaskInfo: TaskInfo | undefined;
+		let callOrdinal: number | undefined;
+		try {
+			const previousCall = callOrder.waitForPrevious();
+			if (previousCall) {
+				await previousCall;
 			}
 
-			await this.throwNonDeterminismError(run, inputHash, replayManifest.getUnconsumedEntries());
+			if (replayManifest.hasUnconsumedEntries()) {
+				existingTaskInfo = replayManifest.consumeNextTask(address);
+				if (!existingTaskInfo) {
+					await this.throwNonDeterminismError(run, inputHash, replayManifest.getUnconsumedEntries());
+				}
+			} else {
+				callOrdinal = callOrder.claimOrdinal();
+			}
+		} finally {
+			callOrder.release();
+		}
+
+		if (existingTaskInfo) {
+			return this.getExistingTaskResult(run, executionTracker, input, existingTaskInfo);
 		}
 
 		const attempts = 1;
@@ -223,6 +242,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			options: startOptions,
 			input: await inputCodec.encode(input),
 			inputHash,
+			callOrdinal,
 		});
 
 		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, outputCodec);

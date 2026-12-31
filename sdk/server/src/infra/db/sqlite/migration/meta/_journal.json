@@ -106,6 +106,13 @@
 			"when": 1798510017393,
 			"tag": "0014_woozy_radioactive_man",
 			"breakpoints": true
+		},
+		{
+			"idx": 15,
+			"version": "6",
+			"when": 1798658321722,
+			"tag": "0015_nifty_randall_flagg",
+			"breakpoints": true
 		}
 	]
 }

@@ -16,6 +16,7 @@ import {
 } from "@aikirun/testing/data-factory/workflow/task";
 import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { Client } from "@aikirun/types/client";
+import type { BoundHasher } from "@aikirun/types/infra/hasher";
 import { INTERNAL } from "@aikirun/types/symbols";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { WorkflowRunId, WorkflowRunRecord } from "@aikirun/types/workflow/run";
@@ -48,6 +49,7 @@ import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
 import { createReplayManifest } from "./run/execution/replay-manifest";
+import { createTaskCallOrderTracker } from "./run/execution/task-call-order";
 import { taskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { workflowRunHandle } from "./run/handle/workflow-run";
 import { type Task, task } from "./task";
@@ -55,7 +57,7 @@ import { type Task, task } from "./task";
 function createTestWorkflowRun(
 	client: Client,
 	record: WorkflowRunRecord,
-	options: { maxInlineWaitMs?: number; definitionCodec?: WorkflowDefinitionCodec } = {}
+	options: { maxInlineWaitMs?: number; definitionCodec?: WorkflowDefinitionCodec; hasher?: BoundHasher } = {}
 ): WorkflowRun<null, Record<string, never>> {
 	const handle = workflowRunHandle(client, record, { definitionCodec: options.definitionCodec });
 	return {
@@ -72,12 +74,13 @@ function createTestWorkflowRun(
 		[INTERNAL]: {
 			handle,
 			replayManifest: createReplayManifest(record),
+			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal ?? 0),
 			createTaskExecutionTracker: taskExecutionTracker(handle, client.logger).create,
 			configProvider: asConfigProvider(() => ({
 				claimRefreshIntervalMs: 30_000,
 				maxInlineWaitMs: options.maxInlineWaitMs ?? 10,
 			})),
-			hasher: hashInput,
+			hasher: options.hasher ?? hashInput,
 			createContext: () => null,
 		},
 	};
@@ -117,6 +120,7 @@ describe("task", () => {
 								options: {},
 								workflowRunId: runRecord.id,
 								expectedWorkflowRunRevision: runRecord.revision,
+								callOrdinal: 0,
 								sequence: 1,
 							},
 							{ taskInfo: runningTaskInfo }
@@ -168,6 +172,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -232,6 +237,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -307,6 +313,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -387,6 +394,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -561,6 +569,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -639,6 +648,7 @@ describe("task", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
@@ -719,6 +729,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -779,6 +790,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1028,6 +1040,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1298,6 +1311,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1346,6 +1360,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1397,6 +1412,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1731,6 +1747,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1779,6 +1796,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1838,6 +1856,7 @@ describe("task", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1893,6 +1912,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -1962,6 +1982,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2012,6 +2033,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2214,6 +2236,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2296,6 +2319,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2359,6 +2383,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2501,6 +2526,7 @@ describe("task", () => {
 							options: { retry },
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2518,6 +2544,353 @@ describe("task", () => {
 					);
 
 				expect(await sendEmail.with("retry", retry).start(run, input)).toBe(output);
+			}));
+
+		test("replays concurrent calls with the same name and input in call order when an async hasher finishes out of order", () =>
+			withFakeClient(async (client) => {
+				const input = "SKU-1";
+				const inputHash = hashInput(input);
+				const address = getCompositeId({ name: "fetch-quote", referenceId: inputHash });
+				const firstRecordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash,
+					state: { output: asOpaquePayload("first-result") },
+				});
+				const secondRecordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash,
+					state: { output: asOpaquePayload("second-result") },
+				});
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [address]: [firstRecordedTask, secondRecordedTask] },
+				});
+
+				const secondHashFinished = createBinaryLatch();
+				let hashCalls = 0;
+				const outOfOrderHasher: BoundHasher = async (value) => {
+					const callNumber = ++hashCalls;
+					if (callNumber === 1) {
+						await secondHashFinished.wait();
+					} else {
+						secondHashFinished.signal();
+					}
+					return hashInput(value);
+				};
+
+				const run = createTestWorkflowRun(client, runRecord, { hasher: outOfOrderHasher });
+				const fetchQuote = task({
+					name: "fetch-quote",
+					handler: async (_sku: string): Promise<string> => "unexpected-live-execution",
+				});
+
+				const results = await Promise.all([fetchQuote.start(run, input), fetchQuote.start(run, input)]);
+
+				expect(results).toEqual(["first-result", "second-result"]);
+			}));
+
+		test("assigns callOrdinal in invocation order under Promise.all even when an async input codec finishes out of order", () =>
+			withFakeClient(async (client) => {
+				const runRecord = runningWorkflowRunRecordFactory.build();
+				const run = createTestWorkflowRun(client, runRecord);
+				const input = "SKU-1";
+				const inputHash = hashInput(input);
+				const firstTaskInfo = runningTaskInfoFactory.build({ name: "fetch-quote" });
+				const secondTaskInfo = runningTaskInfoFactory.build({ name: "fetch-quote" });
+
+				const secondEncodeStarted = createBinaryLatch();
+				let encodeCalls = 0;
+				const fetchQuote = task<string, string, string>({
+					name: "fetch-quote",
+					handler: async () => "ok",
+					codec: {
+						input: () => ({
+							encode: async (payload) => {
+								const callNumber = ++encodeCalls;
+								if (callNumber === 1) {
+									await secondEncodeStarted.wait();
+									return `encoded-first-${payload}`;
+								}
+								secondEncodeStarted.signal();
+								return `encoded-second-${payload}`;
+							},
+							decode: async (payload) => payload as string,
+						}),
+					},
+				});
+
+				// Because Call 1 finishes encoding first, its create request arrives first with callOrdinal 1,
+				// followed by Call 0 with callOrdinal 0.
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: asOpaquePayload("encoded-second-SKU-1"),
+							inputHash,
+							taskName: fetchQuote.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 1,
+							sequence: 1,
+						},
+						{ taskInfo: secondTaskInfo }
+					)
+					.once(
+						{
+							type: "create",
+							input: asOpaquePayload("encoded-first-SKU-1"),
+							inputHash,
+							taskName: fetchQuote.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
+							sequence: 2,
+						},
+						{ taskInfo: firstTaskInfo }
+					)
+					.once(
+						{
+							id: secondTaskInfo.id,
+							attempts: 1,
+							state: { status: "completed", output: asOpaquePayload("ok"), definitionOutputCodecApplied: false },
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 3,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: secondTaskInfo.id, name: fetchQuote.name }) }
+					)
+					.once(
+						{
+							id: firstTaskInfo.id,
+							attempts: 1,
+							state: { status: "completed", output: asOpaquePayload("ok"), definitionOutputCodecApplied: false },
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 4,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: firstTaskInfo.id, name: fetchQuote.name }) }
+					);
+
+				const results = await Promise.all([fetchQuote.start(run, input), fetchQuote.start(run, input)]);
+				expect(results).toEqual(["ok", "ok"]);
+			}));
+
+		test("starts callOrdinal from the run record's nextTaskCallOrdinal", () =>
+			withFakeClient(async (client) => {
+				const runRecord = runningWorkflowRunRecordFactory.build({ nextTaskCallOrdinal: 5 });
+				const run = createTestWorkflowRun(client, runRecord);
+				const ping = task({ name: "ping", handler: async () => "pong" });
+				const runningTaskInfo = runningTaskInfoFactory.build({ name: ping.name });
+
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: undefined,
+							inputHash: hashInput(undefined),
+							taskName: ping.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 5,
+							sequence: 1,
+						},
+						{ taskInfo: runningTaskInfo }
+					)
+					.once(
+						{
+							id: runningTaskInfo.id,
+							attempts: 1,
+							state: { status: "completed", output: asOpaquePayload("pong"), definitionOutputCodecApplied: false },
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 2,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: runningTaskInfo.id, name: ping.name }) }
+					);
+
+				expect(await ping.start(run)).toBe("pong");
+			}));
+
+		test("does not consume callOrdinal for replayed tasks", () =>
+			withFakeClient(async (client) => {
+				const recordedInput = "SKU-1";
+				const recordedInputHash = hashInput(recordedInput);
+				const recordedAddress = getCompositeId({ name: "fetch-quote", referenceId: recordedInputHash });
+				const recordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash: recordedInputHash,
+					state: { output: asOpaquePayload("recorded-result") },
+				});
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [recordedAddress]: [recordedTask] },
+					nextTaskCallOrdinal: 1,
+				});
+				const run = createTestWorkflowRun(client, runRecord);
+
+				const fetchQuote = task<string, string>({
+					name: "fetch-quote",
+					handler: async (input) => `live-${input}`,
+				});
+				const newInput = "SKU-2";
+				const newTaskInfo = runningTaskInfoFactory.build({ name: fetchQuote.name });
+
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: asOpaquePayload(newInput),
+							inputHash: hashInput(newInput),
+							taskName: fetchQuote.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 1,
+							sequence: 1,
+						},
+						{ taskInfo: newTaskInfo }
+					)
+					.once(
+						{
+							id: newTaskInfo.id,
+							attempts: 1,
+							state: {
+								status: "completed",
+								output: asOpaquePayload("live-SKU-2"),
+								definitionOutputCodecApplied: false,
+							},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 2,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: newTaskInfo.id, name: fetchQuote.name }) }
+					);
+
+				expect(await fetchQuote.start(run, recordedInput)).toBe("recorded-result");
+				expect(await fetchQuote.start(run, newInput)).toBe("live-SKU-2");
+			}));
+
+		test("does not consume callOrdinal for replayed tasks in Promise.all before a new task", () =>
+			withFakeClient(async (client) => {
+				const recordedInput = "SKU-1";
+				const recordedInputHash = hashInput(recordedInput);
+				const recordedAddress = getCompositeId({ name: "fetch-quote", referenceId: recordedInputHash });
+				const recordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash: recordedInputHash,
+					state: { output: asOpaquePayload("recorded-result") },
+				});
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [recordedAddress]: [recordedTask] },
+					nextTaskCallOrdinal: 1,
+				});
+				const run = createTestWorkflowRun(client, runRecord);
+
+				const fetchQuote = task<string, string>({
+					name: "fetch-quote",
+					handler: async (input) => `live-${input}`,
+				});
+				const newInput = "SKU-2";
+				const newTaskInfo = runningTaskInfoFactory.build({ name: fetchQuote.name });
+
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: asOpaquePayload(newInput),
+							inputHash: hashInput(newInput),
+							taskName: fetchQuote.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 1,
+							sequence: 1,
+						},
+						{ taskInfo: newTaskInfo }
+					)
+					.once(
+						{
+							id: newTaskInfo.id,
+							attempts: 1,
+							state: {
+								status: "completed",
+								output: asOpaquePayload("live-SKU-2"),
+								definitionOutputCodecApplied: false,
+							},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 2,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: newTaskInfo.id, name: fetchQuote.name }) }
+					);
+
+				const results = await Promise.all([fetchQuote.start(run, recordedInput), fetchQuote.start(run, newInput)]);
+				expect(results).toEqual(["recorded-result", "live-SKU-2"]);
+			}));
+
+		test("releases the call-order gate when a middle call fails before manifest consumption without letting a later call jump ahead", () =>
+			withFakeClient(async (client) => {
+				const input = "SKU-1";
+				const inputHash = hashInput(input);
+				const address = getCompositeId({ name: "fetch-quote", referenceId: inputHash });
+				const firstRecordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash,
+					state: { output: asOpaquePayload("first-result") },
+				});
+				const thirdRecordedTask = completedTaskInfoFactory.build({
+					name: "fetch-quote",
+					inputHash,
+					state: { output: asOpaquePayload("third-result") },
+				});
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: { [address]: [firstRecordedTask, thirdRecordedTask] },
+				});
+
+				const thirdHashStarted = createBinaryLatch();
+				let hashCalls = 0;
+				const outOfOrderHasher: BoundHasher = async (value) => {
+					const callNumber = ++hashCalls;
+					if (callNumber === 1) {
+						await thirdHashStarted.wait();
+					} else {
+						thirdHashStarted.signal();
+					}
+					return hashInput(value);
+				};
+
+				const inputSchema: StandardSchemaV1<string> = {
+					"~standard": {
+						version: 1,
+						vendor: "test",
+						validate(value) {
+							if (value === "bad-input") {
+								throw new Error("sync schema boom");
+							}
+							return { value: value as string };
+						},
+					},
+				};
+
+				const run = createTestWorkflowRun(client, runRecord, { hasher: outOfOrderHasher });
+				const fetchQuote = task({
+					name: "fetch-quote",
+					schema: { input: inputSchema },
+					handler: async (_sku: string): Promise<string> => "unexpected-live-execution",
+				});
+
+				const settled = await Promise.allSettled([
+					fetchQuote.start(run, input),
+					fetchQuote.start(run, "bad-input"),
+					fetchQuote.start(run, input),
+				]);
+
+				expect(settled).toEqual([
+					{ status: "fulfilled", value: "first-result" },
+					{ status: "rejected", reason: expect.objectContaining({ message: "sync schema boom" }) },
+					{ status: "fulfilled", value: "third-result" },
+				]);
 			}));
 	});
 });
@@ -2554,6 +2927,7 @@ describe("a task handler that uses the workflow run", () => {
 						options: { retry },
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
@@ -2621,6 +2995,7 @@ describe("a task handler that uses the workflow run", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
@@ -2697,6 +3072,7 @@ describe("a task handler that uses the workflow run", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningChargeCard }
@@ -2710,6 +3086,7 @@ describe("a task handler that uses the workflow run", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 1,
 						sequence: 2,
 					},
 					{ taskInfo: runningReserveStock }
@@ -2796,6 +3173,7 @@ describe("a control-flow error the task handler throws itself", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -2883,6 +3261,7 @@ describe("task output on the first run", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
@@ -2933,6 +3312,7 @@ describe("task output on the first run", () => {
 						options: { retry },
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
@@ -2989,6 +3369,7 @@ describe("task output on the first run", () => {
 						options: {},
 						workflowRunId: runRecord.id,
 						expectedWorkflowRunRevision: runRecord.revision,
+						callOrdinal: 0,
 						sequence: 1,
 					},
 					{ taskInfo: runningTaskInfo }
