@@ -269,10 +269,12 @@ const sendEventV1: ContractProcedure<WorkflowRunSendEventRequestV1, void> = oc
 	)
 	.output(type("undefined"));
 
+const MAX_RUNS_PER_MULTICAST_REQUEST = 10;
+
 const multicastEventV1: ContractProcedure<WorkflowRunMulticastEventRequestV1, WorkflowRunMulticastEventResponseV1> = oc
 	.input(
 		type({
-			ids: type("string > 0").array().atLeastLength(1).atMostLength(10),
+			ids: type("string > 0").array().atLeastLength(1).atMostLength(MAX_RUNS_PER_MULTICAST_REQUEST),
 			eventName: "string > 0",
 			"data?": opaquePayloadSchema,
 			clientCodecApplied: "boolean",
@@ -296,7 +298,7 @@ const multicastEventByReferenceV1: ContractProcedure<
 			})
 				.array()
 				.atLeastLength(1)
-				.atMostLength(10),
+				.atMostLength(MAX_RUNS_PER_MULTICAST_REQUEST),
 			eventName: "string > 0",
 			"data?": opaquePayloadSchema,
 			clientCodecApplied: "boolean",
