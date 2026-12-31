@@ -12,9 +12,9 @@ import {
 	WorkflowRunStateUnknownError,
 	WorkflowRunSuspendedError,
 } from "@aikirun/types/workflow/run";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
-import { createReplayManifest } from "./execution/replay-manifest";
+import { createReplayManifest } from "./execution/replay/manifest";
 import { workflowRunHandle } from "./handle/workflow-run";
 import { createSleeper } from "./sleeper";
 
@@ -100,11 +100,16 @@ describe("createSleeper", () => {
 				});
 				const sleep = createTestSleeper(client, record);
 
+				const message = `Replay divergence for workflow run ${record.id}: the code called sleep 1m 30s, but the next unused entries are sleep 1m`;
 				client.api.workflowRun.transitionStateV1.once(
 					{
 						type: "optimistic",
 						id: record.id,
-						state: expect.objectContaining({ status: "failed", cause: "self" }),
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
 						expectedRevision: record.revision,
 					},
 					{ revision: record.revision, state: record.state, attempts: record.attempts }
@@ -112,8 +117,44 @@ describe("createSleeper", () => {
 
 				await expect(sleep({ seconds: 90 })).rejects.toMatchObject({
 					name: "NonDeterminismError",
-					unconsumedManifestEntries: { taskIds: [], childWorkflowRunIds: [], sleepIds: ["sleep-4"] },
+					message,
 				});
+			}));
+
+		test("logs the same divergence error the run saves", () =>
+			withFakeClient(async (client) => {
+				const record = runningWorkflowRunRecordFactory.build({
+					sleeps: { "60000": [{ id: "sleep-4", status: "completed", durationMs: 60_000, completedAt: 0 }] },
+				});
+				const sleep = createTestSleeper(client, record);
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				const message = `Replay divergence for workflow run ${record.id}: the code called sleep 1m 30s, but the next unused entries are sleep 1m`;
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: record.id,
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+						expectedRevision: record.revision,
+					},
+					{ revision: record.revision, state: record.state, attempts: record.attempts }
+				);
+
+				await expect(sleep({ seconds: 90 })).rejects.toBeInstanceOf(NonDeterminismError);
+
+				expect(errorLog.mock.calls).toEqual([
+					[
+						"Replay divergence",
+						{
+							"aiki.sleepDurationMs": 90_000,
+							err: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+					],
+				]);
 			}));
 
 		test("fails the run when a recorded task has not been replayed yet", () =>

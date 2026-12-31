@@ -1,8 +1,8 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
-import type { WorkflowListRequestV1, WorkflowListVersionsRequestV1 } from "@aikirun/types/api/workflow";
+import type { WorkflowListCursor, WorkflowVersionListCursor } from "@aikirun/types/api/workflow";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowSource } from "@aikirun/types/workflow";
-import { and, count, desc, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 
 import type { DaemonContext } from "../../../../middleware/context";
 import { prefixRangeEnd } from "../../lib/prefix-range";
@@ -81,24 +81,6 @@ export const createWorkflowRepository = (db: PgDb) => ({
 			.onConflictDoNothing({ target: [workflow.namespaceId, workflow.source, workflow.name, workflow.versionId] });
 	},
 
-	async listByNameAndVersion(
-		namespaceId: NamespaceId,
-		request: { name: string; versionId?: string; source: WorkflowSource }
-	): Promise<WorkflowRow[]> {
-		const { name, versionId, source } = request;
-		return db
-			.select()
-			.from(workflow)
-			.where(
-				and(
-					eq(workflow.namespaceId, namespaceId),
-					eq(workflow.source, source),
-					eq(workflow.name, name),
-					versionId !== undefined ? eq(workflow.versionId, versionId) : undefined
-				)
-			);
-	},
-
 	async listByNameAndVersionPairs(
 		namespaceId: NamespaceId,
 		pairs: NonEmptyArray<{ name: string; versionId?: string; source: WorkflowSource }>
@@ -129,60 +111,49 @@ export const createWorkflowRepository = (db: PgDb) => ({
 
 	async listNames(
 		namespaceId: NamespaceId,
-		request: WorkflowListRequestV1
-	): Promise<{ items: Array<{ name: string }>; total: number }> {
-		const { source, limit = 50, offset = 0, namePrefix } = request;
-
-		const namePrefixCondition = namePrefix !== undefined ? namePrefixMatch(namePrefix) : undefined;
-		const whereClause = and(eq(workflow.namespaceId, namespaceId), eq(workflow.source, source), namePrefixCondition);
-
-		const items = await db
+		filter: { source: WorkflowSource; namePrefix?: string },
+		page: { limit: number; cursor?: WorkflowListCursor }
+	): Promise<Array<{ name: string }>> {
+		// Sorted by the lowercased name, the same order the prefix match compares in. One index then
+		// serves both, so a page starts at the cursor and stops after its last name.
+		const nameLowercase = sql`${workflow.nameLowercase} COLLATE "C"`;
+		return db
 			.select({ name: workflow.name })
 			.from(workflow)
-			.where(whereClause)
-			.groupBy(workflow.name)
-			.orderBy(workflow.name)
-			.limit(limit)
-			.offset(offset);
-
-		const totalResult = await db
-			.select({ count: sql`count(distinct ${workflow.name})`.mapWith(Number) })
-			.from(workflow)
-			.where(whereClause);
-
-		return {
-			items,
-			total: totalResult[0]?.count ?? 0,
-		};
+			.where(
+				and(
+					eq(workflow.namespaceId, namespaceId),
+					eq(workflow.source, filter.source),
+					filter.namePrefix !== undefined ? namePrefixMatch(filter.namePrefix) : undefined,
+					page.cursor !== undefined
+						? sql`(${nameLowercase}, ${workflow.name}) > (${page.cursor.name.toLowerCase()}, ${page.cursor.name})`
+						: undefined
+				)
+			)
+			.groupBy(nameLowercase, workflow.name)
+			.orderBy(nameLowercase, workflow.name)
+			.limit(page.limit);
 	},
 
 	async listVersions(
 		namespaceId: NamespaceId,
-		request: WorkflowListVersionsRequestV1
-	): Promise<{ items: Array<{ versionId: string }>; total: number }> {
-		const { name, source, limit = 50, offset = 0 } = request;
-
-		const whereClause = and(
-			eq(workflow.namespaceId, namespaceId),
-			eq(workflow.source, source),
-			eq(workflow.name, name)
-		);
-
+		filter: { source: WorkflowSource; name: string },
+		page: { limit: number; cursor?: WorkflowVersionListCursor }
+	): Promise<Array<{ id: string; versionId: string }>> {
 		// Newest version first: ids are ulids, so id order is creation order.
-		const items = await db
-			.select({ versionId: workflow.versionId })
+		return db
+			.select({ id: workflow.id, versionId: workflow.versionId })
 			.from(workflow)
-			.where(whereClause)
+			.where(
+				and(
+					eq(workflow.namespaceId, namespaceId),
+					eq(workflow.source, filter.source),
+					eq(workflow.name, filter.name),
+					page.cursor !== undefined ? lt(workflow.id, page.cursor.id) : undefined
+				)
+			)
 			.orderBy(desc(workflow.id))
-			.limit(limit)
-			.offset(offset);
-
-		const totalResult = await db.select({ count: count() }).from(workflow).where(whereClause);
-
-		return {
-			items,
-			total: totalResult[0]?.count ?? 0,
-		};
+			.limit(page.limit);
 	},
 });
 

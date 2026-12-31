@@ -1,4 +1,5 @@
 export type {
+	ScheduleStateTransitionListCursor,
 	ScheduleStateTransitionRepository,
 	ScheduleStateTransitionRow,
 	ScheduleStateTransitionRowInsert,

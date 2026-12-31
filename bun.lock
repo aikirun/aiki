@@ -186,6 +186,7 @@
       },
       "devDependencies": {
         "@aikirun/lib": "workspace:*",
+        "@aikirun/testing": "workspace:*",
       },
     },
     "sdk/adapter/memory": {

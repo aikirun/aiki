@@ -139,7 +139,7 @@ export async function deliverTerminalChildRunSignals(
 		await txRepos.workflowRunOrTaskStateTransition.appendBatch(parentRunStateTransitionEntriesToInsert);
 	}
 
-	logger.debug("Woke parents waiting on terminal children", { "aiki.parentRunIds": scheduledParentRunIds });
+	logger.debug("Woke parents waiting on terminal children", { "aiki.count": scheduledParentRunIds.length });
 
 	return scheduledParentRunIds.map((id) => ({
 		type: "scheduled",

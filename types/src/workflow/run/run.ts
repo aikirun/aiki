@@ -78,8 +78,9 @@ export interface WorkflowRunOptions {
 	retry?: RetryStrategy;
 	pool?: string;
 	/**
-	 * Integer 0 (highest) to 9 (lowest), default 5. Breaks dispatch ties between runs due in the
-	 * same millisecond; a run due earlier always dispatches first, whatever the priorities.
+	 * Integer 0 (highest) to 9 (lowest), default 5. Decides which run goes first when several
+	 * runs of the same workflow version and pool are due in the same millisecond. A run due earlier
+	 * goes first, whatever its priority.
 	 */
 	priority?: number;
 	/**
@@ -244,8 +245,12 @@ export interface WorkflowRunStateAwaitingChildWorkflow extends WorkflowRunStateB
 	timeoutAt?: number;
 }
 
+export const WORKFLOW_RUN_STALLED_REASONS = ["aged_out"] as const;
+export type WorkflowRunStalledReason = (typeof WORKFLOW_RUN_STALLED_REASONS)[number];
+
 export interface WorkflowRunStateStalled extends WorkflowRunStateBase {
 	status: "stalled";
+	reason: WorkflowRunStalledReason;
 }
 
 export interface WorkflowRunStateCancelled extends WorkflowRunStateBase {
@@ -352,7 +357,10 @@ export interface ChildWorkflowRunInfo {
 	name: string;
 	versionId: string;
 	inputHash: string;
-	parentWorkflowRunRevision: number | undefined;
+	referenceId?: string;
+	createdAt: number;
+	parentWorkflowRunRevision: number;
+	parentWorkflowRunSequence: number;
 }
 
 export interface TerminalChildWorkflowRunSignal {

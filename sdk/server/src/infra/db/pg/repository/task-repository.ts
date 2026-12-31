@@ -2,7 +2,7 @@ import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { DiscardableTaskStatus, TaskStatus } from "@aikirun/types/workflow/task";
-import { and, count, eq, inArray, isNotNull, max, min, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, max, min, ne, sql } from "drizzle-orm";
 
 import { toTaskState } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
@@ -124,29 +124,6 @@ export const createTaskRepository = (db: PgDb) => ({
 			.select({ id: task.id, workflowRunId: task.workflowRunId, attempts: task.attempts, status: task.status })
 			.from(task)
 			.where(and(runIdsFilter, inArray(task.status, statuses)));
-	},
-
-	async countByWorkflowRunIds(workflowRunIds: NonEmptyArray<string>): Promise<Map<string, Record<TaskStatus, number>>> {
-		const rows = await db
-			.select({
-				workflowRunId: task.workflowRunId,
-				status: task.status,
-				count: count(),
-			})
-			.from(task)
-			.where(inArray(task.workflowRunId, workflowRunIds))
-			.groupBy(task.workflowRunId, task.status);
-
-		const result = new Map<string, Record<TaskStatus, number>>();
-		for (const row of rows) {
-			let taskCounts = result.get(row.workflowRunId);
-			if (!taskCounts) {
-				taskCounts = { completed: 0, running: 0, failed: 0, awaiting_retry: 0, discarded: 0 };
-				result.set(row.workflowRunId, taskCounts);
-			}
-			taskCounts[row.status] = row.count;
-		}
-		return result;
 	},
 
 	async bulkTransitionToDiscarded(

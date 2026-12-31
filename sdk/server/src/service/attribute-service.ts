@@ -24,6 +24,7 @@ import {
 	isNamedAttributeDefinition,
 	isValidAttributeName,
 } from "../lib/attribute";
+import { takePage } from "../lib/page";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 export interface AttributeServiceDeps {
@@ -71,19 +72,15 @@ export const createAttributeService = ({ repos }: AttributeServiceDeps) => ({
 	): Promise<AttributeListResponseV1> {
 		const { limit = 50, cursor } = request;
 		const rows = await repos.attributeDefinition.listNamed(context.namespaceId, { limit: limit + 1, cursor });
-		const attributes = rows.slice(0, limit).map(({ name, type, status, createdAt, updatedAt }) => ({
+		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ name: row.name }));
+		const attributes = pageRows.map(({ name, type, status, createdAt, updatedAt }) => ({
 			name,
 			type,
 			status,
 			createdAt,
 			updatedAt,
 		}));
-
-		const lastAttribute = attributes.at(-1);
-		if (rows.length <= limit || lastAttribute === undefined) {
-			return { attributes };
-		}
-		return { attributes, nextCursor: { name: lastAttribute.name } };
+		return nextCursor ? { attributes, nextCursor } : { attributes };
 	},
 });
 

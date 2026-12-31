@@ -11,7 +11,7 @@ import type {
 import { describe, expect, test } from "vitest";
 
 import { processImminentRecurringRuns } from "./imminent-recurring-runs";
-import { stallUndeliverableRuns } from "./stall-undeliverable-runs";
+import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import type { Repositories } from "../infra/db/types";
 import { computeMaxRank, computeRank } from "../lib/rank";
@@ -445,16 +445,15 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			const { taskInfo, latestTaskSequence } = await seedRunningTaskOnRun(
-				{ repos, namespaceRequestContext },
-				claimedRun,
-				{ taskName: "charge-payment", input: { invoiceId: "inv-9" } }
-			);
+			const { taskInfo, latestSequence } = await seedRunningTaskOnRun({ repos, namespaceRequestContext }, claimedRun, {
+				taskName: "charge-payment",
+				input: { invoiceId: "inv-9" },
+			});
 			await createTaskStateMachine({ repos }).transitionState(namespaceRequestContext, {
 				id: taskInfo.id,
 				workflowRunId: claimedRun.runId,
 				expectedWorkflowRunRevision: claimedRun.revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				attempts: 1,
 				state: {
 					status: "awaiting_retry",
@@ -477,7 +476,7 @@ describe("processImminentRecurringRuns", () => {
 			);
 			const childRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext },
-				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed } }
+				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: 1 } }
 			);
 			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
 				type: "optimistic",
@@ -495,7 +494,7 @@ describe("processImminentRecurringRuns", () => {
 			);
 			// The run's outbox row was created at the first occurrence, an hour before this pass.
 			await withFakeClock(schedule.nextRunAt + ONE_HOUR_MS, () =>
-				stallUndeliverableRuns(
+				stallAgedOutRuns(
 					context,
 					{ repos },
 					{ maxAgeMs: 60_000, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -745,15 +744,14 @@ describe("processImminentRecurringRuns", () => {
 			// come from the cancelled run.
 			await seedQueuedRun(
 				{ daemonContext: context, namespaceRequestContext, repos },
-				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed } }
+				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: 1 } }
 			);
 
 			await withFakeClock(schedule.nextRunAt + 60_000, () => processImminentRecurringRuns(context, { repos }, config));
 
-			const { rows: scheduledRuns } = await repos.workflowRun.listByFilters(
-				{ namespaceId: namespaceRequestContext.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+			const scheduledRuns = await repos.workflowRun.listByFilters(
+				{ namespaceId: namespaceRequestContext.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
 			expect(
@@ -789,17 +787,16 @@ describe("processImminentRecurringRuns", () => {
 			// The child carries no priority, so the timer's priority can only come from the cancelled run.
 			await seedQueuedRun(
 				{ daemonContext: context, namespaceRequestContext, repos },
-				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed } }
+				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: 1 } }
 			);
 
 			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
 			const firedAt = schedule.nextRunAt + 60_000;
 			await withFakeClock(firedAt, () => processImminentRecurringRuns(context, { repos, timerPriorityQueue }, config));
 
-			const { rows: scheduledRuns } = await repos.workflowRun.listByFilters(
-				{ namespaceId: namespaceRequestContext.namespaceId, status: ["scheduled"] },
-				10,
-				0,
+			const scheduledRuns = await repos.workflowRun.listByFilters(
+				{ namespaceId: namespaceRequestContext.namespaceId, status: "scheduled" },
+				{ limit: 10 },
 				{ order: "asc" }
 			);
 			expect(scheduledRuns).toEqual([expect.objectContaining({ name: "cancel-child-runs" })]);

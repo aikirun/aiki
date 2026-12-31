@@ -69,7 +69,7 @@ export function toWorkflowRunOrTaskStateTransitionRow(
 	const { id, status, revision, createdAt } = row;
 	switch (row.type) {
 		case "workflow_run": {
-			if (row.taskId !== null || row.taskSequence !== null) {
+			if (row.taskId !== null || row.sequence !== null) {
 				throw new Error(`State transition ${id} has columns that do not match type 'workflow_run'`);
 			}
 			return {
@@ -81,12 +81,12 @@ export function toWorkflowRunOrTaskStateTransitionRow(
 				workflowRunId: row.workflowRunId,
 				attempt: row.attempt,
 				taskId: null,
-				taskSequence: null,
+				sequence: null,
 				state: toWorkflowRunState({ stateTransitionId: id, state: row.state }),
 			};
 		}
 		case "task": {
-			if (row.taskId === null || row.taskSequence === null) {
+			if (row.taskId === null || row.sequence === null) {
 				throw new Error(`State transition ${id} has columns that do not match type 'task'`);
 			}
 			return {
@@ -98,7 +98,7 @@ export function toWorkflowRunOrTaskStateTransitionRow(
 				workflowRunId: row.workflowRunId,
 				attempt: row.attempt,
 				taskId: row.taskId,
-				taskSequence: row.taskSequence,
+				sequence: row.sequence,
 				state: toTaskState(row.state),
 			};
 		}

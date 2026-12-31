@@ -2,17 +2,18 @@ import type {
 	ChildWorkflowRunInfo,
 	EventInfo,
 	EventWaitTimeout,
-	Sleep,
 	TerminalChildWorkflowRunSignal,
 	TerminalWorkflowRunStatus,
 	WorkflowRunRecord,
 } from "@aikirun/types/workflow/run";
 import type { TaskInfo } from "@aikirun/types/workflow/task";
+import type { CSSProperties } from "react";
 import { memo, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
-import { formatDuration } from "./timeline-lookups";
-import { useTask } from "../../api/hooks";
+import { describeChildFailure } from "./RunFailure";
+import { TaskDetail } from "./TaskDetail";
+import { useWorkflowRun } from "../../api/hooks";
 import {
 	edge,
 	TASK_STATUS_COLORS,
@@ -20,10 +21,11 @@ import {
 	tint,
 	WORKFLOW_RUN_STATUS_COLORS,
 } from "../../constants/status-colors";
+import { useHistoryEntryOpenState } from "../../hooks/use-history-entry-open-state";
 import { CopyButton } from "../common/CopyButton";
-import { DataBlock } from "../common/DataBlock";
+import { DataBlock, EncodedChip } from "../common/DataBlock";
 import { StatusBadge } from "../common/StatusBadge";
-import { chipNeutral, chipStatus, eyebrow } from "../common/ui";
+import { chipNeutral, chipStatus, eyebrow, LIST_ROWS } from "../common/ui";
 
 interface ExecutionTabProps {
 	run: WorkflowRunRecord;
@@ -34,6 +36,11 @@ interface ExecutionTabProps {
 
 function shortId(id: string): string {
 	return id.length > 10 ? id.slice(-6) : id;
+}
+
+/** The same eight characters a replay divergence error shows, so a hash copied from the error can be found on the page. */
+function shortHash(inputHash: string): string {
+	return inputHash.slice(-8);
 }
 
 /**
@@ -80,17 +87,11 @@ function ChevronIcon({ open }: { open: boolean }) {
 export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 	const tasks = Object.values(run.tasks).flat();
 	const childWorkflows = Object.values(run.childWorkflowRuns).flat();
-	const sleepEntries = Object.entries(run.sleeps);
 	const eventEntries = Object.entries(run.eventsOrWaitTimeouts);
 
 	const awaitingChildId = run.state.status === "awaiting_child_workflow" ? run.state.childWorkflowRunId : undefined;
 
-	const hasContent =
-		tasks.length > 0 ||
-		childWorkflows.length > 0 ||
-		sleepEntries.length > 0 ||
-		eventEntries.length > 0 ||
-		run.state.status === "failed";
+	const hasContent = tasks.length > 0 || childWorkflows.length > 0 || eventEntries.length > 0;
 
 	if (!hasContent) {
 		return <div style={{ padding: 36, textAlign: "center", color: "var(--t3)", fontSize: 13 }}>No execution data</div>;
@@ -102,11 +103,15 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 				<>
 					<SectionHeader label="Tasks" />
 					{tasks.map((task) => (
-						<TaskCard key={task.id} task={task} scrollTo={scrollToTaskId === task.id} />
+						<TaskCard
+							key={task.id}
+							task={task}
+							scrollTo={scrollToTaskId === task.id}
+							clientCodecApplied={run.clientCodecApplied}
+						/>
 					))}
 				</>
 			)}
-
 			{childWorkflows.length > 0 && (
 				<>
 					<SectionHeader label="Child Workflows" />
@@ -120,16 +125,6 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 					))}
 				</>
 			)}
-
-			{sleepEntries.length > 0 && (
-				<>
-					<SectionHeader label="Sleeps" />
-					{sleepEntries.map(([durationKey, sleeps]) => (
-						<SleepRow key={durationKey} durationMs={Number(durationKey)} sleeps={sleeps} />
-					))}
-				</>
-			)}
-
 			{eventEntries.length > 0 && (
 				<>
 					<SectionHeader label="Events" />
@@ -144,8 +139,6 @@ export function ExecutionTab({ run, scrollToTaskId }: ExecutionTabProps) {
 					))}
 				</>
 			)}
-
-			{run.state.status === "failed" && <ErrorBlock state={run.state} />}
 		</div>
 	);
 }
@@ -161,8 +154,21 @@ function SectionHeader({ label }: { label: string }) {
 
 // ── Task card ─────────────────────────────────────────────────────────────────
 
-const TaskCard = memo(function TaskCard({ task, scrollTo }: { task: TaskInfo; scrollTo: boolean }) {
-	const [isOpen, setIsOpen] = useState(false);
+// Back and forward restore the place the reader left, so a task link scrolls only the first time its history entry is shown.
+const locationKeysScrolledToTask = new Set<string>();
+
+const TaskCard = memo(function TaskCard({
+	task,
+	scrollTo,
+	clientCodecApplied,
+}: {
+	task: TaskInfo;
+	scrollTo: boolean;
+	clientCodecApplied: boolean;
+}) {
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`task-card:${task.id}`, false);
+	const [isScrollPending, setIsScrollPending] = useState(false);
+	const { key: locationKey } = useLocation();
 	const ref = useRef<HTMLDivElement>(null);
 
 	const color = TASK_STATUS_COLORS[task.state.status];
@@ -170,11 +176,18 @@ const TaskCard = memo(function TaskCard({ task, scrollTo }: { task: TaskInfo; sc
 	const attempts = task.attempts;
 
 	useEffect(() => {
-		if (scrollTo && ref.current) {
-			ref.current.scrollIntoView({ behavior: "smooth", block: "center" });
+		if (scrollTo && !locationKeysScrolledToTask.has(locationKey)) {
+			locationKeysScrolledToTask.add(locationKey);
 			setIsOpen(true);
+			setIsScrollPending(true);
 		}
-	}, [scrollTo]);
+	}, [scrollTo, locationKey, setIsOpen]);
+
+	// The card grows when its payloads load, so scrolling earlier leaves part of it off screen.
+	const scrollIntoViewOnce = () => {
+		setIsScrollPending(false);
+		ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+	};
 
 	return (
 		<div ref={ref} id={`task-${task.id}`} style={{ scrollMarginTop: 16 }}>
@@ -247,7 +260,7 @@ const TaskCard = memo(function TaskCard({ task, scrollTo }: { task: TaskInfo; sc
 						<CopyButton text={task.id} />
 						<span style={{ fontSize: 9.5, color: "var(--b0)", marginLeft: -2, marginRight: 2 }}>•</span>
 						<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)" }}>
-							<span style={{ opacity: 0.62 }}>HASH</span> {shortId(task.inputHash)}
+							<span style={{ opacity: 0.62 }}>HASH</span> {shortHash(task.inputHash)}
 						</span>
 						<CopyButton text={task.inputHash} />
 					</div>
@@ -267,73 +280,18 @@ const TaskCard = memo(function TaskCard({ task, scrollTo }: { task: TaskInfo; sc
 						padding: "4px 16px 16px",
 					}}
 				>
-					<TaskDetail task={task} color={color} />
+					<TaskDetail
+						task={task}
+						color={color}
+						clientCodecApplied={clientCodecApplied}
+						earlierAttempt={undefined}
+						onLoaded={isScrollPending ? scrollIntoViewOnce : undefined}
+					/>
 				</div>
 			)}
 		</div>
 	);
 });
-
-// Task payloads are not part of the run record; the full detail is fetched per
-// task when the card is opened.
-function TaskDetail({ task, color }: { task: TaskInfo; color: string }) {
-	const { data, isPending, isError } = useTask(task);
-
-	if (isPending) {
-		return <TaskText color={color} text="Loading…" />;
-	}
-	if (isError || !data) {
-		return <TaskText color={color} text="Failed to load task" />;
-	}
-
-	const { input, options, state } = data.task;
-
-	let outcome: { label: string; text: string } | undefined;
-	if (state.status === "completed") {
-		outcome = {
-			label: "Output",
-			text: state.output !== undefined ? JSON.stringify(state.output, null, 2) : "(no output)",
-		};
-	} else if (state.status === "failed") {
-		outcome = { label: "Error", text: state.error.message || "Unknown error" };
-	} else if (state.status === "awaiting_retry") {
-		outcome = { label: "Error", text: `${state.error.message}\nRetrying…` };
-	} else {
-		state.status satisfies "running" | "discarded";
-	}
-
-	return (
-		<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-			<DataBlock label="Input" text={input !== undefined ? JSON.stringify(input, null, 2) : "(no input)"} />
-			{outcome && (
-				<DataBlock
-					label={outcome.label}
-					text={outcome.text}
-					tone={state.status === "completed" ? "var(--on-code-green)" : "var(--on-code-red)"}
-				/>
-			)}
-			{options && <DataBlock label="Options" text={JSON.stringify(options, null, 2)} />}
-		</div>
-	);
-}
-
-function TaskText({ text, color }: { text: string; color: string }) {
-	return (
-		<pre
-			style={{
-				fontFamily: "var(--mono)",
-				fontSize: 11,
-				lineHeight: 1.6,
-				whiteSpace: "pre-wrap",
-				wordBreak: "break-word",
-				color,
-				margin: 0,
-			}}
-		>
-			{text}
-		</pre>
-	);
-}
 
 // ── Child workflows ───────────────────────────────────────────────────────────
 
@@ -370,11 +328,16 @@ function ChildWorkflowCard({
 	terminalSignal: TerminalChildWorkflowRunSignal | undefined;
 	isAwaited: boolean;
 }) {
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`child-card:${child.id}`, false);
 	const { status, resolvedSignal } = resolveChildStatus(terminalSignal);
 	const color = childStatusColor(status);
 	const glyph = childStatusGlyph(status);
-	const hasResolvedOutput = resolvedSignal !== null;
-	const [isOpen, setIsOpen] = useState(false);
+	// Only the child's own run record says whether the client's codec wrote its output.
+	const { data: childRunData } = useWorkflowRun(isOpen && status === "completed" ? child.id : "");
+	const outcome = resolvedSignal
+		? describeChildOutcome(resolvedSignal, childRunData?.run.clientCodecApplied ?? false)
+		: undefined;
+	const hasOutcome = outcome !== undefined;
 
 	return (
 		<div
@@ -395,7 +358,7 @@ function ChildWorkflowCard({
 					gap: 10,
 					padding: "10px 14px",
 					minWidth: 0,
-					cursor: hasResolvedOutput ? "pointer" : "default",
+					cursor: hasOutcome ? "pointer" : "default",
 				}}
 			>
 				<div
@@ -419,7 +382,7 @@ function ChildWorkflowCard({
 
 				<div style={{ flex: "1 1 auto", minWidth: 0 }}>
 					<div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", minWidth: 0 }}>
-						{hasResolvedOutput ? (
+						{hasOutcome ? (
 							<button
 								type="button"
 								className="row-target"
@@ -499,132 +462,97 @@ function ChildWorkflowCard({
 							{shortId(child.id)}
 						</span>
 						<CopyButton text={child.id} />
-						<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)", whiteSpace: "nowrap" }}>
-							· {shortId(child.inputHash)}
-						</span>
-						<CopyButton text={child.inputHash} />
+						{child.referenceId !== undefined ? (
+							<div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+								<span
+									title={child.referenceId}
+									style={{
+										fontFamily: "var(--mono)",
+										fontSize: 9.5,
+										color: "var(--t3)",
+										maxWidth: 240,
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+										whiteSpace: "nowrap",
+									}}
+								>
+									· <span style={{ opacity: 0.62 }}>REF</span> {child.referenceId}
+								</span>
+								<CopyButton text={child.referenceId} title="Copy reference ID" />
+							</div>
+						) : (
+							<>
+								<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)", whiteSpace: "nowrap" }}>
+									· {shortHash(child.inputHash)}
+								</span>
+								<CopyButton text={child.inputHash} />
+							</>
+						)}
 					</div>
 				</div>
 
-				{hasResolvedOutput && <ChevronIcon open={isOpen} />}
+				{hasOutcome && <ChevronIcon open={isOpen} />}
 			</div>
 
-			{/* Collapsed resolved output */}
-			{isOpen && hasResolvedOutput && (
-				<div style={{ padding: "0 14px 10px 48px", overflow: "hidden" }}>
-					<ChildWorkflowResolvedPre signal={resolvedSignal} />
+			{isOpen && outcome && (
+				<div style={{ padding: "2px 14px 14px", minWidth: 0 }}>
+					<DataBlock
+						label={outcome.label}
+						text={outcome.text}
+						tone={outcome.tone}
+						labelColor={outcome.labelColor}
+						encoded={outcome.encoded}
+					/>
 				</div>
 			)}
 		</div>
 	);
 }
 
-function ChildWorkflowResolvedPre({ signal }: { signal: TerminalChildWorkflowRunSignal }) {
+interface ChildOutcome {
+	label: string;
+	text: string;
+	tone: string | undefined;
+	labelColor: string | undefined;
+	encoded: boolean;
+}
+
+function describeChildOutcome(
+	signal: TerminalChildWorkflowRunSignal,
+	clientCodecApplied: boolean
+): ChildOutcome | undefined {
 	const childState = signal.state;
-
-	if (childState.status === "completed" && childState.output !== undefined) {
-		return (
-			<pre
-				style={{
-					fontFamily: "var(--mono)",
-					fontSize: 10,
-					color: "var(--accent-green)",
-					lineHeight: 1.4,
-					margin: 0,
-					whiteSpace: "pre-wrap",
-					wordBreak: "break-word",
-					overflowWrap: "anywhere",
-				}}
-			>
-				{JSON.stringify(childState.output, null, 2)}
-			</pre>
-		);
+	switch (childState.status) {
+		case "completed":
+			return {
+				label: "Output",
+				text: childState.output !== undefined ? JSON.stringify(childState.output, null, 2) : "void",
+				tone: undefined,
+				labelColor: undefined,
+				encoded: clientCodecApplied || childState.definitionOutputCodecApplied,
+			};
+		case "failed":
+			return {
+				label: "Error",
+				text: describeChildFailure(childState),
+				tone: "var(--on-code-red)",
+				labelColor: "var(--accent-red)",
+				encoded: false,
+			};
+		case "cancelled":
+			if (!childState.explanation) {
+				return undefined;
+			}
+			return {
+				label: "Cancelled",
+				text: childState.explanation,
+				tone: "var(--on-code-gray)",
+				labelColor: undefined,
+				encoded: false,
+			};
+		default:
+			return childState satisfies never;
 	}
-
-	if (childState.status === "failed" && childState.cause === "self") {
-		return (
-			<pre
-				style={{
-					fontFamily: "var(--mono)",
-					fontSize: 10,
-					color: "var(--accent-red)",
-					lineHeight: 1.4,
-					margin: 0,
-					whiteSpace: "pre-wrap",
-					wordBreak: "break-word",
-					overflowWrap: "anywhere",
-				}}
-			>
-				{childState.error.message}
-			</pre>
-		);
-	}
-
-	return null;
-}
-
-// ── Sleeps ────────────────────────────────────────────────────────────────────
-
-function SleepRow({ durationMs, sleeps }: { durationMs: number; sleeps: Sleep[] }) {
-	const label = formatDuration(durationMs);
-	const activeSleep = sleeps.find((s) => s.status === "sleeping");
-	const wakeupAt = activeSleep?.status === "sleeping" ? activeSleep.wakeupAt : undefined;
-
-	return (
-		<div
-			style={{
-				display: "flex",
-				alignItems: "center",
-				gap: 10,
-				padding: "12px 16px",
-				background: "var(--s1)",
-				border: "1px solid var(--b0)",
-				borderRadius: "var(--r-card)",
-				boxShadow: "var(--shadow-card)",
-			}}
-		>
-			<svg
-				width="15"
-				height="15"
-				viewBox="0 0 16 16"
-				fill="none"
-				stroke="var(--accent-indigo)"
-				strokeWidth="1.4"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-				style={{ flexShrink: 0 }}
-			>
-				<path d="M4 2h8M4 14h8M5 2v2.5a3 3 0 0 0 3 3 3 3 0 0 0 3-3V2M5 14v-2.5a3 3 0 0 1 3-3 3 3 0 0 1 3 3V14" />
-			</svg>
-			<span
-				title={label}
-				style={{
-					fontFamily: "var(--mono)",
-					fontSize: 12,
-					fontWeight: 600,
-					color: "var(--t0)",
-					flex: "0 1 auto",
-					minWidth: 0,
-					overflow: "hidden",
-					textOverflow: "ellipsis",
-					whiteSpace: "nowrap",
-				}}
-			>
-				{label}
-			</span>
-			<span style={{ flex: 1 }} />
-			{wakeupAt !== undefined && <SleepCountdown wakeupAt={wakeupAt} />}
-		</div>
-	);
-}
-
-function SleepCountdown({ wakeupAt }: { wakeupAt: number }) {
-	const [remaining, setRemaining] = useState(() => timeUntil(wakeupAt));
-	useEffect(() => {
-		const interval = setInterval(() => setRemaining(timeUntil(wakeupAt)), 1000);
-		return () => clearInterval(interval);
-	}, [wakeupAt]);
-	return <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--accent-indigo)" }}>{remaining}</span>;
 }
 
 // ── Events ────────────────────────────────────────────────────────────────────
@@ -641,7 +569,7 @@ function EventRow({
 	timeoutAt?: number;
 }) {
 	const hasEventsOrWaitTimeouts = eventsOrWaitTimeouts.length > 0;
-	const [isOpen, setIsOpen] = useState(false);
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`event-row:${name}`, false);
 
 	let eventCount = 0;
 	let timeoutCount = 0;
@@ -745,16 +673,14 @@ function EventRow({
 			{/* Expanded events and timeouts */}
 			{isOpen && hasEventsOrWaitTimeouts && (
 				<div
+					className={LIST_ROWS}
 					style={{
 						background: "var(--s1)",
 						border: "1px solid var(--b0)",
 						borderTop: "none",
 						borderRadius: "0 0 var(--r-card) var(--r-card)",
 						boxShadow: "var(--shadow-card)",
-						padding: "10px 16px 14px",
-						display: "flex",
-						flexDirection: "column",
-						gap: 6,
+						overflow: "hidden",
 					}}
 				>
 					{eventsOrWaitTimeouts.map((eventOrWaitTimeout) => (
@@ -764,6 +690,7 @@ function EventRow({
 									? `e-${eventOrWaitTimeout.sentAt}`
 									: `t-${eventOrWaitTimeout.timedOutAt}`
 							}
+							openStateKey={`event-row:${name}`}
 							eventOrWaitTimeout={eventOrWaitTimeout}
 						/>
 					))}
@@ -782,141 +709,94 @@ function EventTimeoutCountdown({ timeoutAt }: { timeoutAt: number }) {
 	return <span style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--accent-pink)" }}>timeout {label}</span>;
 }
 
-function EventOrWaitTimeoutRow({ eventOrWaitTimeout }: { eventOrWaitTimeout: EventInfo | EventWaitTimeout }) {
+function EventOrWaitTimeoutRow({
+	openStateKey,
+	eventOrWaitTimeout,
+}: {
+	openStateKey: string;
+	eventOrWaitTimeout: EventInfo | EventWaitTimeout;
+}) {
 	const isEvent = eventOrWaitTimeout.type === "event";
+	const at = isEvent ? eventOrWaitTimeout.sentAt : eventOrWaitTimeout.timedOutAt;
+	const [isOpen, setIsOpen] = useHistoryEntryOpenState(`${openStateKey}:${eventOrWaitTimeout.type}:${at}`, false);
 	const color = isEvent ? "var(--accent-green)" : "var(--accent-orange)";
+	const label = isEvent ? "Sent" : "Timed out";
+	const reference = isEvent ? eventOrWaitTimeout.reference : undefined;
+	const data = isEvent ? eventOrWaitTimeout.data : undefined;
+	const isDataEncoded = isEvent && eventOrWaitTimeout.clientCodecApplied;
+	const labelStyle: CSSProperties = { fontSize: 10.5, fontWeight: 600, color, minWidth: 56, flexShrink: 0 };
 
 	return (
-		<div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-			<span style={{ color, fontSize: 10, marginTop: 2 }}>{isEvent ? "✓" : "⏱"}</span>
-			<div style={{ flex: 1, minWidth: 0 }}>
-				<div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-					<span style={{ fontSize: 10.5, fontWeight: 600, color }}>{isEvent ? "Sent" : "Timed out"}</span>
-					<span
-						title={new Date(isEvent ? eventOrWaitTimeout.sentAt : eventOrWaitTimeout.timedOutAt).toLocaleString()}
-						style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--t3)" }}
-					>
-						{isEvent ? fmtTime(eventOrWaitTimeout.sentAt) : fmtTime(eventOrWaitTimeout.timedOutAt)}
-					</span>
-					{isEvent && eventOrWaitTimeout.reference?.id && (
-						<span style={{ display: "flex", alignItems: "center", gap: 2 }}>
-							<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)" }}>
-								ref:{shortId(eventOrWaitTimeout.reference.id)}
-							</span>
-							<CopyButton text={eventOrWaitTimeout.reference.id} />
-						</span>
-					)}
-				</div>
-				{isEvent && eventOrWaitTimeout.data !== undefined && (
-					<DataBlock text={JSON.stringify(eventOrWaitTimeout.data, null, 2)} />
-				)}
-			</div>
-		</div>
-	);
-}
-
-// ── Error block ───────────────────────────────────────────────────────────────
-
-type FailedState = Extract<WorkflowRunRecord["state"], { status: "failed" }>;
-
-function ErrorBlock({ state }: { state: FailedState }) {
-	const error = state.cause === "self" ? state.error : undefined;
-
-	return (
-		<div
-			style={{
-				padding: "16px 18px",
-				background: tint("var(--accent-red)"),
-				border: `1px solid ${edge("var(--accent-red)")}`,
-				borderRadius: "var(--r-card)",
-				marginTop: 10,
-				minWidth: 0,
-				overflow: "hidden",
-			}}
-		>
-			<div
-				style={{
-					fontSize: 12.5,
-					fontWeight: 700,
-					color: "var(--accent-red)",
-					marginBottom: 8,
-					display: "flex",
-					alignItems: "center",
-					gap: 6,
-				}}
-			>
-				✕ Error
-				<span style={chipNeutral()}>{state.cause}</span>
-			</div>
-
-			{state.cause === "task" && (
-				<pre
-					style={{
-						fontFamily: "var(--mono)",
-						fontSize: 11,
-						color: "var(--accent-red)",
-						lineHeight: 1.6,
-						whiteSpace: "pre-wrap",
-						wordBreak: "break-word",
-						margin: 0,
-					}}
-				>
-					Task {shortId(state.taskId)} failed
-				</pre>
-			)}
-
-			{state.cause === "child_workflow" && (
-				<pre
-					style={{
-						fontFamily: "var(--mono)",
-						fontSize: 11,
-						color: "var(--accent-red)",
-						lineHeight: 1.6,
-						whiteSpace: "pre-wrap",
-						wordBreak: "break-word",
-						margin: 0,
-					}}
-				>
-					Child workflow{" "}
-					<Link to={`/runs/${state.childWorkflowRunId}`} style={{ color: "var(--accent-purple)" }}>
-						{shortId(state.childWorkflowRunId)}
-					</Link>{" "}
-					failed
-				</pre>
-			)}
-
-			{error && (
-				<>
-					<pre
+		// The hover background sits on the outer element so the divider drawn on it stays visible.
+		<div className={data !== undefined ? "list-row" : undefined}>
+			<div style={{ position: "relative", display: "flex", alignItems: "center", gap: 8, padding: "8px 16px" }}>
+				<span style={{ color, fontSize: 10, width: 12, textAlign: "center", flexShrink: 0 }}>
+					{isEvent ? "✓" : "⏱"}
+				</span>
+				{data !== undefined ? (
+					<button
+						type="button"
+						className="row-target"
+						aria-expanded={isOpen}
+						onClick={() => setIsOpen(!isOpen)}
 						style={{
-							fontFamily: "var(--mono)",
-							fontSize: 11,
-							color: "var(--accent-red)",
-							lineHeight: 1.6,
-							whiteSpace: "pre-wrap",
-							wordBreak: "break-word",
-							margin: 0,
+							background: "none",
+							border: "none",
+							padding: 0,
+							cursor: "pointer",
+							textAlign: "left",
+							...labelStyle,
 						}}
 					>
-						{error.message}
-					</pre>
-					{error.stack && (
-						<pre
-							style={{
-								fontFamily: "var(--mono)",
-								fontSize: 10,
-								color: "var(--t3)",
-								lineHeight: 1.5,
-								whiteSpace: "pre-wrap",
-								wordBreak: "break-word",
-								margin: "6px 0 0",
-								opacity: 0.6,
-							}}
-						>
-							{error.stack}
-						</pre>
-					)}
-				</>
+						{label}
+					</button>
+				) : (
+					<span style={labelStyle}>{label}</span>
+				)}
+				<span
+					title={new Date(at).toLocaleString()}
+					style={{
+						position: "relative",
+						zIndex: 1,
+						fontFamily: "var(--mono)",
+						fontSize: 10,
+						color: "var(--t3)",
+						flexShrink: 0,
+					}}
+				>
+					{fmtTime(at)}
+				</span>
+				{reference?.id && (
+					<span style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
+						<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)" }}>
+							ref:{shortId(reference.id)}
+						</span>
+						<CopyButton text={reference.id} />
+					</span>
+				)}
+				{data !== undefined && isDataEncoded && <EncodedChip />}
+				{data !== undefined && (
+					<span
+						style={{
+							fontFamily: "var(--mono)",
+							fontSize: 10.5,
+							color: "var(--t2)",
+							minWidth: 0,
+							overflow: "hidden",
+							textOverflow: "ellipsis",
+							whiteSpace: "nowrap",
+						}}
+					>
+						{JSON.stringify(data)}
+					</span>
+				)}
+				<span style={{ flex: 1 }} />
+				{data !== undefined && <ChevronIcon open={isOpen} />}
+			</div>
+			{isOpen && data !== undefined && (
+				<div style={{ padding: "0 16px 12px 36px" }}>
+					<DataBlock text={JSON.stringify(data, null, 2)} />
+				</div>
 			)}
 		</div>
 	);

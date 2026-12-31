@@ -167,7 +167,7 @@ describe("workflow run or task state transition repository getById", () => {
 
 	test("returns a completed task's state carrying definitionOutputCodecApplied when the stored JSON omitted it", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -181,7 +181,7 @@ describe("workflow run or task state transition repository getById", () => {
 				taskId: taskInfo.id,
 				attempt: 1,
 				revision: revisionWhenClaimed,
-				taskSequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				state: { status: "completed" } as TaskState,
 			});
 
@@ -251,8 +251,8 @@ describe("workflow run or task state transition repository getByIds", () => {
 		}));
 });
 
-describe("workflow run or task state transition repository getLatestTaskSequence", () => {
-	test("returns the highest task sequence among the revision's tasks", () =>
+describe("workflow run or task state transition repository getLatestSequence", () => {
+	test("returns the highest sequence among the revision's task transitions", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed } = await seedSiblingAwaitingRetryTasks(
 				{ namespaceRequestContext: context, repos, publisher },
@@ -261,7 +261,7 @@ describe("workflow run or task state transition repository getLatestTaskSequence
 
 			// The seed's worker sent the first task's creation and retry wait as 1 and 2, then its
 			// sibling's as 3 and 4.
-			expect(await repos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, revisionWhenClaimed)).toBe(4);
+			expect(await repos.workflowRunOrTaskStateTransition.getLatestSequence(runId, revisionWhenClaimed)).toBe(4);
 		}));
 
 	test("returns null at a revision no task transition was written at, even when an earlier revision has some", () =>
@@ -271,9 +271,7 @@ describe("workflow run or task state transition repository getLatestTaskSequence
 				{ nextAttemptAt: 3_000_000 }
 			);
 
-			expect(
-				await repos.workflowRunOrTaskStateTransition.getLatestTaskSequence(runId, revisionWhenSuspended)
-			).toBeNull();
+			expect(await repos.workflowRunOrTaskStateTransition.getLatestSequence(runId, revisionWhenSuspended)).toBeNull();
 		}));
 });
 
@@ -325,7 +323,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(
 				runId,
 				50,
-				{ id: runningTransitionId, revision: revisionWhenClaimed, type: "workflow_run", taskSequence: null },
+				{ id: runningTransitionId, revision: revisionWhenClaimed, type: "workflow_run", sequence: null },
 				{ order: "asc" }
 			);
 
@@ -337,7 +335,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 
 	test("lists the transitions after a task transition, oldest first", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -345,14 +343,14 @@ describe("workflow run or task state transition repository listByRunId", () => {
 			const taskTransitionId = await getTaskLatestTransitionId(repos, { id: taskInfo.id, workflowRunId: runId });
 			const { taskInfo: siblingTaskInfo } = await seedRunningTaskOnRun(
 				{ repos, namespaceRequestContext: context },
-				{ runId, revisionWhenClaimed, latestTaskSequence },
+				{ runId, revisionWhenClaimed, latestSequence },
 				{ taskName: "send-receipt", input: { orderId: "order-1" } }
 			);
 
 			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(
 				runId,
 				50,
-				{ id: taskTransitionId, revision: revisionWhenClaimed, type: "task", taskSequence: latestTaskSequence },
+				{ id: taskTransitionId, revision: revisionWhenClaimed, type: "task", sequence: latestSequence },
 				{ order: "asc" }
 			);
 
@@ -361,7 +359,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 
 	test("lists the transitions after a task transition, newest first", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedCompletedTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedCompletedTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -375,7 +373,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 				id: completedTaskTransitionId,
 				revision: revisionWhenClaimed,
 				type: "task",
-				taskSequence: latestTaskSequence,
+				sequence: latestSequence,
 			});
 
 			expect(rows).toEqual([
@@ -388,7 +386,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 
 	test("lists a revision's task transitions after its run transition, in sequence order whatever their ids", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -403,7 +401,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 				taskId: taskInfo.id,
 				attempt: 1,
 				revision: revisionWhenClaimed,
-				taskSequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				state: { status: "completed", definitionOutputCodecApplied: false },
 			});
 

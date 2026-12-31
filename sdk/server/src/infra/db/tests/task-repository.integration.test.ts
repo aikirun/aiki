@@ -44,7 +44,7 @@ describe("task repository getByIdWithState", () => {
 
 	test("returns a completed state carrying definitionOutputCodecApplied when the stored JSON omitted it", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -58,7 +58,7 @@ describe("task repository getByIdWithState", () => {
 				taskId: taskInfo.id,
 				attempt: 1,
 				revision: revisionWhenClaimed,
-				taskSequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				state: { status: "completed" } as TaskState,
 			});
 			await repos.task.update(
@@ -134,7 +134,7 @@ describe("task repository update", () => {
 
 	test("leaves the task untouched when the expected attempts do not match", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -148,7 +148,7 @@ describe("task repository update", () => {
 				id: taskInfo.id,
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				attempts: 2,
 			});
 			const rowBefore = await repos.task.getById({ id: taskInfo.id, workflowRunId: runId });
@@ -166,7 +166,7 @@ describe("task repository update", () => {
 describe("task repository bulkTransitionToDiscarded", () => {
 	test("skips a task whose attempts moved past the expected value", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -178,7 +178,7 @@ describe("task repository bulkTransitionToDiscarded", () => {
 				id: taskInfo.id,
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				attempts: 2,
 			});
 			const rowBefore = await repos.task.getById({ id: taskInfo.id, workflowRunId: runId });
@@ -297,21 +297,21 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 			const laterNullTask = await withFakeClock(4_000_000, () =>
 				seedRunningTaskOnRun(
 					deps,
-					{ ...run, latestTaskSequence: earlierNullTask.latestTaskSequence },
+					{ ...run, latestSequence: earlierNullTask.latestSequence },
 					{ taskName: "fetch-quote", input: "SKU-1" }
 				)
 			);
 			const secondOrdinalTask = await withFakeClock(1_000_000, () =>
 				seedRunningTaskOnRun(
 					deps,
-					{ ...run, latestTaskSequence: laterNullTask.latestTaskSequence },
+					{ ...run, latestSequence: laterNullTask.latestSequence },
 					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 2 }
 				)
 			);
 			const firstOrdinalTask = await withFakeClock(2_000_000, () =>
 				seedRunningTaskOnRun(
 					deps,
-					{ ...run, latestTaskSequence: secondOrdinalTask.latestTaskSequence },
+					{ ...run, latestSequence: secondOrdinalTask.latestSequence },
 					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 1 }
 				)
 			);
@@ -339,7 +339,7 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 			await expect(
 				seedRunningTaskOnRun(
 					deps,
-					{ ...run, latestTaskSequence: originalTask.latestTaskSequence },
+					{ ...run, latestSequence: originalTask.latestSequence },
 					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 0 }
 				)
 			).rejects.toThrow();
@@ -358,12 +358,12 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 			});
 			const taskToDiscard = await seedRunningTaskOnRun(
 				deps,
-				{ ...run, latestTaskSequence: firstTask.latestTaskSequence },
+				{ ...run, latestSequence: firstTask.latestSequence },
 				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 1 }
 			);
 			const thirdTask = await seedRunningTaskOnRun(
 				deps,
-				{ ...run, latestTaskSequence: taskToDiscard.latestTaskSequence },
+				{ ...run, latestSequence: taskToDiscard.latestSequence },
 				{ taskName: "fetch-quote", input: "SKU-3", callOrdinal: 2 }
 			);
 
@@ -371,7 +371,7 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 				id: firstTask.taskInfo.id,
 				workflowRunId: run.runId,
 				expectedWorkflowRunRevision: run.revisionWhenClaimed,
-				sequence: thirdTask.latestTaskSequence + 1,
+				sequence: thirdTask.latestSequence + 1,
 				attempts: 1,
 				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
 			});
@@ -379,7 +379,7 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 				id: thirdTask.taskInfo.id,
 				workflowRunId: run.runId,
 				expectedWorkflowRunRevision: run.revisionWhenClaimed,
-				sequence: thirdTask.latestTaskSequence + 2,
+				sequence: thirdTask.latestSequence + 2,
 				attempts: 1,
 				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
 			});
@@ -390,7 +390,7 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 
 			const replacementTask = await seedRunningTaskOnRun(
 				deps,
-				{ ...run, latestTaskSequence: thirdTask.latestTaskSequence + 2 },
+				{ ...run, latestSequence: thirdTask.latestSequence + 2 },
 				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 1 }
 			);
 
@@ -472,37 +472,6 @@ describe("task repository listByWorkflowRunIdsAndStatuses", () => {
 			);
 		}));
 });
-
-describe("task repository countByWorkflowRunIds", () => {
-	test("counts each run's tasks by status with zeroes for the statuses it lacks, and omits runs with no tasks", () =>
-		withHarness(async ({ context, repos, publisher }) => {
-			const deps = { namespaceRequestContext: context, repos, publisher };
-			const retryingTasksRun = await seedSiblingAwaitingRetryTasks(deps, {
-				firstNextAttemptAt: 4_000_000,
-				siblingNextAttemptAt: 3_000_000,
-			});
-			await seedRunningTaskOnRun({ repos, namespaceRequestContext: context }, retryingTasksRun, {
-				taskName: "notify-customer",
-				input: { customerId: "cus-5" },
-			});
-			const completedTaskRun = await seedCompletedTask(deps);
-			const tasklessRun = await seedClaimedRun(deps);
-
-			const counts = await repos.task.countByWorkflowRunIds([
-				retryingTasksRun.runId,
-				completedTaskRun.runId,
-				tasklessRun.runId,
-			]);
-
-			expect(counts).toEqual(
-				new Map([
-					[retryingTasksRun.runId, { completed: 0, running: 1, failed: 0, awaiting_retry: 2, discarded: 0 }],
-					[completedTaskRun.runId, { completed: 1, running: 0, failed: 0, awaiting_retry: 0, discarded: 0 }],
-				])
-			);
-		}));
-});
-
 describe("task repository getMaxCallOrdinal", () => {
 	test("returns null when a run has no numbered live tasks, and returns the highest live callOrdinal otherwise", () =>
 		withHarness(async ({ context, repos, publisher }) => {
@@ -519,12 +488,12 @@ describe("task repository getMaxCallOrdinal", () => {
 
 			const firstNumberedTask = await seedRunningTaskOnRun(
 				deps,
-				{ ...run, latestTaskSequence: unnumberedTask.latestTaskSequence },
+				{ ...run, latestSequence: unnumberedTask.latestSequence },
 				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 0 }
 			);
 			const secondNumberedTask = await seedRunningTaskOnRun(
 				deps,
-				{ ...run, latestTaskSequence: firstNumberedTask.latestTaskSequence },
+				{ ...run, latestSequence: firstNumberedTask.latestSequence },
 				{ taskName: "fetch-quote", input: "SKU-3", callOrdinal: 2 }
 			);
 			expect(await repos.task.getMaxCallOrdinal(run.runId)).toBe(2);
@@ -535,7 +504,7 @@ describe("task repository getMaxCallOrdinal", () => {
 				id: firstNumberedTask.taskInfo.id,
 				workflowRunId: run.runId,
 				expectedWorkflowRunRevision: run.revisionWhenClaimed,
-				sequence: secondNumberedTask.latestTaskSequence + 1,
+				sequence: secondNumberedTask.latestSequence + 1,
 				attempts: 1,
 				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
 			});

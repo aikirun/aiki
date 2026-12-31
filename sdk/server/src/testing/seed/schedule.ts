@@ -105,10 +105,9 @@ export async function seedRunFromSchedule(
 		)
 	);
 
-	const { rows } = await repos.workflowRun.listByFilters(
+	const rows = await repos.workflowRun.listByFilters(
 		{ namespaceId: namespaceRequestContext.namespaceId, scheduleId: params.schedule.id },
-		2,
-		0,
+		{ limit: 2 },
 		{ order: "asc" }
 	);
 	const run = rows[0];

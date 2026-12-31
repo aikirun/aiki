@@ -1,6 +1,6 @@
-import { asNonEmptyArray, isNonEmptyArray } from "@aikirun/lib/collection/array";
+import { asNonEmptyArray, isNonEmptyArray, shuffleArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
-import { and, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import { valuesTable } from "./lib/values-table";
@@ -196,7 +196,7 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 		return rows as WorkflowRunOutboxRowClaimed[];
 	},
 
-	async listUndeliverable(_context, params) {
+	async listAgedOutUnclaimed(_context, params) {
 		const { maxId, limit, cursorId } = params;
 		const conditions = [inArray(workflowRunOutbox.status, ["pending", "published"]), lte(workflowRunOutbox.id, maxId)];
 		if (cursorId !== undefined) {
@@ -240,29 +240,60 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 			);
 	},
 
+	/**
+	 * Claims up to `limit` pending runs. A queue here is one workflow and pool.
+	 *
+	 * For example, a worker wants 3 runs, and two queues have pending runs, lowest rank first:
+	 *
+	 *   queue A: [a1, a2, a3]
+	 *   queue B: [b1, b2]
+	 *
+	 * 1. Put the runs in one line: every queue's first run, then every queue's second, and so on.
+	 *
+	 *   [a1, b1, a2, b2, a3]
+	 *
+	 * 2. Take the first 3 and mark them as claimed.
+	 *
+	 *   [a1, b1, a2]
+	 *
+	 * Unlike Postgres, there is no need to skip runs that another worker is claiming. SQLite allows
+	 * one write at a time, so the next claim builds its line after this one has finished.
+	 */
 	async claimPending(namespaceId, filters, limit) {
-		const claimableEntryIds = db
-			.select({ id: workflowRunOutbox.id })
-			.from(workflowRunOutbox)
-			.where(
-				and(
-					eq(workflowRunOutbox.namespaceId, namespaceId),
-					eq(workflowRunOutbox.status, "pending"),
-					or(
-						...filters.workflows.map((workflow) =>
-							and(
-								eq(workflowRunOutbox.workflowSource, workflow.source),
-								eq(workflowRunOutbox.workflowName, workflow.name),
-								eq(workflowRunOutbox.workflowVersionId, workflow.versionId)
-							)
-						)
-					),
-					isNonEmptyArray(filters.pools)
-						? inArray(workflowRunOutbox.pool, filters.pools)
-						: isNull(workflowRunOutbox.pool)
+		const pools = isNonEmptyArray(filters.pools) ? filters.pools : [null];
+		const queues = filters.workflows.flatMap((workflow) => pools.map((pool) => ({ workflow, pool })));
+
+		// Shuffled, so that a worker with room for one run doesn't always claim from the same queue.
+		const queueEntriesQueries = shuffleArray(queues).map(({ workflow, pool }, queueIndex) => {
+			// One query per queue. A single query for all of them makes SQLite sort every pending
+			// run, because the index is only in rank order within one workflow and pool.
+			const lowestRankedEntries = db
+				.select({ id: workflowRunOutbox.id, rank: workflowRunOutbox.rank })
+				.from(workflowRunOutbox)
+				.where(
+					and(
+						eq(workflowRunOutbox.namespaceId, namespaceId),
+						eq(workflowRunOutbox.status, "pending"),
+						eq(workflowRunOutbox.workflowSource, workflow.source),
+						eq(workflowRunOutbox.workflowName, workflow.name),
+						eq(workflowRunOutbox.workflowVersionId, workflow.versionId),
+						pool === null ? isNull(workflowRunOutbox.pool) : eq(workflowRunOutbox.pool, pool)
+					)
 				)
-			)
-			.orderBy(workflowRunOutbox.rank, workflowRunOutbox.id)
+				.orderBy(workflowRunOutbox.rank, workflowRunOutbox.id)
+				.limit(limit);
+			return sql`
+				select id, row_number() over (order by rank, id) as turn, cast(${queueIndex} as integer) as queue_index
+				from ${lowestRankedEntries} as lowest_ranked_entry
+			`;
+		});
+
+		// Grouped by id, so that a queue requested twice doesn't use up the limit.
+		const claimableEntryIds = db
+			.select({ id: sql<string>`id` })
+			.from(sql`(${sql.join(queueEntriesQueries, sql` union all `)}) as queue_entry`)
+			.groupBy(sql`id`)
+			.orderBy(sql`min(turn)`, sql`min(queue_index)`)
 			.limit(limit);
 
 		return db

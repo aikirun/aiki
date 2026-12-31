@@ -4,7 +4,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import { SchemaValidationError } from "@aikirun/types/validator";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { event } from "./definition";
 import { createEventMulticasters } from "./multicaster";
@@ -158,6 +158,84 @@ describe("createEventMulticasters", () => {
 			});
 
 			await expect(multicasters.note.send(client, "run-1", "bad")).rejects.toBeInstanceOf(SchemaValidationError);
+		}));
+
+	test("logs only each issue's message and path when the data fails the schema", () =>
+		withFakeClient(async (client) => {
+			const rejectsEmail: StandardSchemaV1<string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: () => ({
+						issues: [
+							{
+								message: "Invalid email",
+								input: "jane.doe@example",
+								path: [{ key: "email", input: "jane.doe@example" }],
+							},
+						],
+					}),
+				},
+			};
+			const errorLog = vi.spyOn(client.logger, "error");
+			const multicasters = createEventMulticasters(workflowName, versionId, {
+				note: event({ schema: rejectsEmail }),
+			});
+
+			await expect(multicasters.note.send(client, "run-1", "jane.doe@example")).rejects.toBeInstanceOf(
+				SchemaValidationError
+			);
+
+			expect(errorLog.mock.calls).toEqual([
+				[
+					"Invalid event data",
+					{
+						"aiki.workflowName": workflowName,
+						"aiki.workflowVersionId": versionId,
+						"aiki.eventName": "note",
+						"aiki.issues": [{ message: "Invalid email", path: ["email"] }],
+					},
+				],
+			]);
+		}));
+
+	test("logs only each issue's message and path when the data sent by reference fails the schema", () =>
+		withFakeClient(async (client) => {
+			const rejectsEmail: StandardSchemaV1<string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: () => ({
+						issues: [
+							{
+								message: "Invalid email",
+								input: "jane.doe@example",
+								path: [{ key: "email", input: "jane.doe@example" }],
+							},
+						],
+					}),
+				},
+			};
+			const errorLog = vi.spyOn(client.logger, "error");
+			const multicasters = createEventMulticasters(workflowName, versionId, {
+				note: event({ schema: rejectsEmail }),
+			});
+
+			await expect(multicasters.note.sendByReferenceId(client, "ref-1", "jane.doe@example")).rejects.toBeInstanceOf(
+				SchemaValidationError
+			);
+
+			expect(errorLog.mock.calls).toEqual([
+				[
+					"Invalid event data",
+					{
+						"aiki.workflowName": workflowName,
+						"aiki.workflowVersionId": versionId,
+						"aiki.eventName": "note",
+						"aiki.issues": [{ message: "Invalid email", path: ["email"] }],
+					},
+				],
+			]);
 		}));
 
 	test("threads builder options into the multicast", () =>

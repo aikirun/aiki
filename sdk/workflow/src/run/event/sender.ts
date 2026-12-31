@@ -8,6 +8,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { EventData, EventsDefinition } from "./definition";
 import { noopCodec, toOpaquePayloadCodec } from "../codec";
+import { summarizeSchemaIssues } from "../schema-validation";
 
 export type EventSenders<TEvents extends EventsDefinition> = {
 	[Name in keyof TEvents]: EventSender<EventData<TEvents[Name]>>;
@@ -60,7 +61,7 @@ function createEventSender<Data, Context>(
 			const schemaValidation = schema["~standard"].validate(data);
 			const schemaValidationResult = schemaValidation instanceof Promise ? await schemaValidation : schemaValidation;
 			if (schemaValidationResult.issues) {
-				logger.error("Invalid event data", { "aiki.issues": schemaValidationResult.issues });
+				logger.error("Invalid event data", { "aiki.issues": summarizeSchemaIssues(schemaValidationResult.issues) });
 				throw new SchemaValidationError("Invalid event data", schemaValidationResult.issues);
 			}
 			data = schemaValidationResult.value;

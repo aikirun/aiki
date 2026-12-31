@@ -29,7 +29,7 @@ export const workflowRunStateByStatus: {
 		status: "awaiting_child_workflow",
 		childWorkflowRunId: "child-1",
 	},
-	stalled: { status: "stalled" },
+	stalled: { status: "stalled", reason: "aged_out" },
 	cancelled: { status: "cancelled" },
 	completed: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
 	failed: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
@@ -40,7 +40,9 @@ export const childWorkflowRunInfoFactory = Factory.define<ChildWorkflowRunInfo>(
 	name: "child-run",
 	versionId: "1.0.0",
 	inputHash: "hash",
+	createdAt: 0,
 	parentWorkflowRunRevision: 2,
+	parentWorkflowRunSequence: 3,
 }));
 
 export const completedSleepFactory = Factory.define<SleepCompleted>(({ sequence }) => ({

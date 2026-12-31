@@ -49,9 +49,11 @@ import { workflowSourceSchema } from "../schema/workflow";
 import {
 	cancelByIdsRequestSchema,
 	cancelByIdsResponseSchema,
+	claimReadyRequestSchema,
 	listChildRunsRequestSchema,
 	listChildRunsResponseSchema,
 	multicastEventResponseSchema,
+	workflowRunListCursorSchema,
 	workflowRunRecordSchema,
 	workflowRunStateAwaitingChildWorkflowSchema,
 	workflowRunStateAwaitingEventSchema,
@@ -71,34 +73,31 @@ import {
 
 const listV1: ContractProcedure<WorkflowRunListRequestV1, WorkflowRunListResponseV1> = oc
 	.input(
+		// Undeclared keys are refused, here and in the filters. A list that ignored a key would still answer:
+		// an ignored filter returns every row, and an ignored paging key returns the first page again.
 		type({
 			"limit?": "number.integer > 0 | undefined",
-			"offset?": "number.integer >= 0 | undefined",
-			"filters?": {
+			"cursor?": workflowRunListCursorSchema.or("undefined"),
+			"filters?": type({
 				"id?": "string > 0 | undefined",
 				"scheduleId?": "string > 0 | undefined",
-				"status?": workflowRunStatusSchema.array(),
+				"status?": workflowRunStatusSchema,
 				"workflow?": type({
 					name: "string > 0",
 					source: workflowSourceSchema,
-				})
-					.or({
-						name: "string > 0",
-						source: workflowSourceSchema,
-						versionId: "string > 0",
-					})
-					.or({
-						name: "string > 0",
-						source: workflowSourceSchema,
-						versionId: "string > 0",
-						referenceId: "string > 0",
-					}),
+					versionId: "string > 0",
+				}).or({
+					name: "string > 0",
+					source: workflowSourceSchema,
+					versionId: "string > 0",
+					referenceId: "string > 0",
+				}),
 				"attributes?": attributeEntriesSchema,
-			},
+			}).onUndeclaredKey("reject"),
 			"sort?": {
 				order: "'asc' | 'desc'",
 			},
-		})
+		}).onUndeclaredKey("reject")
 	)
 	.output(
 		type({
@@ -109,15 +108,8 @@ const listV1: ContractProcedure<WorkflowRunListRequestV1, WorkflowRunListRespons
 				createdAt: "number > 0",
 				status: workflowRunStatusSchema,
 				"referenceId?": "string > 0 | undefined",
-				"taskCounts?": type({
-					completed: "number.integer >= 0",
-					running: "number.integer >= 0",
-					failed: "number.integer >= 0",
-					awaiting_retry: "number.integer >= 0",
-					discarded: "number.integer >= 0",
-				}).or("undefined"),
 			}).array(),
-			total: "number.integer >= 0",
+			"nextCursor?": workflowRunListCursorSchema.or("undefined"),
 		})
 	);
 
@@ -173,7 +165,11 @@ const createV1: ContractProcedure<WorkflowRunCreateRequestV1, WorkflowRunCreateR
 			clientHasherApplied: "boolean",
 			clientCodecApplied: "boolean",
 			definitionInputCodecApplied: "boolean = false",
-			"parent?": type({ workflowRunId: "string > 0", expectedRevision: "number.integer >= 0" }).or("undefined"),
+			"parent?": type({
+				workflowRunId: "string > 0",
+				expectedRevision: "number.integer >= 0",
+				sequence: "number.integer > 0",
+			}).or("undefined"),
 			"attributes?": attributeEntriesSchema.or("undefined"),
 			"options?": workflowStartOptionsSchema.onDeepUndeclaredKey("reject"),
 		})
@@ -320,19 +316,7 @@ const cancelByIdsV1: ContractProcedure<WorkflowRunCancelByIdsRequestV1, Workflow
 	.output(cancelByIdsResponseSchema);
 
 const claimReadyV1: ContractProcedure<WorkflowRunClaimReadyRequestV1, WorkflowRunClaimReadyResponseV1> = oc
-	.input(
-		type({
-			workflows: type({
-				source: workflowSourceSchema,
-				name: "string > 0",
-				versionId: "string > 0",
-			})
-				.array()
-				.atLeastLength(1),
-			"pools?": type("string > 0").array().or("undefined"),
-			limit: "number.integer > 0",
-		})
-	)
+	.input(claimReadyRequestSchema)
 	.output(
 		type({
 			runs: type({ id: "string > 0" }).array(),

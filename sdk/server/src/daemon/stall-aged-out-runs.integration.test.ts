@@ -1,7 +1,7 @@
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import { describe, expect, test } from "vitest";
 
-import { stallUndeliverableRuns } from "./stall-undeliverable-runs";
+import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import type { Repositories } from "../infra/db/types";
 import { withFakeClock } from "../testing/clock";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
@@ -16,7 +16,7 @@ const namespaceRequestContext = namespaceRequestContextFactory.build();
 const EPOCH_MS = 1 as TimestampMs;
 const ONE_MINUTE_MS = 60 * 1000;
 
-describe("stallUndeliverableRuns", () => {
+describe("stallAgedOutRuns", () => {
 	test("stalls a queued run whose outbox row is older than the limit", () =>
 		withHarness(async (deps) => {
 			const { context, repos } = deps;
@@ -24,7 +24,7 @@ describe("stallUndeliverableRuns", () => {
 				seedQueuedRun({ daemonContext: context, namespaceRequestContext, repos })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -35,7 +35,7 @@ describe("stallUndeliverableRuns", () => {
 			).toEqual(
 				expect.objectContaining({
 					run: expect.objectContaining({ id: runId, status: "stalled", revision: revisionWhenQueued + 1 }),
-					state: { status: "stalled" },
+					state: { status: "stalled", reason: "aged_out" },
 				})
 			);
 		}));
@@ -47,7 +47,7 @@ describe("stallUndeliverableRuns", () => {
 				seedQueuedRun({ daemonContext: context, namespaceRequestContext, repos })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -68,7 +68,7 @@ describe("stallUndeliverableRuns", () => {
 							type: "workflow_run",
 							revision: revisionWhenQueued + 1,
 							attempt: attemptsWhenQueued,
-							state: { status: "stalled" },
+							state: { status: "stalled", reason: "aged_out" },
 						}),
 					],
 				})
@@ -82,7 +82,7 @@ describe("stallUndeliverableRuns", () => {
 				seedQueuedRun({ daemonContext: context, namespaceRequestContext, repos })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -103,7 +103,7 @@ describe("stallUndeliverableRuns", () => {
 				seedPublishedRun({ daemonContext: context, namespaceRequestContext, repos, publisher })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -127,7 +127,7 @@ describe("stallUndeliverableRuns", () => {
 			);
 
 			await withFakeClock(scannedAt, () =>
-				stallUndeliverableRuns(
+				stallAgedOutRuns(
 					context,
 					{ repos },
 					{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -170,7 +170,7 @@ describe("stallUndeliverableRuns", () => {
 			);
 
 			await withFakeClock(EPOCH_MS, () =>
-				stallUndeliverableRuns(
+				stallAgedOutRuns(
 					context,
 					{ repos },
 					{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -199,7 +199,7 @@ describe("stallUndeliverableRuns", () => {
 				seedClaimedRun({ daemonContext: context, namespaceRequestContext, repos, publisher })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -232,17 +232,17 @@ describe("stallUndeliverableRuns", () => {
 				...repos,
 				workflowRunOutbox: {
 					...repos.workflowRunOutbox,
-					listUndeliverable: async (...args) => {
-						const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(...args);
-						listedRunIds = undeliverableRows.map((row) => row.workflowRunId);
+					listAgedOutUnclaimed: async (...args) => {
+						const agedOutRows = await repos.workflowRunOutbox.listAgedOutUnclaimed(...args);
+						listedRunIds = agedOutRows.map((row) => row.workflowRunId);
 						await claimRun({ context: namespaceRequestContext, repos, runId: runToClaimAfterListing.runId });
-						return undeliverableRows;
+						return agedOutRows;
 					},
 				},
 			};
 
 			// The other run is stalled in the same pass, so the pass goes on to delete outbox rows.
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos: reposClaimingAfterListing },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -282,7 +282,7 @@ describe("stallUndeliverableRuns", () => {
 				seedRecoveredRun({ daemonContext: context, namespaceRequestContext, repos, publisher })
 			);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }
@@ -310,7 +310,7 @@ describe("stallUndeliverableRuns", () => {
 				await seedQueuedRun(seedDeps),
 			]);
 
-			await stallUndeliverableRuns(
+			await stallAgedOutRuns(
 				context,
 				{ repos },
 				{ maxAgeMs: ONE_MINUTE_MS, pageSize: 2, chunk: { size: 100, maxConcurrency: 10 } }

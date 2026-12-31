@@ -23,7 +23,6 @@ import type {
 } from "../workflow/run";
 import type { EventMulticastResult, EventSendOptions } from "../workflow/run/event";
 import type { TaskStateTransition, WorkflowRunStateTransition } from "../workflow/state-transition";
-import type { TaskStatus } from "../workflow/task";
 
 export interface WorkflowRunApi {
 	listV1: (_: WorkflowRunListRequestV1) => Promise<WorkflowRunListResponseV1>;
@@ -48,13 +47,17 @@ export interface WorkflowRunApi {
 	getAttributesV1: (_: WorkflowRunGetAttributesRequestV1) => Promise<WorkflowRunGetAttributesResponseV1>;
 }
 
+export interface WorkflowRunListCursor {
+	id: string;
+}
+
 export interface WorkflowRunListRequestV1 {
 	limit?: number;
-	offset?: number;
+	cursor?: WorkflowRunListCursor;
 	filters?: {
 		id?: string;
 		scheduleId?: string;
-		status?: WorkflowRunStatus[];
+		status?: WorkflowRunStatus;
 		workflow?: WorkflowFilter;
 		attributes?: AttributeEntry[];
 	};
@@ -64,7 +67,6 @@ export interface WorkflowRunListRequestV1 {
 }
 
 export type WorkflowFilter =
-	| { name: string; source: WorkflowSource }
 	| { name: string; source: WorkflowSource; versionId: string }
 	| { name: string; source: WorkflowSource; versionId: string; referenceId: string };
 
@@ -75,12 +77,11 @@ export interface WorkflowRunListItem {
 	createdAt: number;
 	status: WorkflowRunStatus;
 	referenceId?: string;
-	taskCounts?: Record<TaskStatus, number>;
 }
 
 export interface WorkflowRunListResponseV1 {
 	runs: WorkflowRunListItem[];
-	total: number;
+	nextCursor?: WorkflowRunListCursor;
 }
 
 export interface WorkflowRunGetByIdRequestV1 {
@@ -126,6 +127,7 @@ export interface WorkflowRunCreateRequestV1 {
 	parent?: {
 		workflowRunId: string;
 		expectedRevision: number;
+		sequence: number;
 	};
 	attributes?: AttributeEntry[];
 	options?: WorkflowStartOptions;

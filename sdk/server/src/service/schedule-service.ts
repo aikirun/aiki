@@ -2,7 +2,11 @@ import { isNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/arr
 import { hashInput } from "@aikirun/lib/crypto";
 import { NotFoundError, ValidationError } from "@aikirun/lib/error";
 import { MAX_TIMESTAMP_MS, type TimestampMs } from "@aikirun/lib/timestamp";
-import type { ScheduleActivateRequestV1, ScheduleListRequestV1 } from "@aikirun/types/api/schedule";
+import type {
+	ScheduleActivateRequestV1,
+	ScheduleListRequestV1,
+	ScheduleListResponseV1,
+} from "@aikirun/types/api/schedule";
 import type { Hash } from "@aikirun/types/infra/hasher";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { OpaquePayload } from "@aikirun/types/payload";
@@ -19,6 +23,7 @@ import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { ScheduleRow } from "../infra/db/types/schedule";
 import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
 import { type CandidateHashes, candidateHashes } from "../lib/hash";
+import { takePage } from "../lib/page";
 
 export function getReferenceId(scheduleId: string, occurrence: number) {
 	return `schedule:${scheduleId}:${occurrence}`;
@@ -199,8 +204,7 @@ export const createScheduleService = ({ repos, imminentTimerQueue }: ScheduleSer
 		if (!result) {
 			throw new NotFoundError(`Schedule not found: ${id}`);
 		}
-		const runCount = await repos.workflowRun.getRunCount(namespaceId, result.schedule.id);
-		return { schedule: scheduleRowToDomain(result.schedule, result.workflow), runCount };
+		return { schedule: scheduleRowToDomain(result.schedule, result.workflow) };
 	},
 
 	async getScheduleByReferenceId(namespaceId: NamespaceId, referenceId: string) {
@@ -208,50 +212,33 @@ export const createScheduleService = ({ repos, imminentTimerQueue }: ScheduleSer
 		if (!result) {
 			throw new NotFoundError(`Schedule not found with referenceId: ${referenceId}`);
 		}
-		const runCount = await repos.workflowRun.getRunCount(namespaceId, result.schedule.id);
-		return { schedule: scheduleRowToDomain(result.schedule, result.workflow), runCount };
+		return { schedule: scheduleRowToDomain(result.schedule, result.workflow) };
 	},
 
-	async listSchedules(
-		namespaceId: NamespaceId,
-		filters: ScheduleListRequestV1["filters"],
-		limit: number,
-		offset: number
-	) {
-		let workflowIds: string[] | undefined;
-		if (isNonEmptyArray(filters?.workflows)) {
-			const workflows = await repos.workflow.listByNameAndVersionPairs(namespaceId, filters.workflows);
-			workflowIds = workflows.map((row) => row.id);
-			if (workflowIds.length === 0) {
-				return { schedules: [], total: 0 };
+	async listSchedules(namespaceId: NamespaceId, request: ScheduleListRequestV1): Promise<ScheduleListResponseV1> {
+		const { filters, limit = 50, cursor } = request;
+		let workflowId: string | undefined;
+		if (filters?.workflow) {
+			const workflowRow = await repos.workflow.getByNameAndVersion(namespaceId, filters.workflow);
+			if (!workflowRow) {
+				return { schedules: [] };
 			}
+			workflowId = workflowRow.id;
 		}
 
-		const { rows: schedules, total } = await repos.schedule.listByFilters(
+		const rows = await repos.schedule.listByFilters(
 			namespaceId,
 			{
 				id: filters?.id,
 				referenceId: filters?.referenceId,
 				status: filters?.status,
-				workflowIds,
+				workflowId,
 			},
-			limit,
-			offset
+			{ limit: limit + 1, cursor }
 		);
-
-		const scheduleIds = schedules.map((r) => r.schedule.id);
-		if (!isNonEmptyArray(scheduleIds)) {
-			return { schedules: [], total };
-		}
-		const runCountByScheduleId = await repos.workflowRun.getRunCounts(namespaceId, scheduleIds);
-
-		return {
-			schedules: schedules.map(({ schedule, workflow }) => ({
-				schedule: scheduleRowToDomain(schedule, workflow),
-				runCount: runCountByScheduleId.get(schedule.id) ?? 0,
-			})),
-			total,
-		};
+		const { pageRows, nextCursor } = takePage(rows, limit, ({ schedule }) => ({ id: schedule.id }));
+		const schedules = pageRows.map(({ schedule, workflow }) => scheduleRowToDomain(schedule, workflow));
+		return nextCursor ? { schedules, nextCursor } : { schedules };
 	},
 
 	async pauseSchedule(namespaceId: NamespaceId, id: string): Promise<void> {

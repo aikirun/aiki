@@ -1,5 +1,5 @@
 import { asNonEmptyArray } from "@aikirun/lib/collection/array";
-import { and, count, eq, getTableColumns, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import { valuesTable } from "./lib/values-table";
@@ -91,8 +91,12 @@ export const createScheduleRepository = (db: SqliteDb): ScheduleRepository => ({
 			.where(and(eq(schedule.namespaceId, namespaceId), inArray(schedule.definitionHash, definitionHashes)));
 	},
 
-	async listByFilters(namespaceId, filter, limit = 50, offset = 0) {
+	async listByFilters(namespaceId, filter, page) {
 		const conditions = [eq(schedule.namespaceId, namespaceId)];
+
+		if (page.cursor) {
+			conditions.push(gt(schedule.id, page.cursor.id));
+		}
 
 		if (filter.id) {
 			conditions.push(eq(schedule.id, filter.id));
@@ -100,35 +104,27 @@ export const createScheduleRepository = (db: SqliteDb): ScheduleRepository => ({
 		if (filter.referenceId) {
 			conditions.push(eq(schedule.referenceId, filter.referenceId));
 		}
-		if (filter.status && filter.status.length > 0) {
-			conditions.push(inArray(schedule.status, filter.status as typeof schedule.status.enumValues));
+		if (filter.status) {
+			conditions.push(eq(schedule.status, filter.status));
 		}
-		if (filter.workflowIds && filter.workflowIds.length > 0) {
-			conditions.push(inArray(schedule.workflowId, filter.workflowIds));
+		if (filter.workflowId) {
+			conditions.push(eq(schedule.workflowId, filter.workflowId));
 		}
 
-		const whereClause = and(...conditions);
-
-		const [rows, countResult] = await Promise.all([
-			db
-				.select({
-					schedule: getTableColumns(schedule),
-					workflow: {
-						workflowSource: workflow.source,
-						workflowName: workflow.name,
-						workflowVersionId: workflow.versionId,
-					},
-				})
-				.from(schedule)
-				.innerJoin(workflow, eq(schedule.workflowId, workflow.id))
-				.where(whereClause)
-				.orderBy(schedule.createdAt)
-				.limit(limit)
-				.offset(offset),
-			db.select({ count: count() }).from(schedule).where(whereClause),
-		]);
-
-		return { rows, total: countResult[0]?.count ?? 0 };
+		return db
+			.select({
+				schedule: getTableColumns(schedule),
+				workflow: {
+					workflowSource: workflow.source,
+					workflowName: workflow.name,
+					workflowVersionId: workflow.versionId,
+				},
+			})
+			.from(schedule)
+			.innerJoin(workflow, eq(schedule.workflowId, workflow.id))
+			.where(and(...conditions))
+			.orderBy(schedule.id)
+			.limit(page.limit);
 	},
 
 	async listActiveByIds(_context, ids) {

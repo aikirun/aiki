@@ -150,7 +150,9 @@ export const schedule = pgTable(
 		}),
 		uniqueIndex("uqidx_schedule_namespace_definition").on(table.namespaceId, table.definitionHash),
 		uniqueIndex("uqidx_schedule_namespace_reference").on(table.namespaceId, table.referenceId),
-		index("idx_schedule_namespace_workflow").on(table.namespaceId, table.workflowId),
+		index("idx_schedule_namespace_id").on(table.namespaceId, table.id),
+		index("idx_schedule_namespace_status_id").on(table.namespaceId, table.status, table.id),
+		index("idx_schedule_namespace_workflow_id").on(table.namespaceId, table.workflowId, table.id),
 		// TODO: how to prevent certain namespaces from starving others
 		index("idx_schedule_due_active").on(table.nextRunAt, table.id).where(sql`${table.status} = 'active'`),
 		check(
@@ -192,9 +194,12 @@ export const workflowRun = pgTable(
 		id: text("id").primaryKey(),
 		namespaceId: text("namespace_id").notNull(),
 		workflowId: text("workflow_id").notNull(),
+
 		scheduleId: text("schedule_id"),
+
 		parentWorkflowRunId: text("parent_workflow_run_id"),
 		parentWorkflowRunRevision: integer("parent_workflow_run_revision"),
+		parentWorkflowRunSequence: integer("parent_workflow_run_sequence"),
 
 		status: workflowRunStatusEnum("status").notNull(),
 		clientHasherApplied: boolean("client_hasher_applied").notNull(),
@@ -246,9 +251,7 @@ export const workflowRun = pgTable(
 		index("idx_workflow_run_workflow_id").on(table.workflowId, table.id),
 		index("idx_workflow_run_workflow_status_id").on(table.workflowId, table.status, table.id),
 
-		index("idx_workflow_run_schedule_namespace")
-			.on(table.scheduleId, table.namespaceId)
-			.where(sql`${table.scheduleId} IS NOT NULL`),
+		index("idx_workflow_run_schedule_id").on(table.scheduleId, table.id).where(sql`${table.scheduleId} IS NOT NULL`),
 		index("idx_workflow_run_parent_workflow_run_status")
 			.on(table.parentWorkflowRunId, table.status)
 			.where(sql`${table.parentWorkflowRunId} IS NOT NULL`),
@@ -281,6 +284,10 @@ export const workflowRun = pgTable(
 		check(
 			"chk_workflow_run_retrying_requires_next_attempt_at",
 			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+		),
+		check(
+			"chk_workflow_run_parent_requires_revision_and_sequence",
+			sql`${table.parentWorkflowRunId} IS NULL OR (${table.parentWorkflowRunRevision} IS NOT NULL AND ${table.parentWorkflowRunSequence} IS NOT NULL)`
 		),
 	]
 );
@@ -366,7 +373,7 @@ export const workflowRunOrTaskStateTransition = pgTable(
 		status: text("status").notNull().generatedAlwaysAs(sql`"state"->>'status'`),
 		attempt: integer("attempt").notNull(),
 		revision: integer("revision").notNull(),
-		taskSequence: integer("task_sequence"),
+		sequence: integer("sequence"),
 		state: jsonb("state").notNull(),
 		createdAt: timestampMs("created_at").notNull().default(sql`now()`),
 	},
@@ -388,12 +395,12 @@ export const workflowRunOrTaskStateTransition = pgTable(
 			table.workflowRunId,
 			table.revision,
 			table.type,
-			table.taskSequence,
+			table.sequence,
 			table.id
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_columns_match_type",
-			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.taskSequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.taskSequence} IS NOT NULL AND ${table.taskSequence} >= 0)`
+			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.sequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.sequence} IS NOT NULL AND ${table.sequence} >= 0)`
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_status_matches_type",
@@ -583,7 +590,7 @@ export const workflowRunOutbox = pgTable(
 
 		// Stall path: id-range scan over pending and published rows to stall those past maxAgeMs.
 		// claimed rows are exempt — they are executing, not waiting for delivery.
-		index("idx_workflow_run_outbox_stall_undeliverable")
+		index("idx_workflow_run_outbox_list_unclaimed")
 			.on(table.id)
 			.where(sql`${table.status} IN ('pending', 'published')`),
 

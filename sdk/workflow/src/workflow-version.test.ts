@@ -34,13 +34,13 @@ import {
 } from "@aikirun/types/workflow/run";
 import { TaskDefinitionOutputCodecMissingError, type TaskId, type TaskName } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { attributes } from "./attributes";
 import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
-import { createReplayManifest } from "./run/execution/replay-manifest";
+import { createReplayManifest } from "./run/execution/replay/manifest";
 import { createTaskCallOrderTracker } from "./run/execution/task-call-order";
 import { taskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { workflowRunHandle } from "./run/handle/workflow-run";
@@ -888,8 +888,7 @@ describe("workflow version execution", () => {
 			WorkflowRunFailedError: (id, attempts) => new WorkflowRunFailedError(id, attempts),
 			WorkflowRunRevisionConflictError: (id) => new WorkflowRunRevisionConflictError(id),
 			WorkflowRunStateUnknownError: (id) => new WorkflowRunStateUnknownError(id, new Error("fetch failed")),
-			NonDeterminismError: (id, attempts) =>
-				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
+			NonDeterminismError: (id, attempts) => new NonDeterminismError(id, attempts, "divergence"),
 			AttributesRejectedError: () =>
 				new AttributesRejectedError(
 					"child-workflow" as WorkflowName,
@@ -1237,6 +1236,38 @@ describe("creating a workflow run", () => {
 				});
 
 				await expect(workflowVersion.start(client, "world")).rejects.toBeInstanceOf(SchemaValidationError);
+			}));
+
+		test("logs only each issue's message and path when the input schema rejects", () =>
+			withFakeClient(async (client) => {
+				const rejectsEmail: StandardSchemaV1<string> = {
+					"~standard": {
+						version: 1,
+						vendor: "test",
+						validate: () => ({
+							issues: [
+								{
+									message: "Invalid email",
+									input: "jane.doe@example",
+									path: [{ key: "email", input: "jane.doe@example" }],
+								},
+							],
+						}),
+					},
+				};
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, email: string) {
+						return email;
+					},
+					schema: { input: rejectsEmail },
+				});
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				await expect(workflowVersion.start(client, "jane.doe@example")).rejects.toBeInstanceOf(SchemaValidationError);
+
+				expect(errorLog.mock.calls).toEqual([
+					["Invalid workflow data", { "aiki.issues": [{ message: "Invalid email", path: ["email"] }] }],
+				]);
 			}));
 
 		test("throws ClientHasherMissingError and does not create a run when the input codec encrypts and the client has no hasher", () =>
@@ -1819,7 +1850,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: hashInput("payload") },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						attributes: [{ name: "customer", value: "abc" }],
 						options: {},
 					},
@@ -1830,6 +1861,54 @@ describe("creating a workflow run", () => {
 				await childWorkflow
 					.with("attributes", attributes({ customer: "string" }).from({ customer: "abc" }))
 					.startAsChild(parentRun, "payload");
+			}));
+
+		test("numbers the child start after the task transitions the parent sent before it", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build();
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const childRunRecord = runningWorkflowRunRecordFactory.build();
+				const reserveSeatCreateRequest = {
+					type: "create",
+					taskName: "reserve-seat",
+					options: {},
+					inputHash: "seat-hash",
+				} as const;
+
+				client.api.task.transitionStateV1.once(
+					{
+						...reserveSeatCreateRequest,
+						workflowRunId: parentRunRecord.id,
+						expectedWorkflowRunRevision: parentRunRecord.revision,
+						sequence: 1,
+					},
+					{ taskInfo: runningTaskInfoFactory.build() }
+				);
+				client.api.workflowRun.createV1.once(
+					{
+						name: "child-workflow",
+						versionId: "1.0.0",
+						input: asOpaquePayload("payload"),
+						clientHasherApplied: false,
+						clientCodecApplied: false,
+						definitionInputCodecApplied: false,
+						inputHash: { value: hashInput("payload") },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 2 },
+						options: {},
+					},
+					{ id: childRunRecord.id }
+				);
+				client.api.workflowRun.getByIdV1.once({ id: childRunRecord.id }, { run: childRunRecord });
+
+				await parentRun[INTERNAL].handle[INTERNAL].transitionTaskState(reserveSeatCreateRequest);
+				const childHandle = await childWorkflow.startAsChild(parentRun, "payload");
+
+				expect(childHandle.run.id).toBe(childRunRecord.id);
 			}));
 
 		test("ends the parent's execution without failing it when the child's attributes are rejected", () =>
@@ -1886,7 +1965,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -1955,7 +2034,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: true,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2007,7 +2086,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2051,7 +2130,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2101,7 +2180,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: true,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2295,7 +2374,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { clientCodecPolicy: "skip" },
 					},
 					{ id: childRunRecord.id }
@@ -2336,7 +2415,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { clientCodecPolicy: "apply" },
 					},
 					{ id: childRunRecord.id }
@@ -2377,7 +2456,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: true,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2414,7 +2493,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: "run-bound-hash" },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2447,7 +2526,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: "run-bound-hash" },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2479,7 +2558,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					Object.assign(new Error("Revision conflict"), { code: "WORKFLOW_RUN_REVISION_CONFLICT" })
@@ -2510,7 +2589,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					new Error("fetch failed")
@@ -2541,7 +2620,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					new Error("fetch failed")
@@ -2577,7 +2656,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }
@@ -2610,7 +2689,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					rejection
@@ -2640,7 +2719,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { pool: "eu-west" },
 					},
 					{ id: childRunRecord.id }
@@ -2673,7 +2752,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { pool: "us-east" },
 					},
 					{ id: childRunRecord.id }
@@ -2706,7 +2785,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { priority: 2 },
 					},
 					{ id: childRunRecord.id }
@@ -2739,7 +2818,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: { priority: 1 },
 					},
 					{ id: childRunRecord.id }
@@ -2920,15 +2999,22 @@ describe("creating a workflow run", () => {
 				const mismatchedAddress = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
-					referenceId: "different-input-hash",
+					referenceId: "aaaaaaaa8d04e7aa",
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({
 					childWorkflowRuns: {
-						[mismatchedAddress]: [childWorkflowRunInfoFactory.build()],
+						[mismatchedAddress]: [
+							childWorkflowRunInfoFactory.build({
+								name: childWorkflow.name,
+								versionId: childWorkflow.versionId,
+								inputHash: "aaaaaaaa8d04e7aa",
+							}),
+						],
 					},
 				});
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 
+				const message = `Replay divergence for workflow run ${parentRunRecord.id}: the code called child workflow "child-workflow" version "1.0.0" (reference "order-7"), but the next unused entries are child workflow "child-workflow" version "1.0.0" (input 8d04e7aa)`;
 				client.api.workflowRun.transitionStateV1.once(
 					{
 						type: "optimistic",
@@ -2936,7 +3022,7 @@ describe("creating a workflow run", () => {
 						state: {
 							status: "failed",
 							cause: "self",
-							error: expect.objectContaining({ name: "NonDeterminismError" }),
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
 						},
 						expectedRevision: parentRunRecord.revision,
 					},
@@ -2947,7 +3033,72 @@ describe("creating a workflow run", () => {
 					}
 				);
 
-				await expect(childWorkflow.startAsChild(parentRun, "payload")).rejects.toBeInstanceOf(NonDeterminismError);
+				await expect(
+					childWorkflow.with("reference.id", "order-7").startAsChild(parentRun, "payload")
+				).rejects.toBeInstanceOf(NonDeterminismError);
+			}));
+
+		test("logs the same divergence error the parent saves", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+
+				const mismatchedAddress = getCompositeId({
+					name: childWorkflow.name,
+					versionId: childWorkflow.versionId,
+					referenceId: "aaaaaaaa8d04e7aa",
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build({
+					childWorkflowRuns: {
+						[mismatchedAddress]: [
+							childWorkflowRunInfoFactory.build({
+								name: childWorkflow.name,
+								versionId: childWorkflow.versionId,
+								inputHash: "aaaaaaaa8d04e7aa",
+							}),
+						],
+					},
+				});
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				const message = `Replay divergence for workflow run ${parentRunRecord.id}: the code called child workflow "child-workflow" version "1.0.0" (reference "order-7"), but the next unused entries are child workflow "child-workflow" version "1.0.0" (input 8d04e7aa)`;
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: parentRunRecord.id,
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+						expectedRevision: parentRunRecord.revision,
+					},
+					{
+						revision: parentRunRecord.revision,
+						state: { status: "failed", cause: "self", error: { name: "NonDeterminismError", message: "divergence" } },
+						attempts: parentRunRecord.attempts,
+					}
+				);
+
+				await expect(
+					childWorkflow.with("reference.id", "order-7").startAsChild(parentRun, "payload")
+				).rejects.toBeInstanceOf(NonDeterminismError);
+
+				expect(errorLog.mock.calls).toEqual([
+					[
+						"Replay divergence",
+						{
+							"aiki.workflowName": "child-workflow",
+							"aiki.inputHash": hashInput("payload"),
+							err: expect.objectContaining({ name: "NonDeterminismError", message }),
+							"aiki.referenceId": "order-7",
+						},
+					],
+				]);
 			}));
 
 		test("throws WorkflowRunNotExecutableError when the parent is not executable", () =>
@@ -2993,7 +3144,7 @@ describe("creating a workflow run", () => {
 						clientCodecApplied: false,
 						definitionInputCodecApplied: false,
 						inputHash: { value: inputHash },
-						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision },
+						parent: { workflowRunId: parentRunRecord.id, expectedRevision: parentRunRecord.revision, sequence: 1 },
 						options: {},
 					},
 					{ id: childRunRecord.id }

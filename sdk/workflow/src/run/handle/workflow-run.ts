@@ -185,6 +185,7 @@ export interface WorkflowRunHandle<Output, Context, TEvents extends EventsDefini
 				"workflowRunId" | "expectedWorkflowRunRevision" | "sequence"
 			>
 		) => Promise<TaskInfo>;
+		nextSequence: () => number;
 		assertExecutionAllowed: () => void;
 		executeIfAllowed: <Result>(fn: () => Promise<Result>) => Promise<Result>;
 		resolveInputCodec: () => OpaquePayloadCodec;
@@ -238,7 +239,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 	implements WorkflowRunHandle<Output, Context, TEvents>
 {
 	private readonly api: ApiClient;
-	private taskTransitionSequence = 0;
+	private sequence = 0;
 	private executionEndedError: Error | undefined;
 	public readonly events: EventSenders<TEvents>;
 	public readonly attributes: WorkflowRunHandle<Output, Context, TEvents>["attributes"];
@@ -264,11 +265,17 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 			definitionCodec,
 			transitionStateOptimistic: this.transitionStateOptimistic.bind(this),
 			transitionTaskState: this.transitionTaskState.bind(this),
+			nextSequence: this.nextSequence.bind(this),
 			assertExecutionAllowed: this.assertExecutionAllowed.bind(this),
 			executeIfAllowed: this.executeIfAllowed.bind(this),
 			resolveInputCodec: this.resolveInputCodec.bind(this),
 			resolveOutputCodec: this.resolveOutputCodec.bind(this),
 		};
+	}
+
+	private nextSequence(): number {
+		this.sequence++;
+		return this.sequence;
 	}
 
 	private resolveInputCodec(): OpaquePayloadCodec {
@@ -473,7 +480,7 @@ class WorkflowRunHandleImpl<Output, Context, TEvents extends EventsDefinition>
 				...request,
 				workflowRunId: this.run.id,
 				expectedWorkflowRunRevision: this.run.revision,
-				sequence: ++this.taskTransitionSequence,
+				sequence: this.nextSequence(),
 			});
 			return taskInfo;
 		} catch (err) {

@@ -71,7 +71,7 @@ describe("transitionScheduleInTx", () => {
 
 			const row = await repos.schedule.get(context.namespaceId, { id: schedule.id });
 			expect(row).toEqual(expect.objectContaining({ status: "paused", nextRunAt: schedule.nextRunAt }));
-			const { rows } = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
+			const rows = await repos.scheduleStateTransition.listByScheduleId(schedule.id);
 			expect(rows).toEqual([
 				expect.objectContaining({ id: row?.latestStateTransitionId, state: { status: "paused" } }),
 				expect.objectContaining({ state: { status: "active", reason: "activated" } }),

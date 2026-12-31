@@ -9,14 +9,18 @@ import { inputFocusProps, inputStyle, selectSurface } from "../common/ui";
 interface AddAttributeFilterProps {
 	fields: AttributeFilterField[];
 	onAdd: (field: AttributeFilterField) => void;
+	/** The select's width: its column's in a three-column filter card, its own otherwise. */
+	width: CSSProperties["width"];
 }
 
-export function AddAttributeFilter({ fields, onAdd }: AddAttributeFilterProps) {
+export function AddAttributeFilter({ fields, onAdd, width }: AddAttributeFilterProps) {
 	const { data } = useAttributes();
 	const usedNames = new Set(fields.map(({ name }) => name));
 	const available = data?.attributes.filter(({ name }) => !usedNames.has(name)) ?? [];
 
-	if (available.length === 0) return null;
+	if (!data || data.attributes.length === 0) return null;
+	// Kept in place when every attribute is already a filter, so that the fields after it don't move.
+	const isExhausted = available.length === 0;
 
 	const handleSelect = (name: string) => {
 		const definition = available.find((attribute) => attribute.name === name);
@@ -29,15 +33,17 @@ export function AddAttributeFilter({ fields, onAdd }: AddAttributeFilterProps) {
 		<select
 			aria-label="Add an attribute filter"
 			value=""
+			disabled={isExhausted}
+			title={isExhausted ? "Every attribute is already a filter" : undefined}
 			onChange={(e) => handleSelect(e.target.value)}
 			style={{
 				...inputStyle,
-				...selectSurface("var(--s2)"),
+				...selectSurface("var(--s2)", isExhausted),
 				flex: "0 0 auto",
-				width: 130,
+				width,
 				fontFamily: "var(--sans)",
-				color: "var(--t2)",
-				cursor: "pointer",
+				color: isExhausted ? "var(--t4)" : "var(--t2)",
+				cursor: isExhausted ? "default" : "pointer",
 			}}
 		>
 			<option value="">+ Attribute</option>
@@ -58,7 +64,7 @@ interface AttributeFieldsProps {
 
 export function AttributeFields({ fields, addedName, onChange }: AttributeFieldsProps) {
 	return (
-		<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+		<>
 			{fields.map((field) => (
 				<AttributeField
 					key={field.name}
@@ -68,7 +74,7 @@ export function AttributeFields({ fields, addedName, onChange }: AttributeFields
 					onRemove={() => onChange(fields.filter(({ name }) => name !== field.name))}
 				/>
 			))}
-		</div>
+		</>
 	);
 }
 

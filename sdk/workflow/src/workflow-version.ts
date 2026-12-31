@@ -1,3 +1,4 @@
+import { asNonEmptyArray } from "@aikirun/lib/collection/array";
 import { getCompositeId } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import {
@@ -18,6 +19,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import { SchemaValidationError } from "@aikirun/types/validator";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type {
+	ReplayableCall,
 	ReplayManifest,
 	WorkflowRunAddress,
 	WorkflowRunId,
@@ -51,6 +53,7 @@ import {
 import type { EventsDefinition } from "./run/event/definition";
 import { createEventMulticasters, type EventMulticasters } from "./run/event/multicaster";
 import { isControlFlowError } from "./run/execution/control-flow-error";
+import { describeDivergence } from "./run/execution/replay/divergence";
 import { type ChildWorkflowRunHandle, childWorkflowRunHandle } from "./run/handle/child-workflow-run";
 import {
 	isRequestInvalid,
@@ -60,7 +63,7 @@ import {
 	workflowRunHandle,
 } from "./run/handle/workflow-run";
 import { hashWorkflowRunInput } from "./run/hasher";
-import { validateWithSchema } from "./run/schema-validation";
+import { summarizeSchemaIssues, validateWithSchema } from "./run/schema-validation";
 
 export interface WorkflowVersionParams<
 	Input,
@@ -257,7 +260,9 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			const schemaValidation = schema["~standard"].validate(input);
 			const schemaValidationResult = schemaValidation instanceof Promise ? await schemaValidation : schemaValidation;
 			if (schemaValidationResult.issues) {
-				client.logger.error("Invalid workflow data", { "aiki.issues": schemaValidationResult.issues });
+				client.logger.error("Invalid workflow data", {
+					"aiki.issues": summarizeSchemaIssues(schemaValidationResult.issues),
+				});
 				throw new SchemaValidationError("Invalid workflow data", schemaValidationResult.issues);
 			}
 			input = schemaValidationResult.value;
@@ -394,7 +399,11 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 				clientHasherApplied: parentRunHandle.run.clientHasherApplied,
 				clientCodecApplied,
 				definitionInputCodecApplied,
-				parent: { workflowRunId: parentRun.id, expectedRevision: parentRunHandle.run.revision },
+				parent: {
+					workflowRunId: parentRun.id,
+					expectedRevision: parentRunHandle.run.revision,
+					sequence: parentRunHandle[INTERNAL].nextSequence(),
+				},
 				...(attributes !== undefined ? { attributes: toAttributeEntries(attributes) } : {}),
 				options: {
 					...startOptions,
@@ -437,23 +446,32 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		parentRunReplayManifest: ReplayManifest,
 		parentRunLogger: Logger
 	): Promise<never> {
-		const unconsumedManifestEntries = parentRunReplayManifest.getUnconsumedEntries();
+		const unconsumedEntries = asNonEmptyArray(parentRunReplayManifest.getUnconsumedEntries());
+
+		const call: ReplayableCall = {
+			type: "child_workflow",
+			name: this.name,
+			versionId: this.versionId,
+			inputHash,
+		};
+		if (referenceId !== undefined) {
+			call.referenceId = referenceId;
+		}
+		const err = new NonDeterminismError(
+			parentRunHandle.run.id as WorkflowRunId,
+			parentRunHandle.run.attempts,
+			describeDivergence(call, unconsumedEntries)
+		);
 
 		const logMeta: Record<string, unknown> = {
 			"aiki.workflowName": this.name,
 			"aiki.inputHash": inputHash,
-			"aiki.unconsumedManifestEntries": unconsumedManifestEntries,
+			err,
 		};
 		if (referenceId !== undefined) {
 			logMeta["aiki.referenceId"] = referenceId;
 		}
 		parentRunLogger.error("Replay divergence", logMeta);
-
-		const err = new NonDeterminismError(
-			parentRunHandle.run.id as WorkflowRunId,
-			parentRunHandle.run.attempts,
-			unconsumedManifestEntries
-		);
 		await parentRunHandle[INTERNAL].transitionStateOptimistic({
 			status: "failed",
 			cause: "self",

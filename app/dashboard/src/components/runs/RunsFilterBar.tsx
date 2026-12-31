@@ -1,12 +1,15 @@
-import type { WorkflowRunStatus } from "@aikirun/types/workflow/run";
+import { WORKFLOW_RUN_STATUSES, type WorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { useState } from "react";
 
 import { AddAttributeFilter, AttributeFields } from "./AttributeFilter";
 import type { AttributeFilterField } from "./attribute-filter";
-import { StatusChips } from "./StatusChips";
 import { WorkflowSearchInput } from "./WorkflowSearchInput";
-import { useWorkflowVersions } from "../../api/hooks";
-import { card, inputFocusProps, inputStyle, selectSurface } from "../common/ui";
+import { WorkflowVersionSelect } from "./WorkflowVersionSelect";
+import { useAttributes, useWorkflowVersions } from "../../api/hooks";
+import { WORKFLOW_STATUS_CONFIG } from "../../constants/workflow-status";
+import { useElementWidth } from "../../hooks/useElementWidth";
+import { ClearFiltersButton } from "../common/ClearFiltersButton";
+import { card, filterGridLayout, inputFocusProps, inputStyle, selectSurface } from "../common/ui";
 
 interface RunsFilterBarProps {
 	idFilter: string;
@@ -21,8 +24,8 @@ interface RunsFilterBarProps {
 	onVersionFilterChange: (v: string) => void;
 	attributeFields: AttributeFilterField[];
 	onAttributeFieldsChange: (v: AttributeFilterField[]) => void;
-	selectedStatuses: WorkflowRunStatus[];
-	onSelectedStatusesChange: (v: WorkflowRunStatus[]) => void;
+	selectedStatus: WorkflowRunStatus | undefined;
+	onSelectedStatusChange: (v: WorkflowRunStatus | undefined) => void;
 	onClearFilters: (() => void) | undefined;
 }
 
@@ -34,20 +37,25 @@ interface FilterInputProps {
 
 function FilterInput({ value, onChange, placeholder }: FilterInputProps) {
 	return (
-		// A 160px basis, not `flex: 1`: these fields either all share a row or all take
-		// one each, rather than two sharing while the third stretches to the full width.
-		<div style={{ flex: "1 1 160px", minWidth: 0 }}>
-			<input
-				type="text"
-				value={value}
-				onChange={(e) => onChange(e.target.value)}
-				placeholder={placeholder}
-				style={inputStyle}
-				{...inputFocusProps}
-			/>
-		</div>
+		<input
+			type="text"
+			value={value}
+			onChange={(e) => onChange(e.target.value)}
+			placeholder={placeholder}
+			style={{ ...inputStyle, minWidth: 0 }}
+			{...inputFocusProps}
+		/>
 	);
 }
+
+const selectStyle = {
+	...inputStyle,
+	...selectSurface("var(--s2)"),
+	flex: "0 1 auto",
+	width: "auto",
+	minWidth: 0,
+	cursor: "pointer",
+};
 
 export function RunsFilterBar({
 	idFilter,
@@ -62,67 +70,90 @@ export function RunsFilterBar({
 	onVersionFilterChange,
 	attributeFields,
 	onAttributeFieldsChange,
-	selectedStatuses,
-	onSelectedStatusesChange,
+	selectedStatus,
+	onSelectedStatusChange,
 	onClearFilters,
 }: RunsFilterBarProps) {
 	const [addedAttributeName, setAddedAttributeName] = useState<string | null>(null);
 	const { data: versionsData } = useWorkflowVersions(workflowFilter);
-	const hasVersions = workflowFilter && versionsData?.versions && versionsData.versions.length > 0;
+	const { data: attributesData } = useAttributes();
+	const hasAttributeRow = (attributesData?.attributes.length ?? 0) > 0 || attributeFields.length > 0;
+	const [cardRef, cardWidth] = useElementWidth<HTMLDivElement>();
+	const { isWide, gridStyle } = filterGridLayout(cardWidth);
 
+	const clearFiltersButton = <ClearFiltersButton onClear={onClearFilters} />;
+	const addAttributeFilter = (
+		<AddAttributeFilter
+			width={isWide ? "100%" : 130}
+			fields={attributeFields}
+			onAdd={(field) => {
+				setAddedAttributeName(field.name);
+				onAttributeFieldsChange([...attributeFields, field]);
+			}}
+		/>
+	);
+	const chosenAttributeFields = (
+		<AttributeFields fields={attributeFields} addedName={addedAttributeName} onChange={onAttributeFieldsChange} />
+	);
+
+	// Clear filters ends the last row: the attribute row when there is one, the Schedule ID row otherwise.
 	return (
-		<div style={{ ...card, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
-			{/* Row 1: ID, Ref, Schedule filters */}
-			<div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-				<FilterInput value={idFilter} onChange={onIdFilterChange} placeholder="Run ID" />
-				<FilterInput value={referenceIdFilter} onChange={onReferenceIdFilterChange} placeholder="Reference ID" />
-				<FilterInput value={scheduleIdFilter} onChange={onScheduleIdFilterChange} placeholder="Schedule ID" />
-			</div>
-
-			{/* Row 2: Workflow name + optional version select, and attributes when the namespace has any */}
-			<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-				{/* A real basis so the version select drops to its own line rather than
-				    squeezing the name field to a few characters. */}
-				<div style={{ flex: "1 1 200px", minWidth: 0 }}>
+		<div ref={cardRef} style={{ ...card, padding: "14px 16px", ...gridStyle }}>
+			<FilterInput value={idFilter} onChange={onIdFilterChange} placeholder="Run ID" />
+			<div
+				style={{
+					gridColumn: isWide ? "span 2" : undefined,
+					display: "flex",
+					alignItems: "center",
+					gap: 8,
+					minWidth: 0,
+				}}
+			>
+				<div style={{ flex: "1 1 0", minWidth: 0 }}>
 					<WorkflowSearchInput value={workflowFilter} onChange={onWorkflowFilterChange} />
 				</div>
-				{hasVersions && (
-					<select
-						value={versionFilter}
-						onChange={(e) => onVersionFilterChange(e.target.value)}
-						style={{
-							...inputStyle,
-							...selectSurface("var(--s2)"),
-							flex: "0 1 auto",
-							width: "auto",
-							minWidth: 0,
-							cursor: "pointer",
-						}}
-					>
-						<option value="">All versions</option>
-						{versionsData.versions.map((v) => (
-							<option key={v.versionId} value={v.versionId}>
-								{v.versionId.slice(0, 8)}
-							</option>
-						))}
-					</select>
-				)}
-				<AddAttributeFilter
-					fields={attributeFields}
-					onAdd={(field) => {
-						setAddedAttributeName(field.name);
-						onAttributeFieldsChange([...attributeFields, field]);
-					}}
+				<WorkflowVersionSelect
+					versionIds={workflowFilter ? versionsData?.versions.map((version) => version.versionId) : undefined}
+					value={versionFilter}
+					onChange={onVersionFilterChange}
 				/>
 			</div>
 
-			{/* Row 3: The chosen attributes */}
-			{attributeFields.length > 0 && (
-				<AttributeFields fields={attributeFields} addedName={addedAttributeName} onChange={onAttributeFieldsChange} />
-			)}
+			<select
+				aria-label="Status"
+				value={selectedStatus ?? ""}
+				onChange={(e) => onSelectedStatusChange(WORKFLOW_RUN_STATUSES.find((status) => status === e.target.value))}
+				style={{ ...selectStyle, width: "100%", fontFamily: "var(--sans)" }}
+			>
+				<option value="">All statuses</option>
+				{WORKFLOW_RUN_STATUSES.map((status) => (
+					<option key={status} value={status}>
+						{WORKFLOW_STATUS_CONFIG[status].label}
+					</option>
+				))}
+			</select>
+			<FilterInput value={referenceIdFilter} onChange={onReferenceIdFilterChange} placeholder="Reference ID" />
+			<div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+				<FilterInput value={scheduleIdFilter} onChange={onScheduleIdFilterChange} placeholder="Schedule ID" />
+				{!hasAttributeRow && clearFiltersButton}
+			</div>
 
-			{/* Row 4: Status chips */}
-			<StatusChips selected={selectedStatuses} onChange={onSelectedStatusesChange} onClearFilters={onClearFilters} />
+			{hasAttributeRow && isWide && (
+				<>
+					{addAttributeFilter}
+					<div style={{ gridColumn: "2 / span 2", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+						{chosenAttributeFields}
+						{clearFiltersButton}
+					</div>
+				</>
+			)}
+			{hasAttributeRow && !isWide && (
+				<div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+					{addAttributeFilter}
+					{chosenAttributeFields}
+					{clearFiltersButton}
+				</div>
+			)}
 		</div>
 	);
 }

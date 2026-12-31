@@ -46,7 +46,7 @@ export async function cancelChildRuns(
 		return [];
 	}
 
-	logger.debug("Scheduling cancel-child-runs workflows", { "aiki.parentRunIds": runIdsHavingChildren });
+	logger.debug("Scheduling cancel-child-runs workflows", { "aiki.count": runIdsHavingChildren.size });
 
 	const workflowEntries: WorkflowIdentity[] = [];
 	const seenNamespaceIds = new Set<NamespaceId>();

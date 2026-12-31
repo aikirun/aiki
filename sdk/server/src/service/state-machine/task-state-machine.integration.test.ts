@@ -17,7 +17,7 @@ const withHarness = createServiceHarness();
 describe("TaskStateMachine transitionState", () => {
 	test("accepts a retry delay that puts the next attempt in the last millisecond of the year 9999", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -29,7 +29,7 @@ describe("TaskStateMachine transitionState", () => {
 				taskStateMachine.transitionState(context, {
 					workflowRunId: runId,
 					expectedWorkflowRunRevision: revisionWhenClaimed,
-					sequence: latestTaskSequence + 1,
+					sequence: latestSequence + 1,
 					id: taskInfo.id,
 					attempts: taskInfo.attempts,
 					state: {
@@ -50,7 +50,7 @@ describe("TaskStateMachine transitionState", () => {
 
 	test("refuses a retry delay that puts the next attempt after the year 9999", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -62,7 +62,7 @@ describe("TaskStateMachine transitionState", () => {
 				taskStateMachine.transitionState(context, {
 					workflowRunId: runId,
 					expectedWorkflowRunRevision: revisionWhenClaimed,
-					sequence: latestTaskSequence + 1,
+					sequence: latestSequence + 1,
 					id: taskInfo.id,
 					attempts: taskInfo.attempts,
 					state: {
@@ -141,7 +141,7 @@ describe("TaskStateMachine transitionState", () => {
 
 	test("retries a running task as the same attempt", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -152,7 +152,7 @@ describe("TaskStateMachine transitionState", () => {
 				type: "retry",
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				id: taskInfo.id,
 				attempts: taskInfo.attempts,
 			});
@@ -164,13 +164,13 @@ describe("TaskStateMachine transitionState", () => {
 			expect(rows.filter((row) => row.type === "task")).toEqual([
 				expect.objectContaining({
 					taskId: taskInfo.id,
-					taskSequence: latestTaskSequence,
+					sequence: latestSequence,
 					attempt: taskInfo.attempts,
 					state: { status: "running" },
 				}),
 				expect.objectContaining({
 					taskId: taskInfo.id,
-					taskSequence: latestTaskSequence + 1,
+					sequence: latestSequence + 1,
 					attempt: taskInfo.attempts,
 					state: { status: "running" },
 				}),
@@ -216,7 +216,7 @@ describe("TaskStateMachine transitionState", () => {
 
 	test("defaults definitionOutputCodecApplied to false when omitted on completed transition", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -227,7 +227,7 @@ describe("TaskStateMachine transitionState", () => {
 			const result = await taskStateMachine.transitionState(context, {
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				id: taskInfo.id,
 				attempts: taskInfo.attempts,
 				state: { status: "completed", output: asOpaquePayload(output) },
@@ -249,7 +249,7 @@ describe("TaskStateMachine transitionState", () => {
 
 	test("preserves definitionOutputCodecApplied true on completed transition", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -260,7 +260,7 @@ describe("TaskStateMachine transitionState", () => {
 			const result = await taskStateMachine.transitionState(context, {
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				id: taskInfo.id,
 				attempts: taskInfo.attempts,
 				state: { status: "completed", output: asOpaquePayload(output), definitionOutputCodecApplied: true },

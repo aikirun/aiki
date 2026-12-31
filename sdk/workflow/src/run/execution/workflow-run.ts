@@ -27,7 +27,7 @@ import { TaskDefinitionOutputCodecMissingError } from "@aikirun/types/workflow/t
 
 import type { WorkflowExecutionConfig } from "./config";
 import { isControlFlowError } from "./control-flow-error";
-import { createReplayManifest } from "./replay-manifest";
+import { createReplayManifest } from "./replay/manifest";
 import { createTaskCallOrderTracker } from "./task-call-order";
 import { taskExecutionTracker } from "./task-execution-tracker";
 import type { AnyWorkflowVersion } from "../../workflow-version";

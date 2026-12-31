@@ -110,8 +110,50 @@
 		{
 			"idx": 15,
 			"version": "6",
-			"when": 1798658321722,
-			"tag": "0015_nifty_randall_flagg",
+			"when": 1798529363964,
+			"tag": "0015_thick_overlord",
+			"breakpoints": true
+		},
+		{
+			"idx": 16,
+			"version": "6",
+			"when": 1798587603249,
+			"tag": "0016_eager_deadpool",
+			"breakpoints": true
+		},
+		{
+			"idx": 17,
+			"version": "6",
+			"when": 1798609652830,
+			"tag": "0017_harsh_prism",
+			"breakpoints": true
+		},
+		{
+			"idx": 18,
+			"version": "6",
+			"when": 1798616009814,
+			"tag": "0018_young_thunderbird",
+			"breakpoints": true
+		},
+		{
+			"idx": 19,
+			"version": "6",
+			"when": 1798690033209,
+			"tag": "0019_wise_matthew_murdock",
+			"breakpoints": true
+		},
+		{
+			"idx": 20,
+			"version": "6",
+			"when": 1798693122000,
+			"tag": "0020_harsh_bloodscream",
+			"breakpoints": true
+		},
+		{
+			"idx": 21,
+			"version": "6",
+			"when": 1798711216483,
+			"tag": "0021_breezy_inertia",
 			"breakpoints": true
 		}
 	]

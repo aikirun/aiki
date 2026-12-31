@@ -140,7 +140,9 @@ export const schedule = sqliteTable(
 		}),
 		uniqueIndex("uqidx_schedule_namespace_definition").on(table.namespaceId, table.definitionHash),
 		uniqueIndex("uqidx_schedule_namespace_reference").on(table.namespaceId, table.referenceId),
-		index("idx_schedule_namespace_workflow").on(table.namespaceId, table.workflowId),
+		index("idx_schedule_namespace_id").on(table.namespaceId, table.id),
+		index("idx_schedule_namespace_status_id").on(table.namespaceId, table.status, table.id),
+		index("idx_schedule_namespace_workflow_id").on(table.namespaceId, table.workflowId, table.id),
 		index("idx_schedule_due_active").on(table.nextRunAt, table.id).where(sql`${table.status} = 'active'`),
 		check("chk_schedule_status", isOneOf(table.status, SCHEDULE_STATUSES)),
 		check("chk_schedule_type", isOneOf(table.type, SCHEDULE_TYPES)),
@@ -186,9 +188,12 @@ export const workflowRun = sqliteTable(
 		id: text("id").primaryKey(),
 		namespaceId: text("namespace_id").notNull(),
 		workflowId: text("workflow_id").notNull(),
+
 		scheduleId: text("schedule_id"),
+
 		parentWorkflowRunId: text("parent_workflow_run_id"),
 		parentWorkflowRunRevision: integer("parent_workflow_run_revision"),
+		parentWorkflowRunSequence: integer("parent_workflow_run_sequence"),
 
 		status: text("status", { enum: WORKFLOW_RUN_STATUSES }).notNull(),
 		clientHasherApplied: boolean("client_hasher_applied").notNull(),
@@ -239,9 +244,7 @@ export const workflowRun = sqliteTable(
 		index("idx_workflow_run_workflow_id").on(table.workflowId, table.id),
 		index("idx_workflow_run_workflow_status_id").on(table.workflowId, table.status, table.id),
 
-		index("idx_workflow_run_schedule_namespace")
-			.on(table.scheduleId, table.namespaceId)
-			.where(sql`${table.scheduleId} IS NOT NULL`),
+		index("idx_workflow_run_schedule_id").on(table.scheduleId, table.id).where(sql`${table.scheduleId} IS NOT NULL`),
 		index("idx_workflow_run_parent_workflow_run_status")
 			.on(table.parentWorkflowRunId, table.status)
 			.where(sql`${table.parentWorkflowRunId} IS NOT NULL`),
@@ -273,6 +276,10 @@ export const workflowRun = sqliteTable(
 		check(
 			"chk_workflow_run_retrying_requires_next_attempt_at",
 			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+		),
+		check(
+			"chk_workflow_run_parent_requires_revision_and_sequence",
+			sql`${table.parentWorkflowRunId} IS NULL OR (${table.parentWorkflowRunRevision} IS NOT NULL AND ${table.parentWorkflowRunSequence} IS NOT NULL)`
 		),
 	]
 );
@@ -372,7 +379,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 			}),
 		attempt: integer("attempt").notNull(),
 		revision: integer("revision").notNull(),
-		taskSequence: integer("task_sequence"),
+		sequence: integer("sequence"),
 		state: text("state", { mode: "json" }).notNull(),
 		createdAt: timestampMs("created_at").notNull().default(NOW_MS),
 	},
@@ -391,7 +398,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 			table.workflowRunId,
 			table.revision,
 			workflowRunOrTaskStateTransitionTypeOrder(table.type),
-			table.taskSequence,
+			table.sequence,
 			table.id
 		),
 		check(
@@ -400,7 +407,7 @@ export const workflowRunOrTaskStateTransition = sqliteTable(
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_columns_match_type",
-			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.taskSequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.taskSequence} IS NOT NULL AND ${table.taskSequence} >= 0)`
+			sql`(${table.type} = 'workflow_run' AND ${table.taskId} IS NULL AND ${table.sequence} IS NULL) OR (${table.type} = 'task' AND ${table.taskId} IS NOT NULL AND ${table.sequence} IS NOT NULL AND ${table.sequence} >= 0)`
 		),
 		check(
 			"chk_workflow_run_or_task_state_transition_status_matches_type",
@@ -578,7 +585,7 @@ export const workflowRunOutbox = sqliteTable(
 			.where(sql`${table.status} = 'published'`),
 		index("idx_workflow_run_outbox_list_claimed").on(table.claimedAt, table.id).where(sql`${table.status} = 'claimed'`),
 
-		index("idx_workflow_run_outbox_stall_undeliverable")
+		index("idx_workflow_run_outbox_list_unclaimed")
 			.on(table.id)
 			.where(sql`${table.status} IN ('pending', 'published')`),
 

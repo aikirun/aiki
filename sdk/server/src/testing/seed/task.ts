@@ -20,30 +20,30 @@ const seededTask = {
 
 /**
  * Creates a running task on a run that is already claimed.
- * `latestTaskSequence` is the number of the latest task transition at `revisionWhenClaimed`, if there is one.
+ * `latestSequence` is the number of the latest task transition at `revisionWhenClaimed`, if there is one.
  */
 export async function seedRunningTaskOnRun(
 	deps: Pick<SeedRunDeps, "repos" | "namespaceRequestContext">,
-	run: { runId: string; revisionWhenClaimed: number; latestTaskSequence?: number },
+	run: { runId: string; revisionWhenClaimed: number; latestSequence?: number },
 	params: { taskName: string; input: unknown; callOrdinal?: number }
 ) {
 	const { repos } = deps;
 	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
-	const taskSequence = (run.latestTaskSequence ?? 0) + 1;
+	const sequence = (run.latestSequence ?? 0) + 1;
 
 	const taskStateMachine = createTaskStateMachine({ repos });
 	const taskInfo = await taskStateMachine.transitionState(namespaceRequestContext, {
 		type: "create",
 		workflowRunId: run.runId,
 		expectedWorkflowRunRevision: run.revisionWhenClaimed,
-		sequence: taskSequence,
+		sequence,
 		taskName: params.taskName,
 		input: asOpaquePayload(params.input),
 		inputHash: hashInput(params.input),
 		...(params.callOrdinal !== undefined ? { callOrdinal: params.callOrdinal } : {}),
 	});
 
-	return { taskInfo, taskInput: params.input, latestTaskSequence: taskSequence };
+	return { taskInfo, taskInput: params.input, latestSequence: sequence };
 }
 
 /**
@@ -63,17 +63,17 @@ export async function seedTaskInEachStatusOnRun(
 	});
 	const taskToRetry = await seedRunningTaskOnRun(
 		{ repos, namespaceRequestContext },
-		{ ...run, latestTaskSequence: runningTask.latestTaskSequence },
+		{ ...run, latestSequence: runningTask.latestSequence },
 		{ taskName: "charge-payment", input: { invoiceId: "inv-9" } }
 	);
 	const taskToComplete = await seedRunningTaskOnRun(
 		{ repos, namespaceRequestContext },
-		{ ...run, latestTaskSequence: taskToRetry.latestTaskSequence },
+		{ ...run, latestSequence: taskToRetry.latestSequence },
 		{ taskName: "book-courier", input: { parcelId: "pcl-5" } }
 	);
 	const taskToFail = await seedRunningTaskOnRun(
 		{ repos, namespaceRequestContext },
-		{ ...run, latestTaskSequence: taskToComplete.latestTaskSequence },
+		{ ...run, latestSequence: taskToComplete.latestSequence },
 		{ taskName: "send-receipt", input: { receiptId: "rcp-3" } }
 	);
 
@@ -82,7 +82,7 @@ export async function seedTaskInEachStatusOnRun(
 		id: taskToRetry.taskInfo.id,
 		workflowRunId: run.runId,
 		expectedWorkflowRunRevision: run.revisionWhenClaimed,
-		sequence: taskToFail.latestTaskSequence + 1,
+		sequence: taskToFail.latestSequence + 1,
 		attempts: 1,
 		state: {
 			status: "awaiting_retry",
@@ -94,7 +94,7 @@ export async function seedTaskInEachStatusOnRun(
 		id: taskToComplete.taskInfo.id,
 		workflowRunId: run.runId,
 		expectedWorkflowRunRevision: run.revisionWhenClaimed,
-		sequence: taskToFail.latestTaskSequence + 2,
+		sequence: taskToFail.latestSequence + 2,
 		attempts: 1,
 		state: {
 			status: "completed",
@@ -106,13 +106,13 @@ export async function seedTaskInEachStatusOnRun(
 		id: taskToFail.taskInfo.id,
 		workflowRunId: run.runId,
 		expectedWorkflowRunRevision: run.revisionWhenClaimed,
-		sequence: taskToFail.latestTaskSequence + 3,
+		sequence: taskToFail.latestSequence + 3,
 		attempts: 1,
 		state: { status: "failed", error: { name: "Error", message: "mail server rejected the receipt" } },
 	});
 
 	return {
-		latestTaskSequence: taskToFail.latestTaskSequence + 3,
+		latestSequence: taskToFail.latestSequence + 3,
 		taskIdByStatus: {
 			running: runningTask.taskInfo.id,
 			awaiting_retry: taskToRetry.taskInfo.id,
@@ -162,7 +162,7 @@ export async function seedAwaitingRetryTask(
 	const seeded = await seedRunningTask({ ...deps, namespaceRequestContext }, overrides);
 
 	const taskStateMachine = createTaskStateMachine({ repos });
-	const taskSequence = seeded.latestTaskSequence + 1;
+	const sequence = seeded.latestSequence + 1;
 	// The transition takes a relative delay, so a frozen clock turns the authored absolute
 	// due time into that delay. Frozen at 1, not 0: bun's setSystemTime treats the zero
 	// timestamp as a reset to the real clock.
@@ -171,7 +171,7 @@ export async function seedAwaitingRetryTask(
 			id: seeded.taskInfo.id,
 			workflowRunId: seeded.runId,
 			expectedWorkflowRunRevision: seeded.revisionWhenClaimed,
-			sequence: taskSequence,
+			sequence,
 			attempts: 1,
 			state: {
 				status: "awaiting_retry",
@@ -181,7 +181,7 @@ export async function seedAwaitingRetryTask(
 		})
 	);
 
-	return { ...seeded, taskInfo, latestTaskSequence: taskSequence, nextAttemptAt: params.nextAttemptAt };
+	return { ...seeded, taskInfo, latestSequence: sequence, nextAttemptAt: params.nextAttemptAt };
 }
 
 /**
@@ -203,13 +203,13 @@ export async function seedSiblingAwaitingRetryTasks(
 		input: { invoiceId: "inv-9" },
 	});
 	const taskStateMachine = createTaskStateMachine({ repos });
-	const taskSequence = createdSibling.latestTaskSequence + 1;
+	const sequence = createdSibling.latestSequence + 1;
 	const siblingTaskInfo = await withFakeClock(1, () =>
 		taskStateMachine.transitionState(namespaceRequestContext, {
 			id: createdSibling.taskInfo.id,
 			workflowRunId: seeded.runId,
 			expectedWorkflowRunRevision: seeded.revisionWhenClaimed,
-			sequence: taskSequence,
+			sequence,
 			attempts: 1,
 			state: {
 				status: "awaiting_retry",
@@ -222,7 +222,7 @@ export async function seedSiblingAwaitingRetryTasks(
 	return {
 		...seeded,
 		siblingTaskInfo,
-		latestTaskSequence: taskSequence,
+		latestSequence: sequence,
 		siblingNextAttemptAt: params.siblingNextAttemptAt,
 	};
 }
@@ -312,7 +312,7 @@ export async function seedRecoveredRun(deps: SeedRunDeps & { publisher: FakePubl
 		{ repos },
 		{
 			claimIdleTimeoutMs: -1,
-			maxAgeMs: defaultServerRuntimeConfig.daemons.stallUndeliverableRuns.maxAgeMs,
+			maxAgeMs: defaultServerRuntimeConfig.daemons.stallAgedOutRuns.maxAgeMs,
 			pageSize: 100,
 			chunk: { size: 100, maxConcurrency: 10 },
 		}
@@ -343,15 +343,15 @@ export async function seedCompletedTask(
 	const output = overrides ? overrides.output : seededTask.output;
 
 	const taskStateMachine = createTaskStateMachine({ repos });
-	const taskSequence = seeded.latestTaskSequence + 1;
+	const sequence = seeded.latestSequence + 1;
 	const taskInfo = await taskStateMachine.transitionState(namespaceRequestContext, {
 		id: seeded.taskInfo.id,
 		workflowRunId: seeded.runId,
 		expectedWorkflowRunRevision: seeded.revisionWhenClaimed,
-		sequence: taskSequence,
+		sequence,
 		attempts: 1,
 		state: { status: "completed", output: asOpaquePayload(output), definitionOutputCodecApplied: false },
 	});
 
-	return { ...seeded, taskInfo, latestTaskSequence: taskSequence, taskOutput: output };
+	return { ...seeded, taskInfo, latestSequence: sequence, taskOutput: output };
 }

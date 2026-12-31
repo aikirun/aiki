@@ -9,6 +9,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { EventData, EventsDefinition } from "./definition";
 import { noopCodec, toOpaquePayloadCodec } from "../codec";
+import { summarizeSchemaIssues } from "../schema-validation";
 
 export type EventMulticasters<TEvents extends EventsDefinition> = {
 	[Name in keyof TEvents]: EventMulticaster<EventData<TEvents[Name]>>;
@@ -75,7 +76,7 @@ function createEventMulticaster<Data>(
 					"aiki.workflowName": workflowName,
 					"aiki.workflowVersionId": workflowVersionId,
 					"aiki.eventName": eventName,
-					"aiki.issues": schemaValidationResult.issues,
+					"aiki.issues": summarizeSchemaIssues(schemaValidationResult.issues),
 				});
 				throw new SchemaValidationError("Invalid event data", schemaValidationResult.issues);
 			}
@@ -126,7 +127,7 @@ function createEventMulticaster<Data>(
 					"aiki.workflowName": workflowName,
 					"aiki.workflowVersionId": workflowVersionId,
 					"aiki.eventName": eventName,
-					"aiki.issues": schemaValidationResult.issues,
+					"aiki.issues": summarizeSchemaIssues(schemaValidationResult.issues),
 				});
 				throw new SchemaValidationError("Invalid event data", schemaValidationResult.issues);
 			}

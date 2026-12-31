@@ -104,6 +104,7 @@ export const workflowRunStateAwaitingChildWorkflowSchema = type({
 
 export const workflowRunStateStalledSchema = type({
 	status: "'stalled'",
+	reason: "'aged_out'",
 });
 
 export const workflowRunStateCancelledSchema = type({
@@ -156,7 +157,10 @@ const childWorkflowRunInfoSchema = type({
 	name: "string > 0",
 	versionId: "string > 0",
 	inputHash: "string > 0",
-	parentWorkflowRunRevision: "number.integer >= 0 | undefined",
+	"referenceId?": "string > 0 | undefined",
+	createdAt: "number > 0",
+	parentWorkflowRunRevision: "number.integer >= 0",
+	parentWorkflowRunSequence: "number.integer >= 0",
 });
 
 const terminalChildWorkflowRunSignalSchema = type({
@@ -228,4 +232,30 @@ export const cancelByIdsResponseSchema = type({
 export const multicastEventResponseSchema = type({
 	sentIds: type("string > 0").array(),
 	failedIds: type("string > 0").array(),
+});
+
+export const workflowRunListCursorSchema = type({ id: "string > 0" });
+
+const MAX_QUEUES_PER_CLAIM = 50;
+
+export const claimReadyRequestSchema = type({
+	workflows: type({
+		source: workflowSourceSchema,
+		name: "string > 0",
+		versionId: "string > 0",
+	})
+		.array()
+		.atLeastLength(1),
+	"pools?": type("string > 0").array().or("undefined"),
+	limit: "0 < number.integer <= 100",
+}).narrow(({ workflows, pools }, context) => {
+	// The claim query runs one read per workflow and pool.
+	const queueCount = workflows.length * Math.max(pools?.length ?? 0, 1);
+	return (
+		queueCount <= MAX_QUEUES_PER_CLAIM ||
+		context.reject({
+			expected: `at most ${MAX_QUEUES_PER_CLAIM} queues, one per workflow and pool`,
+			actual: `${queueCount}`,
+		})
+	);
 });

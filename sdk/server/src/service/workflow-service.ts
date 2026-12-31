@@ -1,11 +1,17 @@
 import { asNonEmptyArray, isNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
 import { nestedMap } from "@aikirun/lib/collection/map";
-import type { WorkflowListRequestV1, WorkflowListVersionsRequestV1 } from "@aikirun/types/api/workflow";
+import type {
+	WorkflowListRequestV1,
+	WorkflowListResponseV1,
+	WorkflowListVersionsRequestV1,
+	WorkflowListVersionsResponseV1,
+} from "@aikirun/types/api/workflow";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import { ulid } from "ulidx";
 
 import type { Repositories, TxRepositories } from "../infra/db/types";
 import type { WorkflowIdentity, WorkflowRow } from "../infra/db/types/workflow";
+import { takePage } from "../lib/page";
 import type { NamespaceRequestContext } from "../middleware/context";
 
 export interface WorkflowServiceDeps {
@@ -13,17 +19,30 @@ export interface WorkflowServiceDeps {
 }
 
 export const createWorkflowService = ({ repos }: WorkflowServiceDeps) => ({
-	async listWorkflows(context: NamespaceRequestContext, request: WorkflowListRequestV1) {
-		const { items, total } = await repos.workflow.listNames(context.namespaceId, request);
-		return {
-			workflows: items.map((item) => ({ name: item.name, source: request.source })),
-			total,
-		};
+	async listWorkflows(
+		context: NamespaceRequestContext,
+		request: WorkflowListRequestV1
+	): Promise<WorkflowListResponseV1> {
+		const { source, namePrefix, limit = 50, cursor } = request;
+		const rows = await repos.workflow.listNames(
+			context.namespaceId,
+			{ source, namePrefix },
+			{ limit: limit + 1, cursor }
+		);
+		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ name: row.name }));
+		const workflows = pageRows.map((row) => ({ name: row.name, source }));
+		return nextCursor ? { workflows, nextCursor } : { workflows };
 	},
 
-	async listWorkflowVersions(context: NamespaceRequestContext, request: WorkflowListVersionsRequestV1) {
-		const { items, total } = await repos.workflow.listVersions(context.namespaceId, request);
-		return { versions: items, total };
+	async listWorkflowVersions(
+		context: NamespaceRequestContext,
+		request: WorkflowListVersionsRequestV1
+	): Promise<WorkflowListVersionsResponseV1> {
+		const { name, source, limit = 50, cursor } = request;
+		const rows = await repos.workflow.listVersions(context.namespaceId, { source, name }, { limit: limit + 1, cursor });
+		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ id: row.id }));
+		const versions = pageRows.map((row) => ({ versionId: row.versionId }));
+		return nextCursor ? { versions, nextCursor } : { versions };
 	},
 });
 

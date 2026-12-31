@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "324c22c8-9771-4800-bb51-ab37fe6cc36a",
+	"id": "0cb606d2-223e-4def-b328-f684d456b781",
 	"prevId": "4cb0c0b7-2044-4c08-bab0-c52e4dfd734d",
 	"tables": {
 		"attribute_definition": {
@@ -648,13 +648,6 @@
 					"notNull": true,
 					"autoincrement": false
 				},
-				"call_ordinal": {
-					"name": "call_ordinal",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
 				"input": {
 					"name": "input",
 					"type": "text",
@@ -708,12 +701,6 @@
 				}
 			},
 			"indexes": {
-				"uqidx_task_workflow_run_call_ordinal": {
-					"name": "uqidx_task_workflow_run_call_ordinal",
-					"columns": ["workflow_run_id", "call_ordinal"],
-					"isUnique": true,
-					"where": "\"task\".\"call_ordinal\" IS NOT NULL AND \"task\".\"status\" <> 'discarded'"
-				},
 				"idx_task_workflow_run_id": {
 					"name": "idx_task_workflow_run_id",
 					"columns": ["workflow_run_id", "id"],
@@ -971,6 +958,13 @@
 				},
 				"parent_workflow_run_revision": {
 					"name": "parent_workflow_run_revision",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"parent_workflow_run_sequence": {
+					"name": "parent_workflow_run_sequence",
 					"type": "integer",
 					"primaryKey": false,
 					"notNull": false,
@@ -1494,8 +1488,8 @@
 					"notNull": true,
 					"autoincrement": false
 				},
-				"task_sequence": {
-					"name": "task_sequence",
+				"sequence": {
+					"name": "sequence",
 					"type": "integer",
 					"primaryKey": false,
 					"notNull": false,
@@ -1524,7 +1518,7 @@
 						"workflow_run_id",
 						"revision",
 						"(CASE \"type\" WHEN 'workflow_run' THEN 0 WHEN 'task' THEN 1 END)",
-						"task_sequence",
+						"sequence",
 						"id"
 					],
 					"isUnique": false
@@ -1559,7 +1553,7 @@
 				},
 				"chk_workflow_run_or_task_state_transition_columns_match_type": {
 					"name": "chk_workflow_run_or_task_state_transition_columns_match_type",
-					"value": "(\"workflow_run_or_task_state_transition\".\"type\" = 'workflow_run' AND \"workflow_run_or_task_state_transition\".\"task_id\" IS NULL AND \"workflow_run_or_task_state_transition\".\"task_sequence\" IS NULL) OR (\"workflow_run_or_task_state_transition\".\"type\" = 'task' AND \"workflow_run_or_task_state_transition\".\"task_id\" IS NOT NULL AND \"workflow_run_or_task_state_transition\".\"task_sequence\" IS NOT NULL AND \"workflow_run_or_task_state_transition\".\"task_sequence\" >= 0)"
+					"value": "(\"workflow_run_or_task_state_transition\".\"type\" = 'workflow_run' AND \"workflow_run_or_task_state_transition\".\"task_id\" IS NULL AND \"workflow_run_or_task_state_transition\".\"sequence\" IS NULL) OR (\"workflow_run_or_task_state_transition\".\"type\" = 'task' AND \"workflow_run_or_task_state_transition\".\"task_id\" IS NOT NULL AND \"workflow_run_or_task_state_transition\".\"sequence\" IS NOT NULL AND \"workflow_run_or_task_state_transition\".\"sequence\" >= 0)"
 				},
 				"chk_workflow_run_or_task_state_transition_status_matches_type": {
 					"name": "chk_workflow_run_or_task_state_transition_status_matches_type",
@@ -1751,7 +1745,9 @@
 	"_meta": {
 		"schemas": {},
 		"tables": {},
-		"columns": {}
+		"columns": {
+			"\"workflow_run_or_task_state_transition\".\"task_sequence\"": "\"workflow_run_or_task_state_transition\".\"sequence\""
+		}
 	},
 	"internal": {
 		"indexes": {

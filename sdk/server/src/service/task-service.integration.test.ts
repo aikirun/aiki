@@ -8,7 +8,7 @@ import { InvalidTaskStateTransitionError, WorkflowRunTerminatedError } from "../
 import { createTaskService } from "../service/task-service";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness } from "../testing/harness";
-import { completeRun, seedClaimedRun } from "../testing/seed/run";
+import { completeRun, seedClaimedRun, seedScheduledRun } from "../testing/seed/run";
 import { seedCompletedTask, seedRunningTask, seedRunningTaskOnRun } from "../testing/seed/task";
 
 const withHarness = createServiceHarness();
@@ -37,7 +37,7 @@ describe("TaskService getTaskById", () => {
 
 	test("returns the task's latest state", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -48,7 +48,7 @@ describe("TaskService getTaskById", () => {
 				type: "retry",
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				id: taskInfo.id,
 				attempts: 2,
 			});
@@ -182,9 +182,47 @@ describe("TaskService setTaskState", () => {
 				order: "asc",
 			});
 			expect(rows.filter((row) => row.type === "task")).toEqual([
-				expect.objectContaining({ taskId: seeded.taskInfo.id, taskSequence: 1, state: { status: "running" } }),
-				expect.objectContaining({ taskId: siblingTaskInfo.id, taskSequence: 2, state: { status: "running" } }),
-				expect.objectContaining({ taskId: seeded.taskInfo.id, taskSequence: 3, status: "completed" }),
+				expect.objectContaining({ taskId: seeded.taskInfo.id, sequence: 1, state: { status: "running" } }),
+				expect.objectContaining({ taskId: siblingTaskInfo.id, sequence: 2, state: { status: "running" } }),
+				expect.objectContaining({ taskId: seeded.taskInfo.id, sequence: 3, status: "completed" }),
+			]);
+		}));
+
+	test("puts the result after the child runs already started at the run's revision", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const seeded = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{
+					parent: {
+						workflowRunId: seeded.runId,
+						expectedRevision: seeded.revisionWhenClaimed,
+						sequence: seeded.latestSequence + 1,
+					},
+				}
+			);
+
+			const taskService = createTaskService({ repos });
+			await taskService.setTaskState(context, {
+				id: seeded.taskInfo.id,
+				workflowRunId: seeded.runId,
+				state: {
+					status: "completed",
+					output: asOpaquePayload({ reservationId: "rsv-1" }),
+					definitionOutputCodecApplied: false,
+				},
+			});
+
+			const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(seeded.runId, 50, undefined, {
+				order: "asc",
+			});
+			expect(rows.filter((row) => row.type === "task")).toEqual([
+				expect.objectContaining({ taskId: seeded.taskInfo.id, sequence: seeded.latestSequence, status: "running" }),
+				expect.objectContaining({
+					taskId: seeded.taskInfo.id,
+					sequence: seeded.latestSequence + 2,
+					status: "completed",
+				}),
 			]);
 		}));
 
@@ -298,7 +336,7 @@ describe("TaskService setTaskState", () => {
 
 	test("does not resolve a task that is waiting for its retry", () =>
 		withHarness(async ({ context, repos, publisher }) => {
-			const { runId, revisionWhenClaimed, taskInfo, latestTaskSequence } = await seedRunningTask({
+			const { runId, revisionWhenClaimed, taskInfo, latestSequence } = await seedRunningTask({
 				namespaceRequestContext: context,
 				repos,
 				publisher,
@@ -309,7 +347,7 @@ describe("TaskService setTaskState", () => {
 				id: taskInfo.id,
 				workflowRunId: runId,
 				expectedWorkflowRunRevision: revisionWhenClaimed,
-				sequence: latestTaskSequence + 1,
+				sequence: latestSequence + 1,
 				attempts: 1,
 				state: {
 					status: "awaiting_retry",

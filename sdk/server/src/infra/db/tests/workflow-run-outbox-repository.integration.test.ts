@@ -10,6 +10,7 @@ import { withFakeClock } from "../../../testing/clock";
 import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factory/infra/workflow-run-outbox";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../../../testing/harness";
+import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
 import { seedQueuedRun } from "../../../testing/seed/run";
 import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
 import type { Repositories } from "../types";
@@ -342,6 +343,113 @@ describe("claimPending", () => {
 			);
 		}));
 
+	test("takes turns between the requested workflows and pools", () =>
+		withHarness(async ({ context, repos }) => {
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowVersionId: "v1",
+			});
+			const inventoryEuRowFactory = rowFactory.associations({ workflowName: "sync-inventory", pool: "warehouse-eu" });
+			const inventoryEuRankOneRow = inventoryEuRowFactory.build({ rank: 1 });
+			const inventoryEuRankTwoRow = inventoryEuRowFactory.build({ rank: 2 });
+			const inventoryEuRankThreeRow = inventoryEuRowFactory.build({ rank: 3 });
+			const inventoryUsRow = rowFactory.build({ workflowName: "sync-inventory", pool: "warehouse-us", rank: 10 });
+			const ledgerEuRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-eu", rank: 20 });
+			const ledgerUsRow = rowFactory.build({ workflowName: "reconcile-ledger", pool: "warehouse-us", rank: 30 });
+			await repos.workflowRunOutbox.createBatch(context, [
+				inventoryEuRankThreeRow,
+				inventoryEuRankTwoRow,
+				inventoryEuRankOneRow,
+				inventoryUsRow,
+				ledgerEuRow,
+				ledgerUsRow,
+			]);
+
+			const claimedRows = await repos.workflowRunOutbox.claimPending(
+				namespaceRequestContext.namespaceId,
+				{
+					workflows: [
+						{ source: "user", name: "sync-inventory", versionId: "v1" },
+						{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+					],
+					pools: ["warehouse-eu", "warehouse-us"],
+				},
+				5
+			);
+
+			expect(claimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+				[
+					inventoryEuRankOneRow.workflowRunId,
+					inventoryEuRankTwoRow.workflowRunId,
+					inventoryUsRow.workflowRunId,
+					ledgerEuRow.workflowRunId,
+					ledgerUsRow.workflowRunId,
+				].sort()
+			);
+		}));
+
+	test("claiming one run at a time reaches a workflow whose only run ranks behind another workflow's backlog", () =>
+		withHarness(async ({ context, repos }) => {
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowVersionId: "v1",
+				pool: null,
+			});
+			const inventoryRows = Array.from({ length: 50 }, (_, index) =>
+				rowFactory.build({ workflowName: "sync-inventory", rank: index + 1 })
+			);
+			const ledgerRow = rowFactory.build({ workflowName: "reconcile-ledger", rank: 1_000 });
+			await repos.workflowRunOutbox.createBatch(context, [ledgerRow, ...inventoryRows]);
+
+			// In rank order, all 50 claims would go to sync-inventory. The turns start at a random workflow, so the
+			// chance of all 50 missing the ledger row is 1 in 2^50.
+			const claimedRunIds: string[] = [];
+			for (let i = 0; i < 50; i++) {
+				const claimedRows = await repos.workflowRunOutbox.claimPending(
+					namespaceRequestContext.namespaceId,
+					{
+						workflows: [
+							{ source: "user", name: "sync-inventory", versionId: "v1" },
+							{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+						],
+					},
+					1
+				);
+				claimedRunIds.push(...claimedRows.map((row) => row.workflowRunId));
+			}
+
+			expect(claimedRunIds).toContain(ledgerRow.workflowRunId);
+		}));
+
+	test("a workflow and pool requested twice do not use up the limit", () =>
+		withHarness(async ({ context, repos }) => {
+			const workflowName = "sync-inventory";
+			const workflowVersionId = "v1";
+			const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowSource: "user",
+				workflowName,
+				workflowVersionId,
+				pool: "warehouse-eu",
+			});
+			const firstRow = rowFactory.build({ rank: 1 });
+			const secondRow = rowFactory.build({ rank: 2 });
+			await repos.workflowRunOutbox.createBatch(context, [firstRow, secondRow]);
+
+			const workflow = { source: "user", name: workflowName, versionId: workflowVersionId } as const;
+			const claimedRows = await repos.workflowRunOutbox.claimPending(
+				namespaceRequestContext.namespaceId,
+				{ workflows: [workflow, workflow], pools: ["warehouse-eu", "warehouse-eu"] },
+				2
+			);
+
+			expect(claimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+				[firstRow.workflowRunId, secondRow.workflowRunId].sort()
+			);
+		}));
+
 	test("a backed-off pending row is invisible to the delivery lease but visible to claimPending", () =>
 		withHarness(async ({ context, repos }) => {
 			const now = 1_000_000;
@@ -432,6 +540,58 @@ describe("claimPending", () => {
 				);
 			})
 		));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"a claim made while another is still open takes the next runs of each workflow",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+						namespaceId: namespaceRequestContext.namespaceId,
+						workflowSource: "user",
+						workflowVersionId: "v1",
+						pool: null,
+					});
+					const nextInventoryRow = rowFactory.build({ workflowName: "sync-inventory", rank: 2 });
+					const nextLedgerRow = rowFactory.build({ workflowName: "reconcile-ledger", rank: 2 });
+					await primaryRepos.workflowRunOutbox.createBatch(context, [
+						rowFactory.build({ workflowName: "sync-inventory", rank: 1 }),
+						rowFactory.build({ workflowName: "reconcile-ledger", rank: 1 }),
+						nextInventoryRow,
+						nextLedgerRow,
+					]);
+					const claimTwoRuns = (repos: Pick<Repositories, "workflowRunOutbox">) =>
+						repos.workflowRunOutbox.claimPending(
+							namespaceRequestContext.namespaceId,
+							{
+								workflows: [
+									{ source: "user", name: "sync-inventory", versionId: "v1" },
+									{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+								],
+							},
+							2
+						);
+
+					const primaryRunsClaimed = createBinaryLatch();
+					const commitPrimaryTx = createBinaryLatch();
+					const primaryClaimPromise = primaryRepos.transaction(async (txRepos) => {
+						await claimTwoRuns(txRepos);
+						primaryRunsClaimed.signal();
+						await commitPrimaryTx.wait();
+					});
+					await primaryRunsClaimed.wait();
+
+					// Awaited before the primary commits, so a claim that waits for the primary never returns.
+					const secondaryClaimedRows = await claimTwoRuns(secondaryRepos);
+					commitPrimaryTx.signal();
+					await primaryClaimPromise;
+
+					expect(secondaryClaimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+						[nextInventoryRow.workflowRunId, nextLedgerRow.workflowRunId].sort()
+					);
+				})
+			)
+	);
 });
 
 describe("setNextPublishAttemptRank", () => {
@@ -908,7 +1068,7 @@ describe("listStaleClaimed", () => {
 		}));
 });
 
-describe("listUndeliverable", () => {
+describe("listAgedOutUnclaimed", () => {
 	test("lists pending and published rows up to and including maxId in id order", () =>
 		withHarness(async ({ context, repos }) => {
 			const pendingRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A1" });
@@ -919,9 +1079,9 @@ describe("listUndeliverable", () => {
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
-			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, { maxId: "A3", limit: 100 });
+			const agedOutRows = await repos.workflowRunOutbox.listAgedOutUnclaimed(context, { maxId: "A3", limit: 100 });
 
-			expect(undeliverableRows).toEqual([
+			expect(agedOutRows).toEqual([
 				{ id: "A1", workflowRunId: pendingRow.workflowRunId },
 				{ id: "A3", workflowRunId: publishedRow.workflowRunId },
 			]);
@@ -937,13 +1097,13 @@ describe("listUndeliverable", () => {
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
-			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, {
+			const agedOutRows = await repos.workflowRunOutbox.listAgedOutUnclaimed(context, {
 				maxId: "A3",
 				limit: 100,
 				cursorId: "A1",
 			});
 
-			expect(undeliverableRows).toEqual([{ id: "A3", workflowRunId: publishedRow.workflowRunId }]);
+			expect(agedOutRows).toEqual([{ id: "A3", workflowRunId: publishedRow.workflowRunId }]);
 		}));
 });
 

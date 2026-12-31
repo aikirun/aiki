@@ -5,10 +5,14 @@ export interface WorkflowApi {
 	listVersionsV1: (_: WorkflowListVersionsRequestV1) => Promise<WorkflowListVersionsResponseV1>;
 }
 
+export interface WorkflowListCursor {
+	name: string;
+}
+
 export interface WorkflowListRequestV1 {
 	source: WorkflowSource;
 	limit?: number;
-	offset?: number;
+	cursor?: WorkflowListCursor;
 	namePrefix?: string;
 }
 
@@ -19,14 +23,18 @@ export interface WorkflowListItem {
 
 export interface WorkflowListResponseV1 {
 	workflows: WorkflowListItem[];
-	total: number;
+	nextCursor?: WorkflowListCursor;
+}
+
+export interface WorkflowVersionListCursor {
+	id: string;
 }
 
 export interface WorkflowListVersionsRequestV1 {
 	name: string;
 	source: WorkflowSource;
 	limit?: number;
-	offset?: number;
+	cursor?: WorkflowVersionListCursor;
 }
 
 export interface WorkflowVersionItem {
@@ -35,5 +43,5 @@ export interface WorkflowVersionItem {
 
 export interface WorkflowListVersionsResponseV1 {
 	versions: WorkflowVersionItem[];
-	total: number;
+	nextCursor?: WorkflowVersionListCursor;
 }

@@ -11,11 +11,12 @@ export interface ReplayManifest {
 
 	hasUnconsumedEntries(): boolean;
 
-	getUnconsumedEntries(): UnconsumedManifestEntries;
+	getUnconsumedEntries(): UnconsumedManifestEntry[];
 }
 
-export interface UnconsumedManifestEntries {
-	taskIds: string[];
-	childWorkflowRunIds: string[];
-	sleepIds: string[];
-}
+export type ReplayableCall =
+	| { type: "task"; name: string; inputHash: string }
+	| { type: "child_workflow"; name: string; versionId: string; inputHash: string; referenceId?: string }
+	| { type: "sleep"; durationMs: number };
+
+export type UnconsumedManifestEntry = ReplayableCall & { id: string };

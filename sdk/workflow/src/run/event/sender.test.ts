@@ -3,7 +3,7 @@ import { asOpaquePayload } from "@aikirun/testing/payload";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { SchemaValidationError } from "@aikirun/types/validator";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { event } from "./definition";
 import { createEventSenders } from "./sender";
@@ -68,6 +68,33 @@ describe("createEventSenders", () => {
 			);
 
 			await expect(senders.note.send("bad")).rejects.toBeInstanceOf(SchemaValidationError);
+		}));
+
+	test("logs only each issue's message and path when the data fails the schema", () =>
+		withFakeClient(async (client) => {
+			const rejectsEmail: StandardSchemaV1<string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: () => ({
+						issues: [
+							{
+								message: "Invalid email",
+								input: "jane.doe@example",
+								path: [{ key: "email", input: "jane.doe@example" }],
+							},
+						],
+					}),
+				},
+			};
+			const errorLog = vi.spyOn(client.logger, "error");
+			const senders = createEventSenders(client, "run-1", { note: event({ schema: rejectsEmail }) }, client.logger);
+
+			await expect(senders.note.send("jane.doe@example")).rejects.toBeInstanceOf(SchemaValidationError);
+
+			expect(errorLog.mock.calls).toEqual([
+				["Invalid event data", { "aiki.issues": [{ message: "Invalid email", path: ["email"] }] }],
+			]);
 		}));
 
 	test("threads builder options into the send", () =>

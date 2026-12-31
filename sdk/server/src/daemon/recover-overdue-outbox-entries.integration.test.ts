@@ -488,7 +488,7 @@ describe("recoverOverdueOutboxEntries", () => {
 							revision: revisionWhenClaimed + 1,
 							attempts: attemptsWhenClaimed,
 						}),
-						state: { status: "stalled" },
+						state: { status: "stalled", reason: "aged_out" },
 					})
 				);
 				expect(await repos.workflowRunOrTaskStateTransition.listByRunId(runId, 1)).toEqual(
@@ -499,7 +499,7 @@ describe("recoverOverdueOutboxEntries", () => {
 								type: "workflow_run",
 								revision: revisionWhenClaimed + 1,
 								attempt: attemptsWhenClaimed,
-								state: { status: "stalled" },
+								state: { status: "stalled", reason: "aged_out" },
 							}),
 						],
 					})
@@ -628,7 +628,7 @@ describe("recoverOverdueOutboxEntries", () => {
 							status: "stalled",
 							revision: revisionWhenQueued + 1,
 						}),
-						state: { status: "stalled" },
+						state: { status: "stalled", reason: "aged_out" },
 					})
 				);
 				expect(
@@ -908,7 +908,7 @@ describe("recoverOverdueOutboxEntries", () => {
 							status: "stalled",
 							revision: secondClaimRevision + 1,
 						}),
-						state: { status: "stalled" },
+						state: { status: "stalled", reason: "aged_out" },
 					})
 				);
 			}));

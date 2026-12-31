@@ -19,7 +19,7 @@ export type {
 	EventSendOptions,
 	EventWaitTimeout,
 	ReplayManifest,
-	UnconsumedManifestEntries,
+	UnconsumedManifestEntry,
 	WorkflowRunId,
 	WorkflowRunRecord,
 	WorkflowRunState,

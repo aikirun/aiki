@@ -13,7 +13,7 @@ import { describe, expect, test } from "vitest";
 
 import { createCancelChildRunsV1 } from "./cancel-child-runs";
 import type { WorkflowRun } from "../run";
-import { createReplayManifest } from "../run/execution/replay-manifest";
+import { createReplayManifest } from "../run/execution/replay/manifest";
 import { createTaskCallOrderTracker } from "../run/execution/task-call-order";
 import { taskExecutionTracker } from "../run/execution/task-execution-tracker";
 import { workflowRunHandle } from "../run/handle/workflow-run";

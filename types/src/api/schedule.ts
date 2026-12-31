@@ -37,7 +37,6 @@ export interface ScheduleGetByIdRequestV1 {
 
 export interface ScheduleGetByIdResponseV1 {
 	schedule: Schedule;
-	runCount: number;
 }
 
 export interface ScheduleGetByReferenceIdRequestV1 {
@@ -46,29 +45,32 @@ export interface ScheduleGetByReferenceIdRequestV1 {
 
 export interface ScheduleGetByReferenceIdResponseV1 {
 	schedule: Schedule;
-	runCount: number;
 }
 
 export interface ScheduleWorkflowFilter {
 	name: string;
-	versionId?: string;
+	versionId: string;
 	source: WorkflowSource;
+}
+
+export interface ScheduleListCursor {
+	id: string;
 }
 
 export interface ScheduleListRequestV1 {
 	limit?: number;
-	offset?: number;
+	cursor?: ScheduleListCursor;
 	filters?: {
-		status?: ScheduleStatus[];
+		status?: ScheduleStatus;
 		id?: string;
 		referenceId?: string;
-		workflows?: ScheduleWorkflowFilter[];
+		workflow?: ScheduleWorkflowFilter;
 	};
 }
 
 export interface ScheduleListResponseV1 {
-	schedules: { schedule: Schedule; runCount: number }[];
-	total: number;
+	schedules: Schedule[];
+	nextCursor?: ScheduleListCursor;
 }
 
 export interface SchedulePauseRequestV1 {

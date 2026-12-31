@@ -31,13 +31,7 @@ import type {
 	WorkflowRunStateScheduledByNew,
 } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
-import type {
-	TaskInfo,
-	TaskStartOptions,
-	TaskState,
-	TaskStateDiscarded,
-	TaskStatus,
-} from "@aikirun/types/workflow/task";
+import type { TaskInfo, TaskStartOptions, TaskState, TaskStateDiscarded } from "@aikirun/types/workflow/task";
 import { ulid } from "ulidx";
 
 import { setAttributesOnRunInTx, validateAttributes } from "./workflow-run-attribute-service";
@@ -58,6 +52,7 @@ import type {
 } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { ImminentTimerQueue } from "../infra/timer/imminent-timer-queue";
 import { candidateHashes } from "../lib/hash";
+import { takePage } from "../lib/page";
 import type { NamespaceRequestContext } from "../middleware/context";
 import { type CancelledRunMeta, cancelChildRuns } from "../service/cancel-child-runs";
 import { deliverTerminalChildRunSignals, type TerminalChildRun } from "../service/deliver-terminal-child-run-signals";
@@ -128,75 +123,50 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 		request: WorkflowRunListRequestV1
 	): Promise<WorkflowRunListResponseV1> {
 		const { namespaceId } = context;
-		const { filters, sort, limit = 50, offset = 0 } = request;
+		const { filters, sort, limit = 50, cursor } = request;
 		const attributes = isNonEmptyArray(filters?.attributes)
 			? await validateAttributes(context, filters.attributes, repos, { acceptInactive: true })
 			: undefined;
 		const workflowFilter = filters?.workflow;
+		let workflow: { id: string; referenceId?: string } | undefined;
+		if (workflowFilter) {
+			const workflowRow = await repos.workflow.getByNameAndVersion(namespaceId, {
+				name: workflowFilter.name,
+				versionId: workflowFilter.versionId,
+				source: workflowFilter.source,
+			});
+			if (!workflowRow) {
+				return { runs: [] };
+			}
+			workflow =
+				"referenceId" in workflowFilter
+					? { id: workflowRow.id, referenceId: workflowFilter.referenceId }
+					: { id: workflowRow.id };
+		}
 
-		const workflows = workflowFilter
-			? "versionId" in workflowFilter
-				? await repos.workflow.listByNameAndVersion(namespaceId, {
-						name: workflowFilter.name,
-						versionId: workflowFilter.versionId,
-						source: workflowFilter.source,
-					})
-				: await repos.workflow.listByNameAndVersion(namespaceId, {
-						name: workflowFilter.name,
-						source: workflowFilter.source,
-					})
-			: undefined;
-		const workflowIds = workflows?.map((workflow) => workflow.id);
+		const rows = await repos.workflowRun.listByFilters(
+			{
+				namespaceId,
+				id: filters?.id,
+				scheduleId: filters?.scheduleId,
+				status: filters?.status,
+				workflow,
+				attributes,
+			},
+			{ limit: limit + 1, cursor },
+			{ order: sort?.order ?? "desc" }
+		);
 
-		const { rows, total } = workflowFilter
-			? isNonEmptyArray(workflowIds)
-				? await repos.workflowRun.listByFilters(
-						{
-							namespaceId,
-							id: filters?.id,
-							scheduleId: filters?.scheduleId,
-							status: isNonEmptyArray(filters?.status) ? filters.status : undefined,
-							workflow: {
-								ids: workflowIds,
-								referenceId: "referenceId" in workflowFilter ? workflowFilter.referenceId : undefined,
-							},
-							attributes,
-						},
-						limit,
-						offset,
-						{ order: sort?.order ?? "desc" }
-					)
-				: { rows: [], total: 0 }
-			: await repos.workflowRun.listByFilters(
-					{
-						namespaceId,
-						id: filters?.id,
-						scheduleId: filters?.scheduleId,
-						status: isNonEmptyArray(filters?.status) ? filters.status : undefined,
-						attributes,
-					},
-					limit,
-					offset,
-					{ order: sort?.order ?? "desc" }
-				);
-
-		const runIds = rows.map((row) => row.id);
-		const taskCountsByRunId = isNonEmptyArray(runIds)
-			? await repos.task.countByWorkflowRunIds(runIds)
-			: new Map<string, Record<TaskStatus, number>>();
-
-		return {
-			runs: rows.map((row) => ({
-				id: row.id,
-				name: row.name,
-				versionId: row.versionId,
-				createdAt: row.createdAt,
-				status: row.status,
-				referenceId: row.referenceId ?? undefined,
-				taskCounts: taskCountsByRunId.get(row.id),
-			})),
-			total,
-		};
+		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ id: row.id }));
+		const runs = pageRows.map((row) => ({
+			id: row.id,
+			name: row.name,
+			versionId: row.versionId,
+			createdAt: row.createdAt,
+			status: row.status,
+			referenceId: row.referenceId ?? undefined,
+		}));
+		return nextCursor ? { runs, nextCursor } : { runs };
 	},
 
 	async listWorkflowRunTransitions(context: NamespaceRequestContext, request: WorkflowRunListTransitionsRequestV1) {
@@ -216,7 +186,8 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 		}
 
 		const { rows } = await repos.workflowRunOrTaskStateTransition.listByRunId(id, limit + 1, cursorTransition, sort);
-		const transitions = rows.slice(0, limit).map((row) => {
+		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ id: row.id }));
+		const transitions = pageRows.map((row) => {
 			if (row.type === "task") {
 				if (!row.taskId) {
 					throw new Error(`State transition ${row.id} is of type 'task' but has no taskId`);
@@ -227,6 +198,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 					createdAt: row.createdAt,
 					attempt: row.attempt,
 					revision: row.revision,
+					sequence: row.sequence,
 					taskId: row.taskId,
 					taskState: row.state as TaskState,
 				};
@@ -240,12 +212,7 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 				state: row.state as WorkflowRunState,
 			};
 		});
-
-		const lastTransition = transitions.at(-1);
-		if (rows.length <= limit || lastTransition === undefined) {
-			return { transitions };
-		}
-		return { transitions, nextCursor: { id: lastTransition.id } };
+		return nextCursor ? { transitions, nextCursor } : { transitions };
 	},
 
 	async resolveRunIdsByReferences(
@@ -390,6 +357,7 @@ async function createWorkflowRunInTx(
 		workflowId: workflow.id,
 		parentWorkflowRunId: parent?.workflowRunId,
 		parentWorkflowRunRevision: parent?.expectedRevision,
+		parentWorkflowRunSequence: parent?.sequence,
 		status: "scheduled",
 		clientHasherApplied: request.clientHasherApplied,
 		clientCodecApplied: request.clientCodecApplied,
@@ -801,8 +769,13 @@ function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Rec
 			name: childWorkflow.name,
 			versionId: childWorkflow.versionId,
 			inputHash: childRun.inputHash,
-			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision ?? undefined,
+			createdAt: childRun.createdAt,
+			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision,
+			parentWorkflowRunSequence: childRun.parentWorkflowRunSequence,
 		};
+		if (childRun.referenceId !== null) {
+			childRunInfo.referenceId = childRun.referenceId;
+		}
 
 		const addressChildRuns = childRunsByAddress[childRunAddress];
 		if (addressChildRuns) {

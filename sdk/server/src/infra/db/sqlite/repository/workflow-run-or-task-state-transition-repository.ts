@@ -38,9 +38,9 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (
 		return rows.map(toWorkflowRunOrTaskStateTransitionRow);
 	},
 
-	async getLatestTaskSequence(runId, revision) {
+	async getLatestSequence(runId, revision) {
 		const result = await db
-			.select({ taskSequence: max(workflowRunOrTaskStateTransition.taskSequence) })
+			.select({ sequence: max(workflowRunOrTaskStateTransition.sequence) })
 			.from(workflowRunOrTaskStateTransition)
 			.where(
 				and(
@@ -49,7 +49,7 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (
 					eq(workflowRunOrTaskStateTransition.type, "task")
 				)
 			);
-		return result[0]?.taskSequence ?? null;
+		return result[0]?.sequence ?? null;
 	},
 
 	async listByRunId(runId, limit = 50, cursor, sort) {
@@ -68,7 +68,7 @@ export const createWorkflowRunOrTaskStateTransitionRepository = (
 			.orderBy(
 				direction(workflowRunOrTaskStateTransition.revision),
 				direction(workflowRunOrTaskStateTransitionTypeOrder(workflowRunOrTaskStateTransition.type)),
-				direction(workflowRunOrTaskStateTransition.taskSequence),
+				direction(workflowRunOrTaskStateTransition.sequence),
 				direction(workflowRunOrTaskStateTransition.id)
 			)
 			.limit(limit);
@@ -101,14 +101,14 @@ function comesAfterCursor(cursor: WorkflowRunOrTaskStateTransitionListCursor, or
 		}
 		case "task": {
 			const sameType = eq(workflowRunOrTaskStateTransition.type, cursor.type);
-			const sameTaskSequence = eq(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence);
+			const sameSequence = eq(workflowRunOrTaskStateTransition.sequence, cursor.sequence);
 			return and(
 				atOrAfterCursorRevision,
 				or(
 					comesAfter(workflowRunOrTaskStateTransition.revision, cursor.revision),
 					and(sameRevision, typeComesAfter),
-					and(sameRevision, sameType, comesAfter(workflowRunOrTaskStateTransition.taskSequence, cursor.taskSequence)),
-					and(sameRevision, sameType, sameTaskSequence, comesAfter(workflowRunOrTaskStateTransition.id, cursor.id))
+					and(sameRevision, sameType, comesAfter(workflowRunOrTaskStateTransition.sequence, cursor.sequence)),
+					and(sameRevision, sameType, sameSequence, comesAfter(workflowRunOrTaskStateTransition.id, cursor.id))
 				)
 			);
 		}

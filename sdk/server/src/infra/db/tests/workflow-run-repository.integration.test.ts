@@ -1047,14 +1047,17 @@ describe("getChildRuns", () => {
 	test("lists the parent's children with their options", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
-			const childOfParent = {
-				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
-			};
 			const pooledChildRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ ...childOfParent, options: { pool: "warehouse-eu" } }
+				{
+					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 },
+					options: { pool: "warehouse-eu" },
+				}
 			);
-			const plainChildRun = await seedScheduledRun({ repos, namespaceRequestContext: context }, childOfParent);
+			const plainChildRun = await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
 			const rows = await repos.workflowRun.getChildRuns({ namespaceId: context.namespaceId, id: parentRun.runId });
@@ -1070,14 +1073,14 @@ describe("getChildRuns", () => {
 	test("narrows to children in the given statuses", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
-			const childOfParent = {
-				parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
-			};
 			const runningChildRun = await seedClaimedRun(
 				{ namespaceRequestContext: context, repos, publisher },
-				childOfParent
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
-			await seedScheduledRun({ repos, namespaceRequestContext: context }, childOfParent);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
 
 			const rows = await repos.workflowRun.getChildRuns({
 				namespaceId: context.namespaceId,
@@ -1090,16 +1093,20 @@ describe("getChildRuns", () => {
 });
 
 describe("getChildRunsWithWorkflow", () => {
-	test("lists the parent's children with their workflow, input hash, reference and the parent's revision", () =>
+	test("lists the parent's children with their workflow, input hash, reference, creation time and the parent's revision and sequence", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			const childRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
 				{
-					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed },
+					parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 3 },
 					options: { reference: { id: "order-7-child" } },
 				}
 			);
+			const childRunCreatedAt = (
+				await repos.workflowRun.getByIdWithWorkflowAndState({ namespaceId: context.namespaceId, id: childRun.runId })
+			)?.run.createdAt;
+			expect(childRunCreatedAt).toBeGreaterThan(0);
 
 			expect(
 				await repos.workflowRun.getChildRunsWithWorkflow({ namespaceId: context.namespaceId, id: parentRun.runId })
@@ -1109,11 +1116,81 @@ describe("getChildRunsWithWorkflow", () => {
 						id: childRun.runId,
 						inputHash: childRun.inputHash,
 						referenceId: "order-7-child",
+						createdAt: childRunCreatedAt,
 						parentWorkflowRunRevision: parentRun.revisionWhenClaimed,
+						parentWorkflowRunSequence: 3,
 					},
 					workflow: { name: parentRun.workflowName, versionId: parentRun.workflowVersionId },
 				},
 			]);
+		}));
+});
+
+describe("getLatestChildRunSequence", () => {
+	test("returns the highest sequence among the children started at the revision", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			for (const sequence of [2, 5]) {
+				await seedScheduledRun(
+					{ repos, namespaceRequestContext: context },
+					{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence } }
+				);
+			}
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: parentRun.runId,
+					revision: parentRun.revisionWhenClaimed,
+				})
+			).toBe(5);
+		}));
+
+	test("leaves out the children of other runs", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			const otherParentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+			// Both parents are at the same revision, so only the parent filter keeps the other run's child out.
+			expect(otherParentRun.revisionWhenClaimed).toBe(parentRun.revisionWhenClaimed);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 2 } }
+			);
+			await seedScheduledRun(
+				{ repos, namespaceRequestContext: context },
+				{
+					parent: {
+						workflowRunId: otherParentRun.runId,
+						expectedRevision: otherParentRun.revisionWhenClaimed,
+						sequence: 5,
+					},
+				}
+			);
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: parentRun.runId,
+					revision: parentRun.revisionWhenClaimed,
+				})
+			).toBe(2);
+		}));
+
+	test("returns null at a revision no child was started at, even when an earlier revision has some", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenSuspended } = await seedAwaitingChildRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+
+			expect(
+				await repos.workflowRun.getLatestChildRunSequence({
+					namespaceId: context.namespaceId,
+					id: runId,
+					revision: revisionWhenSuspended,
+				})
+			).toBeNull();
 		}));
 });
 
@@ -1123,7 +1200,7 @@ describe("hasChildRuns", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 			const childlessRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 
@@ -1137,7 +1214,7 @@ describe("hasChildRuns", () => {
 			const parentRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
-				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed } }
+				{ parent: { workflowRunId: parentRun.runId, expectedRevision: parentRun.revisionWhenClaimed, sequence: 1 } }
 			);
 
 			expect(await repos.workflowRun.hasChildRuns([{ id: parentRun.runId }], ["running"])).toEqual(new Set());
@@ -1344,7 +1421,7 @@ describe("listByWorkflowAndReferenceIdPairs", () => {
 });
 
 describe("listByFilters", () => {
-	test("lists the namespace's runs by id in the requested order, with their workflow and the total", () =>
+	test("lists the namespace's runs by id in the requested order, with their workflow", () =>
 		withHarness(async ({ context, repos }) => {
 			const base = Date.now();
 			const olderRun = await withFakeClock(base, () => seedScheduledRun({ repos, namespaceRequestContext: context }));
@@ -1362,40 +1439,55 @@ describe("listByFilters", () => {
 				});
 
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, 10, 0, { order: "asc" })
-			).toEqual({ rows: [expectedRow(olderRun.runId), expectedRow(newerRun.runId)], total: 2 });
+				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, { limit: 10 }, { order: "asc" })
+			).toEqual([expectedRow(olderRun.runId), expectedRow(newerRun.runId)]);
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, 10, 0, { order: "desc" })
-			).toEqual({ rows: [expectedRow(newerRun.runId), expectedRow(olderRun.runId)], total: 2 });
+				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, { limit: 10 }, { order: "desc" })
+			).toEqual([expectedRow(newerRun.runId), expectedRow(olderRun.runId)]);
 		}));
 
-	test("pages by limit and offset and still reports the full total", () =>
+	test("starts after the cursor in the requested order and stops at the limit", () =>
 		withHarness(async ({ context, repos }) => {
 			const base = Date.now();
-			await withFakeClock(base, () => seedScheduledRun({ repos, namespaceRequestContext: context }));
-			const newerRun = await withFakeClock(base + 1, () =>
+			const oldestRun = await withFakeClock(base, () => seedScheduledRun({ repos, namespaceRequestContext: context }));
+			const middleRun = await withFakeClock(base + 1, () =>
 				seedScheduledRun({ repos, namespaceRequestContext: context })
 			);
-			await withFakeClock(base + 2, () => seedScheduledRun({ repos, namespaceRequestContext: context }));
+			const newestRun = await withFakeClock(base + 2, () =>
+				seedScheduledRun({ repos, namespaceRequestContext: context })
+			);
 
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId }, 1, 1, { order: "asc" })
-			).toEqual({ rows: [expect.objectContaining({ id: newerRun.runId })], total: 3 });
+				await repos.workflowRun.listByFilters(
+					{ namespaceId: context.namespaceId },
+					{ limit: 1, cursor: { id: oldestRun.runId } },
+					{ order: "asc" }
+				)
+			).toEqual([expect.objectContaining({ id: middleRun.runId })]);
+			expect(
+				await repos.workflowRun.listByFilters(
+					{ namespaceId: context.namespaceId },
+					{ limit: 1, cursor: { id: newestRun.runId } },
+					{ order: "desc" }
+				)
+			).toEqual([expect.objectContaining({ id: middleRun.runId })]);
 		}));
 
-	test("narrows to the given statuses", () =>
+	test("narrows to the given status", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const runningRun = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId, status: ["running"] }, 10, 0, {
-					order: "asc",
-				})
-			).toEqual({ rows: [expect.objectContaining({ id: runningRun.runId, status: "running" })], total: 1 });
+				await repos.workflowRun.listByFilters(
+					{ namespaceId: context.namespaceId, status: "running" },
+					{ limit: 10 },
+					{ order: "asc" }
+				)
+			).toEqual([expect.objectContaining({ id: runningRun.runId, status: "running" })]);
 		}));
 
-	test("narrows to the given workflows and, within them, to the given reference", () =>
+	test("narrows to the given workflow and, within it, to the given reference", () =>
 		withHarness(async ({ context, repos }) => {
 			const referencedRun = await seedScheduledRun(
 				{ repos, namespaceRequestContext: context },
@@ -1411,23 +1503,18 @@ describe("listByFilters", () => {
 
 			expect(
 				await repos.workflowRun.listByFilters(
-					{ namespaceId: context.namespaceId, workflow: { ids: [workflowId], referenceId: "order-7-ref" } },
-					10,
-					0,
+					{ namespaceId: context.namespaceId, workflow: { id: workflowId, referenceId: "order-7-ref" } },
+					{ limit: 10 },
 					{ order: "asc" }
 				)
-			).toEqual({
-				rows: [expect.objectContaining({ id: referencedRun.runId, referenceId: "order-7-ref" })],
-				total: 1,
-			});
+			).toEqual([expect.objectContaining({ id: referencedRun.runId, referenceId: "order-7-ref" })]);
 			expect(
 				await repos.workflowRun.listByFilters(
-					{ namespaceId: context.namespaceId, workflow: { ids: [absentWorkflowId] } },
-					10,
-					0,
+					{ namespaceId: context.namespaceId, workflow: { id: absentWorkflowId } },
+					{ limit: 10 },
 					{ order: "asc" }
 				)
-			).toEqual({ rows: [], total: 0 });
+			).toEqual([]);
 		}));
 
 	test("narrows to the given id", () =>
@@ -1436,10 +1523,12 @@ describe("listByFilters", () => {
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId, id: wantedRun.runId }, 10, 0, {
-					order: "asc",
-				})
-			).toEqual({ rows: [expect.objectContaining({ id: wantedRun.runId })], total: 1 });
+				await repos.workflowRun.listByFilters(
+					{ namespaceId: context.namespaceId, id: wantedRun.runId },
+					{ limit: 10 },
+					{ order: "asc" }
+				)
+			).toEqual([expect.objectContaining({ id: wantedRun.runId })]);
 		}));
 
 	test("narrows to the runs the given schedule created", () =>
@@ -1449,58 +1538,56 @@ describe("listByFilters", () => {
 			await seedScheduledRun({ repos, namespaceRequestContext: context });
 
 			expect(
-				await repos.workflowRun.listByFilters({ namespaceId: context.namespaceId, scheduleId: schedule.id }, 10, 0, {
-					order: "asc",
-				})
-			).toEqual({
-				rows: [
-					expect.objectContaining({
-						id: runId,
-						status: "queued",
-						name: schedule.workflowName,
-						versionId: schedule.workflowVersionId,
-					}),
-				],
-				total: 1,
-			});
+				await repos.workflowRun.listByFilters(
+					{ namespaceId: context.namespaceId, scheduleId: schedule.id },
+					{ limit: 10 },
+					{ order: "asc" }
+				)
+			).toEqual([
+				expect.objectContaining({
+					id: runId,
+					status: "queued",
+					name: schedule.workflowName,
+					versionId: schedule.workflowVersionId,
+				}),
+			]);
 		}));
 
-	test("pages the runs that match an attribute in the requested order and still reports their full total", () =>
+	test("pages the runs that match an attribute from the cursor in the requested order", () =>
 		withHarness(async ({ context, repos }) => {
 			const { namespaceId } = context;
 			const deps = { namespaceRequestContext: context, repos };
 			const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, { name: "customer", type: "string" });
 			const base = Date.now();
-			const matchingRunIds: string[] = [];
-			for (let index = 0; index < 4; index++) {
-				const { runId } = await withFakeClock(base + index, () => seedScheduledRun(deps));
+			const firstRun = await withFakeClock(base, () => seedScheduledRun(deps));
+			const secondRun = await withFakeClock(base + 1, () => seedScheduledRun(deps));
+			// Between two matching runs, so that both pages below would hold it if the attribute were ignored.
+			await withFakeClock(base + 2, () => seedScheduledRun(deps));
+			const thirdRun = await withFakeClock(base + 3, () => seedScheduledRun(deps));
+			const fourthRun = await withFakeClock(base + 4, () => seedScheduledRun(deps));
+			for (const { runId } of [firstRun, secondRun, thirdRun, fourthRun]) {
 				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
-				matchingRunIds.push(runId);
 			}
-			await withFakeClock(base + 4, () => seedScheduledRun(deps));
-			const [, secondRunId, thirdRunId] = matchingRunIds;
 			const filter: Parameters<Repositories["workflowRun"]["listByFilters"]>[0] = {
 				namespaceId,
 				attributes: [{ definitionId, name: "customer", type: "string", columnNumber, value: "abc" }],
 			};
 
-			expect(await repos.workflowRun.listByFilters(filter, 2, 1, { order: "asc" })).toEqual({
-				rows: [
-					expect.objectContaining({
-						id: secondRunId,
-						status: "scheduled",
-						referenceId: null,
-						name: "ship-orders",
-						versionId: "v2",
-					}),
-					expect.objectContaining({ id: thirdRunId }),
-				],
-				total: 4,
-			});
-			expect(await repos.workflowRun.listByFilters(filter, 2, 1, { order: "desc" })).toEqual({
-				rows: [expect.objectContaining({ id: thirdRunId }), expect.objectContaining({ id: secondRunId })],
-				total: 4,
-			});
+			expect(
+				await repos.workflowRun.listByFilters(filter, { limit: 2, cursor: { id: firstRun.runId } }, { order: "asc" })
+			).toEqual([
+				expect.objectContaining({
+					id: secondRun.runId,
+					status: "scheduled",
+					referenceId: null,
+					name: "ship-orders",
+					versionId: "v2",
+				}),
+				expect.objectContaining({ id: thirdRun.runId }),
+			]);
+			expect(
+				await repos.workflowRun.listByFilters(filter, { limit: 2, cursor: { id: fourthRun.runId } }, { order: "desc" })
+			).toEqual([expect.objectContaining({ id: thirdRun.runId }), expect.objectContaining({ id: secondRun.runId })]);
 		}));
 
 	test("finds nothing by an attribute that has been deleted, even once its column belongs to another name", () =>
@@ -1524,19 +1611,18 @@ describe("listByFilters", () => {
 							},
 						],
 					},
-					10,
-					0,
+					{ limit: 10 },
 					{ order: "asc" }
 				);
-			const runFound = { rows: [expect.objectContaining({ id: runId })], total: 1 };
+			const runFound = [expect.objectContaining({ id: runId })];
 			expect(await listByDefinition(customer)).toEqual(runFound);
 
 			await repos.attributeDefinition.releaseColumnByName(namespaceId, "customer");
-			expect(await listByDefinition(customer)).toEqual({ rows: [], total: 0 });
+			expect(await listByDefinition(customer)).toEqual([]);
 
 			const { id, type, columnNumber } = customer;
 			await repos.attributeDefinition.activate(namespaceId, [{ id, type, columnNumber, name: "region" }]);
-			expect(await listByDefinition(customer)).toEqual({ rows: [], total: 0 });
+			expect(await listByDefinition(customer)).toEqual([]);
 			expect(await listByDefinition({ ...customer, name: "region" })).toEqual(runFound);
 		}));
 });
@@ -1642,38 +1728,6 @@ describe("listChildRunWaitTimedOutRuns", () => {
 					maxSeenId: runB,
 				})
 			).toEqual([expect.objectContaining({ id: lateRun, dueAt: 1_500_000 })]);
-		}));
-});
-
-describe("getRunCount", () => {
-	test("counts the schedule's runs in the namespace", () =>
-		withHarness(async ({ context, repos }) => {
-			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			await seedRunFromSchedule({ repos, namespaceRequestContext: context }, { schedule });
-			await seedScheduledRun({ repos, namespaceRequestContext: context });
-			const otherNamespaceId = namespaceRequestContextFactory.build().namespaceId;
-
-			expect(await repos.workflowRun.getRunCount(context.namespaceId, schedule.id)).toBe(1);
-			expect(await repos.workflowRun.getRunCount(otherNamespaceId, schedule.id)).toBe(0);
-		}));
-});
-
-describe("getRunCounts", () => {
-	test("counts each schedule's runs and omits schedules without runs", () =>
-		withHarness(async ({ context, repos }) => {
-			const scheduleWithRun = await seedActiveSchedule({ repos, namespaceRequestContext: context });
-			await seedRunFromSchedule({ repos, namespaceRequestContext: context }, { schedule: scheduleWithRun.schedule });
-			const scheduleWithoutRun = await seedActiveSchedule(
-				{ repos, namespaceRequestContext: context },
-				{ workflowName: "send-reminders" }
-			);
-
-			expect(
-				await repos.workflowRun.getRunCounts(context.namespaceId, [
-					scheduleWithRun.schedule.id,
-					scheduleWithoutRun.schedule.id,
-				])
-			).toEqual(new Map([[scheduleWithRun.schedule.id, 1]]));
 		}));
 });
 
