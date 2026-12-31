@@ -9,6 +9,7 @@ import type {
 	WorkflowRunCancelByIdsRequestV1,
 	WorkflowRunCreateRequestV1,
 	WorkflowRunListChildRunsRequestV1,
+	WorkflowRunListItem,
 	WorkflowRunListRequestV1,
 	WorkflowRunListResponseV1,
 	WorkflowRunListTransitionsRequestV1,
@@ -123,50 +124,52 @@ export const createWorkflowRunService = ({ repos, imminentTimerQueue }: Workflow
 		request: WorkflowRunListRequestV1
 	): Promise<WorkflowRunListResponseV1> {
 		const { namespaceId } = context;
-		const { filters, sort, limit = 50, cursor } = request;
-		const attributes = isNonEmptyArray(filters?.attributes)
-			? await validateAttributes(context, filters.attributes, repos, { acceptInactive: true })
-			: undefined;
-		const workflowFilter = filters?.workflow;
-		let workflow: { id: string; referenceId?: string } | undefined;
-		if (workflowFilter) {
-			const workflowRow = await repos.workflow.getByNameAndVersion(namespaceId, {
-				name: workflowFilter.name,
-				versionId: workflowFilter.versionId,
-				source: workflowFilter.source,
-			});
-			if (!workflowRow) {
+		const { filters = {}, limit = 50, cursor } = request;
+		const page = { limit: limit + 1, cursor };
+		const sort = { order: request.sort?.order ?? "desc" };
+
+		if ("id" in filters) {
+			const found = await repos.workflowRun.getByIdWithWorkflowAndState({ namespaceId, id: filters.id });
+			if (!found) {
 				return { runs: [] };
 			}
-			workflow =
-				"referenceId" in workflowFilter
-					? { id: workflowRow.id, referenceId: workflowFilter.referenceId }
-					: { id: workflowRow.id };
+			const { run, workflow, state } = found;
+			return { runs: [toRunListItem({ ...run, ...workflow, status: state.status })] };
 		}
 
-		const rows = await repos.workflowRun.listByFilters(
-			{
-				namespaceId,
-				id: filters?.id,
-				scheduleId: filters?.scheduleId,
-				status: filters?.status,
-				workflow,
-				attributes,
-			},
-			{ limit: limit + 1, cursor },
-			{ order: sort?.order ?? "desc" }
-		);
+		if ("attribute" in filters) {
+			const [attribute] = await validateAttributes(context, [filters.attribute], repos, { acceptInactive: true });
+			const rows = await repos.workflowRun.listByAttribute(
+				{ namespaceId, attribute, status: filters.status },
+				page,
+				sort
+			);
+			return buildRunListResponse(rows, limit);
+		}
 
-		const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ id: row.id }));
-		const runs = pageRows.map((row) => ({
-			id: row.id,
-			name: row.name,
-			versionId: row.versionId,
-			createdAt: row.createdAt,
-			status: row.status,
-			referenceId: row.referenceId ?? undefined,
-		}));
-		return nextCursor ? { runs, nextCursor } : { runs };
+		if ("workflow" in filters && "referenceId" in filters.workflow) {
+			const found = await repos.workflowRun.getByReferenceWithWorkflowAndState({ namespaceId, ...filters.workflow });
+			if (!found) {
+				return { runs: [] };
+			}
+			const { run, workflow, state } = found;
+			return { runs: [toRunListItem({ ...run, ...workflow, status: state.status })] };
+		}
+
+		const status = "status" in filters ? filters.status : undefined;
+
+		if ("workflow" in filters) {
+			const workflow = await repos.workflow.getByNameAndVersion(namespaceId, filters.workflow);
+			if (!workflow) {
+				return { runs: [] };
+			}
+			const rows = await repos.workflowRun.listByFilters({ namespaceId, workflowId: workflow.id, status }, page, sort);
+			return buildRunListResponse(rows, limit);
+		}
+
+		const scheduleId = "scheduleId" in filters ? filters.scheduleId : undefined;
+		const rows = await repos.workflowRun.listByFilters({ namespaceId, scheduleId, status }, page, sort);
+		return buildRunListResponse(rows, limit);
 	},
 
 	async listWorkflowRunTransitions(context: NamespaceRequestContext, request: WorkflowRunListTransitionsRequestV1) {
@@ -529,6 +532,19 @@ async function cancelByIdsInTx(
 	}
 
 	return { cancelledIds: cancelledRunIds };
+}
+
+type ListedRunRow = Awaited<ReturnType<Repositories["workflowRun"]["listByFilters"]>>[number];
+
+function buildRunListResponse(rows: ListedRunRow[], limit: number): WorkflowRunListResponseV1 {
+	const { pageRows, nextCursor } = takePage(rows, limit, (row) => ({ id: row.id }));
+	const runs = pageRows.map(toRunListItem);
+	return nextCursor ? { runs, nextCursor } : { runs };
+}
+
+function toRunListItem(row: ListedRunRow): WorkflowRunListItem {
+	const { id, name, versionId, createdAt, status, referenceId } = row;
+	return { id, name, versionId, createdAt, status, referenceId: referenceId ?? undefined };
 }
 
 async function getWorkflowRun(

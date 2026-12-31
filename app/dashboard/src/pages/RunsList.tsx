@@ -1,12 +1,17 @@
-import type { WorkflowRunListRequestV1 } from "@aikirun/types/api/workflow-run";
-import { WORKFLOW_RUN_STATUSES, type WorkflowRunStatus } from "@aikirun/types/workflow/run";
+import type { WorkflowRunListFilters } from "@aikirun/types/api/workflow-run";
+import {
+	isTerminalWorkflowRunStatus,
+	WORKFLOW_RUN_STATUSES,
+	type WorkflowRunStatus,
+} from "@aikirun/types/workflow/run";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
 
 import { useWorkflowRuns, useWorkflowVersions } from "../api/hooks";
 import { ShowMoreButton } from "../components/common/ShowMoreButton";
 import { btnSecondary, card, cardGrid, LIST_ROWS, secondaryHover } from "../components/common/ui";
-import { parseAttributeParams, toAttributeEntries, toAttributeParams } from "../components/runs/attribute-filter";
+import { getActiveRunSearch, type RunSearch } from "../components/runs/active-run-search";
+import { type AttributeFilterField, parseAttributeParam, toAttributeParam } from "../components/runs/attribute-filter";
 import { RunRow } from "../components/runs/RunRow";
 import { RunsFilterBar } from "../components/runs/RunsFilterBar";
 import { useDebounce } from "../hooks/useDebounce";
@@ -20,6 +25,46 @@ function parseStatusParam(param: string | null): WorkflowRunStatus | undefined {
 	return WORKFLOW_RUN_STATUSES.find((status) => status === param);
 }
 
+function getSearchOfParams(searchParams: URLSearchParams): RunSearch | undefined {
+	return getActiveRunSearch({
+		id: searchParams.get("id") ?? "",
+		hasAttribute: parseAttributeParam(searchParams.get("attribute")) !== undefined,
+		scheduleId: searchParams.get("scheduleId") ?? "",
+		workflowName: searchParams.get("workflow") ?? "",
+		referenceId: searchParams.get("refId") ?? "",
+	});
+}
+
+function toListFilters(searchParams: URLSearchParams, versionId: string | undefined): WorkflowRunListFilters {
+	const status = parseStatusParam(searchParams.get("status"));
+	const statusFilter = status ? { status } : {};
+	const search = getSearchOfParams(searchParams);
+
+	switch (search) {
+		case "id":
+			return { id: searchParams.get("id") ?? "" };
+		case "attribute": {
+			const field = parseAttributeParam(searchParams.get("attribute"));
+			const finalStatusFilter = status && isTerminalWorkflowRunStatus(status) ? { status } : {};
+			if (field?.value === undefined) return finalStatusFilter;
+			return { attribute: { name: field.name, value: field.value }, ...finalStatusFilter };
+		}
+		case "schedule":
+			return { scheduleId: searchParams.get("scheduleId") ?? "", ...statusFilter };
+		case "reference":
+		case "workflow": {
+			if (!versionId) return statusFilter;
+			const workflow = { name: searchParams.get("workflow") ?? "", source: "user" as const, versionId };
+			if (search === "workflow") return { workflow, ...statusFilter };
+			return { workflow: { ...workflow, referenceId: searchParams.get("refId") ?? "" } };
+		}
+		case undefined:
+			return statusFilter;
+		default:
+			return search satisfies never;
+	}
+}
+
 export function RunsList() {
 	const [searchParams, setSearchParams] = useSearchParams();
 
@@ -30,7 +75,7 @@ export function RunsList() {
 	const [workflowFilter, setWorkflowFilter] = useState(searchParams.get("workflow") ?? "");
 	const [versionFilter, setVersionFilter] = useState(searchParams.get("version") ?? "");
 	const [selectedStatus, setSelectedStatus] = useState(() => parseStatusParam(searchParams.get("status")));
-	const [attributeFields, setAttributeFields] = useState(() => parseAttributeParams(searchParams));
+	const [attributeField, setAttributeField] = useState(() => parseAttributeParam(searchParams.get("attribute")));
 
 	// A filter change brings the URL it made. Any other navigation, such as Back, Clear or the sidebar's Runs link,
 	// brings a URL that the filters have to follow.
@@ -45,13 +90,7 @@ export function RunsList() {
 		setWorkflowFilter(searchParams.get("workflow") ?? "");
 		setVersionFilter(searchParams.get("version") ?? "");
 		setSelectedStatus(parseStatusParam(searchParams.get("status")));
-		setAttributeFields((fields) => {
-			const { attributes, attributesOff } = toAttributeParams(fields);
-			const isUnchanged =
-				attributes === searchParams.get("attributes") && attributesOff === (searchParams.get("attributesOff") ?? "");
-			// Kept when unchanged, so that Back to the same attributes keeps a field with no value yet.
-			return isUnchanged ? fields : parseAttributeParams(searchParams);
-		});
+		setAttributeField(parseAttributeParam(searchParams.get("attribute")));
 		// Remounted, because the workflow field holds text of its own.
 		setFilterBarKey(location.key);
 	}, [searchParams, navigationType, location.key, location.state]);
@@ -65,7 +104,7 @@ export function RunsList() {
 	const debouncedId = useDebounce(idFilter, 500);
 	const debouncedRefId = useDebounce(referenceIdFilter, 500);
 	const debouncedScheduleId = useDebounce(scheduleIdFilter, 500);
-	const debouncedAttributeFields = useDebounce(attributeFields, 500);
+	const debouncedAttributeField = useDebounce(attributeField, 500);
 
 	// Sync to URL
 	const updateParams = (updates: Record<string, string>) => {
@@ -86,15 +125,13 @@ export function RunsList() {
 	// this, so that a URL brought by Back doesn't get the typed values it took away written back.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when typing pauses, as described above
 	useEffect(() => {
-		const { attributes, attributesOff } = toAttributeParams(debouncedAttributeFields);
 		updateParams({
 			id: debouncedId,
 			refId: debouncedRefId,
 			scheduleId: debouncedScheduleId,
-			attributes,
-			attributesOff,
+			attribute: debouncedAttributeField ? toAttributeParam(debouncedAttributeField) : "",
 		});
-	}, [debouncedId, debouncedRefId, debouncedScheduleId, debouncedAttributeFields]);
+	}, [debouncedId, debouncedRefId, debouncedScheduleId, debouncedAttributeField]);
 
 	const handleWorkflowChange = (v: string) => {
 		setWorkflowFilter(v);
@@ -112,12 +149,25 @@ export function RunsList() {
 		updateParams({ status: status ?? "" });
 	};
 
+	const handleAttributeSelect = (field: AttributeFilterField | undefined) => {
+		if (!field) {
+			setAttributeField(undefined);
+			updateParams({ attribute: "" });
+			return;
+		}
+
+		const status = selectedStatus && isTerminalWorkflowRunStatus(selectedStatus) ? selectedStatus : undefined;
+		setAttributeField(field);
+		setSelectedStatus(status);
+		updateParams({ attribute: toAttributeParam(field), status: status ?? "" });
+	};
+
 	const hasFilters =
 		idFilter !== "" ||
 		referenceIdFilter !== "" ||
 		scheduleIdFilter !== "" ||
 		workflowFilter !== "" ||
-		attributeFields.length > 0 ||
+		attributeField !== undefined ||
 		selectedStatus !== undefined;
 
 	// Pushed, so that Back brings the filters back; replaced when only typing not in the URL yet is cleared.
@@ -127,45 +177,29 @@ export function RunsList() {
 	const workflowParam = searchParams.get("workflow") ?? "";
 	const { data: workflowVersions, isLoading: isLoadingVersions } = useWorkflowVersions(workflowParam);
 	const versionParam = searchParams.get("version") || workflowVersions?.versions[0]?.versionId;
+	const search = getSearchOfParams(searchParams);
+	const isMissingVersion = (search === "workflow" || search === "reference") && versionParam === undefined;
 
 	// Build API request from the URL, so that the list follows Back and Forward
 	const apiParams = useMemo(() => {
-		const filters: NonNullable<WorkflowRunListRequestV1["filters"]> = {};
-
-		const id = searchParams.get("id");
-		const scheduleId = searchParams.get("scheduleId");
-		const status = parseStatusParam(searchParams.get("status"));
-		if (id) filters.id = id;
-		if (scheduleId) filters.scheduleId = scheduleId;
-		if (status) filters.status = status;
-
-		const attributes = toAttributeEntries(parseAttributeParams(searchParams));
-		if (attributes.length > 0) filters.attributes = attributes;
-
-		if (workflowParam && versionParam) {
-			const refId = searchParams.get("refId");
-			filters.workflow = refId
-				? { name: workflowParam, source: "user", versionId: versionParam, referenceId: refId }
-				: { name: workflowParam, source: "user", versionId: versionParam };
-		}
-
+		const filters = toListFilters(searchParams, versionParam);
 		return {
 			limit: PAGE_SIZE,
 			filters: Object.keys(filters).length > 0 ? filters : undefined,
 			sort: { order: "desc" as const },
 		};
-	}, [searchParams, workflowParam, versionParam]);
+	}, [searchParams, versionParam]);
 
 	const { data, isLoading, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useWorkflowRuns(apiParams, {
 		// A workflow filter waits for its version.
-		enabled: workflowParam === "" || versionParam !== undefined,
+		enabled: !isMissingVersion,
 	});
 	const runs = data?.pages.flatMap((page) => page.runs) ?? [];
 
 	let emptyMessage = "Clear a filter, or start a workflow to see it here.";
 	if (error) {
 		emptyMessage = error.message;
-	} else if (apiParams.filters?.attributes) {
+	} else if (apiParams.filters && "attribute" in apiParams.filters) {
 		emptyMessage = "An attribute has to match the whole value, including upper and lower case.";
 	}
 
@@ -184,8 +218,9 @@ export function RunsList() {
 					onWorkflowFilterChange={handleWorkflowChange}
 					versionFilter={versionFilter}
 					onVersionFilterChange={handleVersionChange}
-					attributeFields={attributeFields}
-					onAttributeFieldsChange={setAttributeFields}
+					attributeField={attributeField}
+					onAttributeSelect={handleAttributeSelect}
+					onAttributeFieldChange={setAttributeField}
 					selectedStatus={selectedStatus}
 					onSelectedStatusChange={handleStatusChange}
 					onClearFilters={hasFilters ? handleClearFilters : undefined}
@@ -193,7 +228,7 @@ export function RunsList() {
 			</div>
 
 			{/* Run list — one enclosed grid, rows separated by hairlines */}
-			{(isLoading || isLoadingVersions) && runs.length === 0 ? (
+			{(isLoading || (isMissingVersion && isLoadingVersions)) && runs.length === 0 ? (
 				<RunListSkeleton />
 			) : runs.length === 0 ? (
 				<div style={{ ...card, padding: "64px 24px", textAlign: "center" }}>

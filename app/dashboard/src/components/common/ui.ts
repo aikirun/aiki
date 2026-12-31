@@ -154,12 +154,19 @@ export const inputStyle: CSSProperties = {
 	transition: "background-color .16s ease, border-color .16s ease, box-shadow .16s ease",
 };
 
+export const disabledFieldStyle: CSSProperties = {
+	background: "transparent",
+	border: "1px dashed var(--b0)",
+	color: "var(--t4)",
+	cursor: "not-allowed",
+	opacity: 1,
+};
+
 /**
  * The surface of a select, with the dashboard's own arrow. The browser draws its arrow against the
  * right edge whatever the padding, so the select drops it and draws one with room around it.
  * Spread it after the select's `padding`, so its right padding is the one that applies.
- * A disabled select keeps its surface and draws a lighter arrow, so it reads as a field that is switched off;
- * the browser would otherwise fade the whole select, surface included.
+ * A disabled select draws a lighter arrow. The browser would otherwise fade the whole select.
  */
 export function selectSurface(color: string, isDisabled = false): CSSProperties {
 	return {
@@ -169,6 +176,10 @@ export function selectSurface(color: string, isDisabled = false): CSSProperties 
 		paddingRight: 26,
 		...(isDisabled ? { opacity: 1 } : {}),
 	};
+}
+
+export function selectOffStyle(offReason: string | undefined): CSSProperties {
+	return offReason ? { ...disabledFieldStyle, ...selectSurface("transparent", true) } : {};
 }
 
 /**

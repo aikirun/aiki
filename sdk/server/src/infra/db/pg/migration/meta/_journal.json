@@ -442,6 +442,13 @@
 			"when": 1798693121742,
 			"tag": "0063_chemical_the_leader",
 			"breakpoints": true
+		},
+		{
+			"idx": 64,
+			"version": "7",
+			"when": 1798696568079,
+			"tag": "0064_nosy_yellow_claw",
+			"breakpoints": true
 		}
 	]
 }

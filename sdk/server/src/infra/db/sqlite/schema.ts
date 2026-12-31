@@ -245,6 +245,9 @@ export const workflowRun = sqliteTable(
 		index("idx_workflow_run_workflow_status_id").on(table.workflowId, table.status, table.id),
 
 		index("idx_workflow_run_schedule_id").on(table.scheduleId, table.id).where(sql`${table.scheduleId} IS NOT NULL`),
+		index("idx_workflow_run_schedule_status_id")
+			.on(table.scheduleId, table.status, table.id)
+			.where(sql`${table.scheduleId} IS NOT NULL`),
 		index("idx_workflow_run_parent_workflow_run_status")
 			.on(table.parentWorkflowRunId, table.status)
 			.where(sql`${table.parentWorkflowRunId} IS NOT NULL`),

@@ -94,7 +94,9 @@ const { reviewed } = await orderAttributes.run.get(client, runId);
 
 ## Search and Manage in the Dashboard
 
-In the [dashboard](../installation/dashboard.mdx), you can search for runs by their attributes, change the attributes of a run, and manage your attribute names. A search matches the exact value: `card` doesn't find `Card`.
+In the [dashboard](../installation/dashboard.mdx), you can search for runs by an attribute, change the attributes of a run, and manage your attribute names. A search matches the exact value: `card` doesn't find `Card`.
+
+You can search by one attribute at a time. The only filter you can add to it is a status of completed, failed or cancelled.
 
 ## Retire an Attribute
 
