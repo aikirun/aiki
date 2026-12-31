@@ -57,7 +57,7 @@ export async function cancelChildRuns(
 			workflowEntries.push({
 				namespaceId: namespaceId,
 				name: "cancel-child-runs" as WorkflowName,
-				versionId: "1.0.0" as WorkflowVersionId,
+				versionId: "2.0.0" as WorkflowVersionId,
 				source: "system",
 			});
 		}

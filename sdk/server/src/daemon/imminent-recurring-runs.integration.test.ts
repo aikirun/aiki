@@ -762,7 +762,7 @@ describe("processImminentRecurringRuns", () => {
 				)
 			).toEqual([
 				expect.objectContaining({
-					workflow: { name: "cancel-child-runs", versionId: "1.0.0", source: "system" },
+					workflow: { name: "cancel-child-runs", versionId: "2.0.0", source: "system" },
 					run: expect.objectContaining({
 						input: runId,
 						options: expect.objectContaining({ pool: "billing-eu", priority: 2 }),

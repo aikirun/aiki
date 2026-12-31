@@ -1,11 +1,13 @@
-import { isNonEmptyArray } from "@aikirun/lib/collection/array";
+import { chunkLazy, isNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { ApiClient } from "@aikirun/types/client";
 import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
 
 import { task } from "../task";
 import { workflow } from "../workflow";
 
-export const createCancelChildRunsV1 = (api: ApiClient) => {
+const MAX_RUN_IDS_PER_CANCEL_REQUEST = 100;
+
+export const createCancelChildRuns = (api: ApiClient) => {
 	const listNonTerminalChildRuns = task({
 		name: "list-non-terminal-child-runs",
 		async handler(runId: string) {
@@ -13,7 +15,7 @@ export const createCancelChildRunsV1 = (api: ApiClient) => {
 				id: runId,
 				childRunStatus: NON_TERMINAL_WORKFLOW_RUN_STATUSES,
 			});
-			return runs.map((r) => r.id);
+			return runs.map((childRun) => childRun.id);
 		},
 	});
 
@@ -25,7 +27,9 @@ export const createCancelChildRunsV1 = (api: ApiClient) => {
 		},
 	});
 
-	return workflow({ name: "cancel-child-runs" }).v("1.0.0", {
+	const cancelChildRuns = workflow({ name: "cancel-child-runs" });
+
+	const cancelChildRunsV1 = cancelChildRuns.v("1.0.0", {
 		async handler(run, runId: string) {
 			const childRunIds = await listNonTerminalChildRuns.start(run, runId);
 			if (!isNonEmptyArray(childRunIds)) {
@@ -34,4 +38,15 @@ export const createCancelChildRunsV1 = (api: ApiClient) => {
 			await cancelRuns.start(run, childRunIds);
 		},
 	});
+
+	const cancelChildRunsV2 = cancelChildRuns.v("2.0.0", {
+		async handler(run, runId: string) {
+			const childRunIds = await listNonTerminalChildRuns.start(run, runId);
+			for (const childRunIdChunk of chunkLazy(childRunIds, MAX_RUN_IDS_PER_CANCEL_REQUEST)) {
+				await cancelRuns.start(run, childRunIdChunk);
+			}
+		},
+	});
+
+	return { cancelChildRunsV1, cancelChildRunsV2 };
 };
