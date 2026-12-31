@@ -220,8 +220,10 @@ export const listChildRunsResponseSchema = type({
 	}).array(),
 });
 
+const MAX_RUN_IDS_PER_CANCEL_REQUEST = 100;
+
 export const cancelByIdsRequestSchema = type({
-	ids: type("string > 0").array().atLeastLength(1),
+	ids: type("string > 0").array().atLeastLength(1).atMostLength(MAX_RUN_IDS_PER_CANCEL_REQUEST),
 });
 
 export const cancelByIdsResponseSchema = type({
