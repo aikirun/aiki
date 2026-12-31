@@ -1,60 +1,35 @@
 import { describe, expect, test } from "vitest";
 
-import {
-	type AttributeFilterField,
-	parseAttributeParams,
-	toAttributeEntries,
-	toAttributeParams,
-} from "./attribute-filter";
+import { type AttributeFilterField, parseAttributeParam, toAttributeParam } from "./attribute-filter";
 
-describe("attribute search parameters", () => {
-	test("read back the fields they were written with, in order", () => {
-		const fields: AttributeFilterField[] = [
-			{ name: "customer", type: "string", value: "true", isOff: true },
-			{ name: "region", type: "string", value: 'eu = "west" & more', isOff: false },
-			{ name: "channel", type: "string", value: "", isOff: false },
-			{ name: "reviewed", type: "boolean", value: false, isOff: true },
-		];
+describe("attribute search parameter", () => {
+	const fields: AttributeFilterField[] = [
+		{ name: "customer", type: "string", value: "true" },
+		{ name: "region", type: "string", value: 'eu = "west" & more' },
+		{ name: "channel", type: "string", value: "" },
+		{ name: "reviewed", type: "boolean", value: false },
+		{ name: "label", type: "string", value: undefined },
+	];
+	for (const field of fields) {
+		test(`reads back ${field.name} = ${JSON.stringify(field.value)}`, () => {
+			const searchParams = new URLSearchParams({ attribute: toAttributeParam(field) });
 
-		expect(parseAttributeParams(new URLSearchParams(toAttributeParams(fields)))).toEqual(fields);
-	});
-
-	test("leave out a field with no value yet", () => {
-		expect(
-			toAttributeParams([
-				{ name: "customer", type: "string", value: undefined, isOff: true },
-				{ name: "reviewed", type: "boolean", value: false, isOff: false },
-			])
-		).toEqual({ attributes: '{"reviewed":false}', attributesOff: "" });
-	});
-
-	test("are empty when there are no fields", () => {
-		expect(toAttributeParams([])).toEqual({ attributes: "", attributesOff: "" });
-	});
-
-	for (const param of ["", "customer", "null", "42"]) {
-		test(`read no fields from ${JSON.stringify(param)}`, () => {
-			expect(parseAttributeParams(new URLSearchParams({ attributes: param }))).toEqual([]);
+			expect(parseAttributeParam(new URLSearchParams(searchParams.toString()).get("attribute"))).toEqual(field);
 		});
 	}
 
-	test("leave out a value that is neither a string nor a boolean", () => {
-		const searchParams = new URLSearchParams({ attributes: '{"customer":"abc","region":1,"channel":null}' });
-
-		expect(parseAttributeParams(searchParams)).toEqual([
-			{ name: "customer", type: "string", value: "abc", isOff: false },
-		]);
-	});
-});
-
-describe("attributes to filter runs by", () => {
-	test("are the fields that are on and have a value", () => {
-		expect(
-			toAttributeEntries([
-				{ name: "customer", type: "string", value: "abc", isOff: true },
-				{ name: "region", type: "string", value: undefined, isOff: false },
-				{ name: "reviewed", type: "boolean", value: false, isOff: false },
-			])
-		).toEqual([{ name: "reviewed", value: false }]);
-	});
+	for (const param of [
+		null,
+		"",
+		"customer",
+		"null",
+		"42",
+		'{"value":"abc"}',
+		'{"name":1,"value":"abc"}',
+		'{"name":"region","value":1}',
+	]) {
+		test(`reads no field from ${JSON.stringify(param)}`, () => {
+			expect(parseAttributeParam(param)).toBeUndefined();
+		});
+	}
 });

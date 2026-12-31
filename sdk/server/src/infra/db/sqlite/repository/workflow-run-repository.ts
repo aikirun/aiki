@@ -6,18 +6,18 @@ import type { WorkflowRunListCursor } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type {
+	TerminalWorkflowRunStatus,
 	TimedWorkflowRunStatus,
 	WaitingForSignalWorkflowRunStatus,
 	WorkflowRunId,
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
 import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, eq, gt, inArray, lt, lte, max, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, lte, max, or, sql } from "drizzle-orm";
 
-import { attributesFilter } from "./lib/attribute-filter";
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import { valuesTable } from "./lib/values-table";
-import type { DefinedAttribute } from "../../../../lib/attribute";
+import { type DefinedAttribute, getAttributeColumn } from "../../../../lib/attribute";
 import type { KeysetStreamCursor } from "../../../../lib/keyset-stream";
 import type { DaemonContext } from "../../../../middleware/context";
 import { toWorkflowRunState } from "../../lib/state-transition-row";
@@ -25,12 +25,28 @@ import type {
 	ChildRunWithWorkflow,
 	DueWorkflowRun,
 	UpdateWorkflowRunParams,
+	WorkflowRunListFilter,
 	WorkflowRunRepository,
 	WorkflowRunRowInsert,
 	WorkflowRunWithWorkflowAndState,
 } from "../../types/workflow-run";
 import type { SqliteDb } from "../provider";
-import { workflow, workflowRun, workflowRunAttribute, workflowRunOrTaskStateTransition } from "../schema";
+import {
+	attributeDefinition,
+	workflow,
+	workflowRun,
+	workflowRunAttribute,
+	workflowRunOrTaskStateTransition,
+} from "../schema";
+
+const listedColumns = {
+	id: workflowRun.id,
+	status: workflowRun.status,
+	referenceId: workflowRun.referenceId,
+	createdAt: workflowRun.createdAt,
+	name: workflow.name,
+	versionId: workflow.versionId,
+};
 
 export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository => ({
 	async insert(input: WorkflowRunRowInsert | NonEmptyArray<WorkflowRunRowInsert>): Promise<void> {
@@ -467,85 +483,70 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 	},
 
 	async listByFilters(
-		filter: {
-			namespaceId: NamespaceId;
-			id?: string;
-			scheduleId?: string;
-			status?: WorkflowRunStatus;
-			workflow?: {
-				id: string;
-				referenceId?: string;
-			};
-			attributes?: NonEmptyArray<DefinedAttribute>;
-		},
+		filter: WorkflowRunListFilter,
 		page: { limit: number; cursor?: WorkflowRunListCursor },
 		sort: { order: "asc" | "desc" }
 	) {
+		const { namespaceId, scheduleId, workflowId, status } = filter;
 		const { limit, cursor } = page;
 		const comesAfterCursor = sort.order === "desc" ? lt : gt;
-
-		const runConditions: SQL[] = [];
-		if (cursor) {
-			runConditions.push(comesAfterCursor(workflowRun.id, cursor.id));
-		}
-		if (filter.id) {
-			runConditions.push(eq(workflowRun.id, filter.id));
-		}
-		if (filter.scheduleId) {
-			runConditions.push(eq(workflowRun.scheduleId, filter.scheduleId));
-		}
-		if (filter.status) {
-			runConditions.push(eq(workflowRun.status, filter.status));
-		}
-		if (filter.workflow) {
-			runConditions.push(eq(workflowRun.workflowId, filter.workflow.id));
-			if (filter.workflow.referenceId) {
-				runConditions.push(eq(workflowRun.referenceId, filter.workflow.referenceId));
-			}
-		}
-
-		const runWhereClause = and(eq(workflowRun.namespaceId, filter.namespaceId), ...runConditions);
 		const sortOrder = sql.raw(sort.order);
-		const listedColumns = {
-			id: workflowRun.id,
-			status: workflowRun.status,
-			referenceId: workflowRun.referenceId,
-			createdAt: workflowRun.createdAt,
-			name: workflow.name,
-			versionId: workflow.versionId,
-		};
-
-		if (filter.attributes) {
-			const isAttributesOfRun = eq(workflowRun.id, workflowRunAttribute.workflowRunId);
-			// The cursor bounds the attribute rows as well as their runs, so the read starts at the cursor on both sides.
-			const whereClause = and(
-				isAttributesOfRun,
-				attributesFilter(db, filter.namespaceId, filter.attributes),
-				cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined,
-				runWhereClause
-			);
-
-			// SQLite reads the tables of a cross join in the order written. With an inner join it can
-			// read and sort every run in the namespace for one page. A reference id finds a single run,
-			// so there SQLite must be free to start from it.
-			const attributeRows = db.select(listedColumns).from(workflowRunAttribute);
-			const attributeRowsWithRun = filter.workflow?.referenceId
-				? attributeRows.innerJoin(workflowRun, isAttributesOfRun)
-				: attributeRows.crossJoin(workflowRun);
-
-			return attributeRowsWithRun
-				.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-				.where(whereClause)
-				.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
-				.limit(limit);
-		}
 
 		return db
 			.select(listedColumns)
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.where(runWhereClause)
+			.where(
+				and(
+					eq(workflowRun.namespaceId, namespaceId),
+					scheduleId ? eq(workflowRun.scheduleId, scheduleId) : undefined,
+					workflowId ? eq(workflowRun.workflowId, workflowId) : undefined,
+					status ? eq(workflowRun.status, status) : undefined,
+					cursor ? comesAfterCursor(workflowRun.id, cursor.id) : undefined
+				)
+			)
 			.orderBy(sql`${workflowRun.id} ${sortOrder}`)
+			.limit(limit);
+	},
+
+	async listByAttribute(
+		filter: { namespaceId: NamespaceId; attribute: DefinedAttribute; status?: TerminalWorkflowRunStatus },
+		page: { limit: number; cursor?: WorkflowRunListCursor },
+		sort: { order: "asc" | "desc" }
+	) {
+		const { namespaceId, attribute, status } = filter;
+		const { definitionId, name, type, columnNumber, value } = attribute;
+		const { limit, cursor } = page;
+		const comesAfterCursor = sort.order === "desc" ? lt : gt;
+
+		const unchangedDefinitionCount = db.$count(
+			attributeDefinition,
+			and(
+				eq(attributeDefinition.namespaceId, namespaceId),
+				eq(attributeDefinition.id, definitionId),
+				eq(attributeDefinition.name, name)
+			)
+		);
+
+		// SQLite reads the tables of a cross join in the order written. With an inner join it can
+		// read and sort every run in the namespace for one page.
+		return db
+			.select(listedColumns)
+			.from(workflowRunAttribute)
+			.crossJoin(workflowRun)
+			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+			.where(
+				and(
+					eq(workflowRun.id, workflowRunAttribute.workflowRunId),
+					eq(workflowRunAttribute.namespaceId, namespaceId),
+					eq(workflowRun.namespaceId, namespaceId),
+					eq(workflowRunAttribute[getAttributeColumn(type, columnNumber)], value),
+					eq(unchangedDefinitionCount, 1),
+					cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined,
+					status ? eq(workflowRun.status, status) : undefined
+				)
+			)
+			.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sql.raw(sort.order)}`)
 			.limit(limit);
 	},
 

@@ -217,6 +217,10 @@ textarea::placeholder {
 	letter-spacing: 0;
 }
 
+input:disabled::placeholder {
+	color: var(--t4);
+}
+
 /*
  * iOS Safari zooms the page when a focused control's text is under 16px, and never
  * zooms back out — leaving the app stuck at the wrong scale, where pinching near the

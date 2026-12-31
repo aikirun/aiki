@@ -45,7 +45,6 @@ import {
 	workflowRunStateTransitionSchema,
 	workflowRunTransitionListCursorSchema,
 } from "../schema/state-transition";
-import { workflowSourceSchema } from "../schema/workflow";
 import {
 	cancelByIdsRequestSchema,
 	cancelByIdsResponseSchema,
@@ -54,6 +53,7 @@ import {
 	listChildRunsResponseSchema,
 	multicastEventResponseSchema,
 	workflowRunListCursorSchema,
+	workflowRunListFiltersSchema,
 	workflowRunRecordSchema,
 	workflowRunStateAwaitingChildWorkflowSchema,
 	workflowRunStateAwaitingEventSchema,
@@ -78,22 +78,7 @@ const listV1: ContractProcedure<WorkflowRunListRequestV1, WorkflowRunListRespons
 		type({
 			"limit?": "number.integer > 0 | undefined",
 			"cursor?": workflowRunListCursorSchema.or("undefined"),
-			"filters?": type({
-				"id?": "string > 0 | undefined",
-				"scheduleId?": "string > 0 | undefined",
-				"status?": workflowRunStatusSchema,
-				"workflow?": type({
-					name: "string > 0",
-					source: workflowSourceSchema,
-					versionId: "string > 0",
-				}).or({
-					name: "string > 0",
-					source: workflowSourceSchema,
-					versionId: "string > 0",
-					referenceId: "string > 0",
-				}),
-				"attributes?": attributeEntriesSchema,
-			}).onUndeclaredKey("reject"),
+			"filters?": workflowRunListFiltersSchema,
 			"sort?": {
 				order: "'asc' | 'desc'",
 			},

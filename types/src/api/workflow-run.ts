@@ -5,6 +5,7 @@ import type { Hash } from "../infra/hasher";
 import type { OpaquePayload } from "../payload";
 import type { WorkflowSource } from "../workflow";
 import type {
+	TerminalWorkflowRunStatus,
 	TimedWorkflowRunStatus,
 	WaitingForSignalWorkflowRunStatus,
 	WorkflowRunRecord,
@@ -54,21 +55,19 @@ export interface WorkflowRunListCursor {
 export interface WorkflowRunListRequestV1 {
 	limit?: number;
 	cursor?: WorkflowRunListCursor;
-	filters?: {
-		id?: string;
-		scheduleId?: string;
-		status?: WorkflowRunStatus;
-		workflow?: WorkflowFilter;
-		attributes?: AttributeEntry[];
-	};
+	filters?: WorkflowRunListFilters;
 	sort?: {
 		order: "asc" | "desc";
 	};
 }
 
-export type WorkflowFilter =
-	| { name: string; source: WorkflowSource; versionId: string }
-	| { name: string; source: WorkflowSource; versionId: string; referenceId: string };
+export type WorkflowRunListFilters =
+	| { id: string }
+	| { workflow: { name: string; source: WorkflowSource; versionId: string; referenceId: string } }
+	| { workflow: { name: string; source: WorkflowSource; versionId: string }; status?: WorkflowRunStatus }
+	| { scheduleId: string; status?: WorkflowRunStatus }
+	| { attribute: AttributeEntry; status?: TerminalWorkflowRunStatus }
+	| { status?: WorkflowRunStatus };
 
 export interface WorkflowRunListItem {
 	id: string;
