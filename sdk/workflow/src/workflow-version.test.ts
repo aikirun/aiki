@@ -34,7 +34,7 @@ import {
 } from "@aikirun/types/workflow/run";
 import { TaskDefinitionOutputCodecMissingError, type TaskId, type TaskName } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { attributes } from "./attributes";
 import type { WorkflowRun } from "./run";
@@ -1232,6 +1232,38 @@ describe("creating a workflow run", () => {
 				});
 
 				await expect(workflowVersion.start(client, "world")).rejects.toBeInstanceOf(SchemaValidationError);
+			}));
+
+		test("logs only each issue's message and path when the input schema rejects", () =>
+			withFakeClient(async (client) => {
+				const rejectsEmail: StandardSchemaV1<string> = {
+					"~standard": {
+						version: 1,
+						vendor: "test",
+						validate: () => ({
+							issues: [
+								{
+									message: "Invalid email",
+									input: "jane.doe@example",
+									path: [{ key: "email", input: "jane.doe@example" }],
+								},
+							],
+						}),
+					},
+				};
+				const workflowVersion = workflow({ name: "greet" }).v("1.0.0", {
+					async handler(_run, email: string) {
+						return email;
+					},
+					schema: { input: rejectsEmail },
+				});
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				await expect(workflowVersion.start(client, "jane.doe@example")).rejects.toBeInstanceOf(SchemaValidationError);
+
+				expect(errorLog.mock.calls).toEqual([
+					["Invalid workflow data", { "aiki.issues": [{ message: "Invalid email", path: ["email"] }] }],
+				]);
 			}));
 
 		test("throws ClientHasherMissingError and does not create a run when the input codec encrypts and the client has no hasher", () =>

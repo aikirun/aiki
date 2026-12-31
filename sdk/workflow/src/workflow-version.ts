@@ -63,7 +63,7 @@ import {
 	workflowRunHandle,
 } from "./run/handle/workflow-run";
 import { hashWorkflowRunInput } from "./run/hasher";
-import { validateWithSchema } from "./run/schema-validation";
+import { summarizeSchemaIssues, validateWithSchema } from "./run/schema-validation";
 
 export interface WorkflowVersionParams<
 	Input,
@@ -260,7 +260,9 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			const schemaValidation = schema["~standard"].validate(input);
 			const schemaValidationResult = schemaValidation instanceof Promise ? await schemaValidation : schemaValidation;
 			if (schemaValidationResult.issues) {
-				client.logger.error("Invalid workflow data", { "aiki.issues": schemaValidationResult.issues });
+				client.logger.error("Invalid workflow data", {
+					"aiki.issues": summarizeSchemaIssues(schemaValidationResult.issues),
+				});
 				throw new SchemaValidationError("Invalid workflow data", schemaValidationResult.issues);
 			}
 			input = schemaValidationResult.value;

@@ -49,14 +49,30 @@ async function failOnSchemaIssues(
 	logger: Logger,
 	errorMessage: string
 ): Promise<never> {
-	logger.error(errorMessage, { "aiki.issues": issues });
+	const issueSummaries = summarizeSchemaIssues(issues);
+	logger.error(errorMessage, { "aiki.issues": issueSummaries });
 	await handle[INTERNAL].transitionStateOptimistic({
 		status: "failed",
 		cause: "self",
 		error: {
 			name: "SchemaValidationError",
-			message: JSON.stringify(issues),
+			message: JSON.stringify(issueSummaries),
 		},
 	});
 	throw new WorkflowRunFailedError(handle.run.id as WorkflowRunId, handle.run.attempts);
+}
+
+interface SchemaIssueSummary {
+	message: string;
+	path?: PropertyKey[];
+}
+
+/** Schema libraries add their own fields to an issue, and some of them hold the rejected value or the whole input. */
+export function summarizeSchemaIssues(issues: readonly StandardSchemaV1.Issue[]): SchemaIssueSummary[] {
+	return issues.map(({ message, path }) => {
+		if (path === undefined) {
+			return { message };
+		}
+		return { message, path: path.map((segment) => (typeof segment === "object" ? segment.key : segment)) };
+	});
 }
