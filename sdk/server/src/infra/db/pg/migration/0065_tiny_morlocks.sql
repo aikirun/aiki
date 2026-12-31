@@ -1,0 +1,19 @@
+ALTER TABLE "workflow_run_attribute" ADD COLUMN "terminal_workflow_run_status" "workflow_run_status";--> statement-breakpoint
+UPDATE "workflow_run_attribute" AS "attribute"
+SET "terminal_workflow_run_status" = "run"."status"
+FROM "workflow_run" AS "run"
+WHERE "run"."id" = "attribute"."workflow_run_id"
+	AND "run"."status" IN ('cancelled', 'completed', 'failed');--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_1_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_1","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_1" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_2_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_2","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_2" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_3_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_3","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_3" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_4_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_4","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_4" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_5_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_5","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_5" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_6_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_6","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_6" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_7_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_7","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_7" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_8_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_8","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_8" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_9_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_9","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_9" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_string_10_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","string_10","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."string_10" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_boolean_1_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","boolean_1","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."boolean_1" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_boolean_2_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","boolean_2","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."boolean_2" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_attribute_boolean_3_terminal_status" ON "workflow_run_attribute" USING btree ("namespace_id","boolean_3","terminal_workflow_run_status","workflow_run_id") WHERE "workflow_run_attribute"."boolean_3" IS NOT NULL;

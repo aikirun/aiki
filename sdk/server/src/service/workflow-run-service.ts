@@ -35,7 +35,7 @@ import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import type { TaskInfo, TaskStartOptions, TaskState, TaskStateDiscarded } from "@aikirun/types/workflow/task";
 import { ulid } from "ulidx";
 
-import { setAttributesOnRunInTx, validateAttributes } from "./workflow-run-attribute-service";
+import { setAttributesOnNewRunInTx, validateAttributes } from "./workflow-run-attribute-service";
 import { getOrCreateWorkflowInTx } from "./workflow-service";
 import { WorkflowRunReferenceConflictError, WorkflowRunRevisionConflictError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
@@ -397,7 +397,7 @@ async function createWorkflowRunInTx(
 	}
 
 	if (isNonEmptyArray(attributes)) {
-		await setAttributesOnRunInTx(context, { runId, attributes }, txRepos);
+		await setAttributesOnNewRunInTx(context, { runId, attributes }, txRepos);
 	}
 
 	const state: WorkflowRunStateScheduledByNew = {

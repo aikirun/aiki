@@ -10,7 +10,7 @@ import { createSqliteHandle } from "../provider";
 
 const migrationsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../migration");
 
-test("listByAttribute walks the attribute's index in run order from the cursor", async () => {
+test("listByAttribute walks the attribute's runs, or those with one status, in run order from the cursor", async () => {
 	const client = await openSqliteClient({ provider: "sqlite", path: ":memory:" });
 	try {
 		const transaction = await client.transaction();
@@ -36,21 +36,23 @@ test("listByAttribute walks the attribute's index in run order from the cursor",
 		};
 		await repository.listByAttribute(filter, { limit: 50 }, { order: "desc" });
 		await repository.listByAttribute(filter, { limit: 50, cursor: { id: "run-1" } }, { order: "desc" });
-		await repository.listByAttribute({ ...filter, status: "completed" }, { limit: 50 }, { order: "desc" });
+		await repository.listByAttribute(
+			{ ...filter, status: "completed" },
+			{ limit: 50, cursor: { id: "run-1" } },
+			{ order: "desc" }
+		);
 
-		const attributeIndexSearch =
-			/^SEARCH workflow_run_attribute USING (COVERING )?INDEX idx_workflow_run_attribute_string_1 /;
-		expect(plans).toEqual([
-			expect.stringMatching(attributeIndexSearch),
-			expect.stringMatching(attributeIndexSearch),
-			expect.stringMatching(attributeIndexSearch),
+		const pagePlans = plans.map((plan) => plan.split("SCAN matching_run")[0]);
+		const index = "SEARCH workflow_run_attribute USING COVERING INDEX idx_workflow_run_attribute_string_1";
+		expect(pagePlans).toEqual([
+			expect.stringContaining(`${index} (namespace_id=? AND string_1=?)\n`),
+			expect.stringContaining(`${index} (namespace_id=? AND string_1=? AND workflow_run_id<?)\n`),
+			expect.stringContaining(
+				`${index}_terminal_status (namespace_id=? AND string_1=? AND terminal_workflow_run_status=? AND workflow_run_id<?)\n`
+			),
 		]);
-		const [firstPagePlan, cursorPagePlan, statusPlan] = plans;
-		expect(firstPagePlan).toContain("(namespace_id=? AND string_1=?)");
-		expect(cursorPagePlan).toContain("(namespace_id=? AND string_1=? AND workflow_run_id<?)");
-		expect(statusPlan).toContain("(namespace_id=? AND string_1=?)");
-		for (const plan of plans) {
-			expect(plan).not.toContain("USE TEMP B-TREE FOR ORDER BY");
+		for (const pagePlan of pagePlans) {
+			expect(pagePlan).not.toContain("USE TEMP B-TREE FOR ORDER BY");
 		}
 	} finally {
 		client.close();

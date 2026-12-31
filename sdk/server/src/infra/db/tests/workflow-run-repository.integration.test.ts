@@ -17,6 +17,7 @@ import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
 import type { NamespaceRequestContext } from "../../../middleware/context";
+import { createWorkflowRunAttributeService } from "../../../service/workflow-run-attribute-service";
 import { createWorkflowRunService } from "../../../service/workflow-run-service";
 import { END_OF_TIME, withFakeClock } from "../../../testing/clock";
 import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/infra/workflow-run";
@@ -812,6 +813,44 @@ describe("update", () => {
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
 			}));
+
+		const terminalCaseByStatus = {
+			cancelled: { status: "cancelled" },
+			completed: { status: "completed" },
+			failed: { status: "failed" },
+		} satisfies { [Status in TerminalWorkflowRunStatus]: { status: Status } };
+
+		for (const { status } of Object.values(terminalCaseByStatus)) {
+			test(`a run updated to ${status} is found by its attribute and that status, and a running one is not`, () =>
+				withHarness(async ({ context, repos, publisher }) => {
+					const { namespaceId } = context;
+					const deps = { namespaceRequestContext: context, repos, publisher };
+					const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, {
+						name: "customer",
+						type: "string",
+					});
+					const endedRun = await seedClaimedRun(deps);
+					const runningRun = await seedClaimedRun(deps);
+					const attribute = { name: "customer", value: "abc" };
+					const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+					await workflowRunAttributeService.setAttributes(context, { id: endedRun.runId, attributes: [attribute] });
+					await workflowRunAttributeService.setAttributes(context, { id: runningRun.runId, attributes: [attribute] });
+
+					await repos.workflowRun.update({
+						waitForSignal: false,
+						filter: { namespaceId, id: endedRun.runId as WorkflowRunId, revision: endedRun.revisionWhenClaimed },
+						updates: { status, latestStateTransitionId: ulid() },
+					});
+
+					expect(
+						await repos.workflowRun.listByAttribute(
+							{ namespaceId, attribute: { ...attribute, definitionId, type: "string", columnNumber }, status },
+							{ limit: 10 },
+							{ order: "asc" }
+						)
+					).toEqual([expect.objectContaining({ id: endedRun.runId, status })]);
+				}));
+		}
 	});
 });
 
@@ -2196,6 +2235,36 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				await cancel(repos, context, runId);
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
+			}));
+
+		test(`a run cancelled by ${variant} is found by its attribute and that status, and a running one is not`, () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { namespaceId } = context;
+				const deps = { namespaceRequestContext: context, repos, publisher };
+				const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, {
+					name: "customer",
+					type: "string",
+				});
+				const endedRun = await seedClaimedRun(deps);
+				const runningRun = await seedClaimedRun(deps);
+				const attribute = { name: "customer", value: "abc" };
+				const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+				await workflowRunAttributeService.setAttributes(context, { id: endedRun.runId, attributes: [attribute] });
+				await workflowRunAttributeService.setAttributes(context, { id: runningRun.runId, attributes: [attribute] });
+
+				await cancel(repos, context, endedRun.runId);
+
+				expect(
+					await repos.workflowRun.listByAttribute(
+						{
+							namespaceId,
+							attribute: { ...attribute, definitionId, type: "string", columnNumber },
+							status: "cancelled",
+						},
+						{ limit: 10 },
+						{ order: "asc" }
+					)
+				).toEqual([expect.objectContaining({ id: endedRun.runId, status: "cancelled" })]);
 			}));
 
 		for (const [status, seedRun] of Object.entries(terminalSeedByStatus)) {
