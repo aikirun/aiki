@@ -254,7 +254,7 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		return rows as WorkflowRunOutboxRowClaimed[];
 	},
 
-	async listUndeliverable(_context: DaemonContext, params: { maxId: string; limit: number; cursorId?: string }) {
+	async listAgedOutUnclaimed(_context: DaemonContext, params: { maxId: string; limit: number; cursorId?: string }) {
 		const { maxId, limit, cursorId } = params;
 		const conditions = [inArray(workflowRunOutbox.status, ["pending", "published"]), lte(workflowRunOutbox.id, maxId)];
 		if (cursorId !== undefined) {

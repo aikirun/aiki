@@ -586,7 +586,7 @@ export const workflowRunOutbox = pgTable(
 
 		// Stall path: id-range scan over pending and published rows to stall those past maxAgeMs.
 		// claimed rows are exempt — they are executing, not waiting for delivery.
-		index("idx_workflow_run_outbox_stall_undeliverable")
+		index("idx_workflow_run_outbox_list_unclaimed")
 			.on(table.id)
 			.where(sql`${table.status} IN ('pending', 'published')`),
 

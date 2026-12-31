@@ -1,0 +1,1 @@
+ALTER INDEX "idx_workflow_run_outbox_stall_undeliverable" RENAME TO "idx_workflow_run_outbox_list_unclaimed";

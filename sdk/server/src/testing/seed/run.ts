@@ -7,7 +7,7 @@ import type { WorkflowStartOptions } from "@aikirun/types/workflow/run";
 import { defaultServerRuntimeConfig } from "../../config/runtime";
 import { processImminentScheduledRuns } from "../../daemon/imminent-scheduled-runs";
 import { publishPendingOutboxEntries } from "../../daemon/publish-pending-outbox-entries";
-import { stallUndeliverableRuns } from "../../daemon/stall-undeliverable-runs";
+import { stallAgedOutRuns } from "../../daemon/stall-aged-out-runs";
 import type { Repositories } from "../../infra/db/types";
 import type { DaemonContext, NamespaceRequestContext } from "../../middleware/context";
 import { createWorkflowRunStateMachine } from "../../service/state-machine/workflow-run-state-machine";
@@ -255,7 +255,7 @@ export async function seedStalledRun(deps: SeedRunDeps, overrides?: SeedRunOverr
 	const daemonContext = deps.daemonContext ?? daemonContextFactory.build();
 	const seeded = await withFakeClock(1 as TimestampMs, () => seedQueuedRun(deps, overrides));
 
-	await stallUndeliverableRuns(
+	await stallAgedOutRuns(
 		daemonContext,
 		{ repos: deps.repos },
 		{ maxAgeMs: 60_000, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }

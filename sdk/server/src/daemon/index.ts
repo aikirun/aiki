@@ -15,7 +15,7 @@ import { processImminentSleepElapsedRuns } from "./imminent-sleep-elapsed-runs";
 import { processImminentTaskRetryableRuns } from "./imminent-task-retryable-runs";
 import { publishPendingOutboxEntries } from "./publish-pending-outbox-entries";
 import { recoverOverdueOutboxEntries } from "./recover-overdue-outbox-entries";
-import { stallUndeliverableRuns } from "./stall-undeliverable-runs";
+import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import type { ServerRuntimeConfig } from "../config";
 import type { Repositories } from "../infra/db/types";
 import type { DaemonContext } from "../middleware/context";
@@ -165,14 +165,9 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		),
 		startPollingDaemon(recoverOverdueOutboxEntries, "recover-overdue-outbox-entries", { repos }, (config) => ({
 			...config.recoverOverdueOutboxEntries,
-			maxAgeMs: config.stallUndeliverableRuns.maxAgeMs,
+			maxAgeMs: config.stallAgedOutRuns.maxAgeMs,
 		})),
-		startPollingDaemon(
-			stallUndeliverableRuns,
-			"stall-undeliverable-runs",
-			{ repos },
-			(config) => config.stallUndeliverableRuns
-		),
+		startPollingDaemon(stallAgedOutRuns, "stall-aged-out-runs", { repos }, (config) => config.stallAgedOutRuns),
 	];
 
 	if (publisher) {

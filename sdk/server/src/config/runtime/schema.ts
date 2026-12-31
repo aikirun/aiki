@@ -43,7 +43,7 @@ const serverRuntimeConfigSchema = type({
 		recoverOverdueOutboxEntries: pollingDaemonConfigSchema.and({
 			claimIdleTimeoutMs: "number.integer > 0",
 		}),
-		stallUndeliverableRuns: pollingDaemonConfigSchema.and({
+		stallAgedOutRuns: pollingDaemonConfigSchema.and({
 			maxAgeMs: "number.integer > 0",
 		}),
 		dueTimersConsumer: {
@@ -58,7 +58,15 @@ export type PageProcessingConfig = typeof pageProcessingConfigSchema.infer;
 
 export type ServerRuntimeConfig = typeof serverRuntimeConfigSchema.infer;
 
-export type DeprecatedServerRuntimeConfig = Record<never, never>;
+export interface DeprecatedServerRuntimeConfig {
+	daemons?: {
+		/**
+		 * @deprecated Use `stallAgedOutRuns`, which wins when both are set.
+		 * This name will be removed in the next release.
+		 */
+		stallUndeliverableRuns?: DeepPartial<ServerRuntimeConfig["daemons"]["stallAgedOutRuns"]>;
+	};
+}
 
 export type ServerRuntimeConfigOverrides = DeepPartial<ServerRuntimeConfig> & DeprecatedServerRuntimeConfig;
 

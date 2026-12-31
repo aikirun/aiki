@@ -219,7 +219,7 @@ describe("startDaemons", () => {
 		"process-imminent-child-run-wait-timed-out-runs",
 		"process-imminent-recurring-runs",
 		"recover-overdue-outbox-entries",
-		"stall-undeliverable-runs",
+		"stall-aged-out-runs",
 	];
 
 	test("mounts every polling daemon on start", async () => {

@@ -91,7 +91,7 @@ export const defaultServerRuntimeConfig: ServerRuntimeConfig = {
 			},
 			claimIdleTimeoutMs: DEFAULT_CLAIM_IDLE_TIMEOUT_MS,
 		},
-		stallUndeliverableRuns: {
+		stallAgedOutRuns: {
 			intervalMs: 60_000,
 			pageSize: 1_000,
 			chunk: {

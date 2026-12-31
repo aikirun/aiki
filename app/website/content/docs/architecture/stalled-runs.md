@@ -27,7 +27,7 @@ Server daemons stall over-age runs; the cap lives in the server runtime config:
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `daemons.stallUndeliverableRuns.maxAgeMs` | 86,400,000 (24h) | How long a run may sit undelivered before it stalls |
+| `daemons.stallAgedOutRuns.maxAgeMs` | 86,400,000 (24h) | A run stalls once this duration has passed since it was queued, unless an executor is still refreshing its claim |
 
 ## Next Steps
 

@@ -1068,7 +1068,7 @@ describe("listStaleClaimed", () => {
 		}));
 });
 
-describe("listUndeliverable", () => {
+describe("listAgedOutUnclaimed", () => {
 	test("lists pending and published rows up to and including maxId in id order", () =>
 		withHarness(async ({ context, repos }) => {
 			const pendingRow = pendingWorkflowRunOutboxRowFactory.build({ id: "A1" });
@@ -1079,9 +1079,9 @@ describe("listUndeliverable", () => {
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
-			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, { maxId: "A3", limit: 100 });
+			const agedOutRows = await repos.workflowRunOutbox.listAgedOutUnclaimed(context, { maxId: "A3", limit: 100 });
 
-			expect(undeliverableRows).toEqual([
+			expect(agedOutRows).toEqual([
 				{ id: "A1", workflowRunId: pendingRow.workflowRunId },
 				{ id: "A3", workflowRunId: publishedRow.workflowRunId },
 			]);
@@ -1097,13 +1097,13 @@ describe("listUndeliverable", () => {
 			await repos.workflowRunOutbox.markClaimed(claimedRow.namespaceId, claimedRow.workflowRunId as WorkflowRunId);
 			await repos.workflowRunOutbox.markPublished(context, [{ id: publishedRow.id, nextPublishAttemptRank: 1 }]);
 
-			const undeliverableRows = await repos.workflowRunOutbox.listUndeliverable(context, {
+			const agedOutRows = await repos.workflowRunOutbox.listAgedOutUnclaimed(context, {
 				maxId: "A3",
 				limit: 100,
 				cursorId: "A1",
 			});
 
-			expect(undeliverableRows).toEqual([{ id: "A3", workflowRunId: publishedRow.workflowRunId }]);
+			expect(agedOutRows).toEqual([{ id: "A3", workflowRunId: publishedRow.workflowRunId }]);
 		}));
 });
 

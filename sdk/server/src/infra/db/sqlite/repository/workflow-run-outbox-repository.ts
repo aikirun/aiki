@@ -196,7 +196,7 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 		return rows as WorkflowRunOutboxRowClaimed[];
 	},
 
-	async listUndeliverable(_context, params) {
+	async listAgedOutUnclaimed(_context, params) {
 		const { maxId, limit, cursorId } = params;
 		const conditions = [inArray(workflowRunOutbox.status, ["pending", "published"]), lte(workflowRunOutbox.id, maxId)];
 		if (cursorId !== undefined) {
