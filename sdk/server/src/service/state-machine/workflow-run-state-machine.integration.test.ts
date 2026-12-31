@@ -1616,7 +1616,7 @@ describe("WorkflowRunStateMachine outbox row", () => {
 					createStateMachine(repos).transitionState(context, {
 						type: "pessimistic",
 						id: runId,
-						state: { status: "stalled" },
+						state: { status: "stalled", reason: "aged_out" },
 					}),
 			};
 		},

@@ -35,7 +35,7 @@ describe("stallAgedOutRuns", () => {
 			).toEqual(
 				expect.objectContaining({
 					run: expect.objectContaining({ id: runId, status: "stalled", revision: revisionWhenQueued + 1 }),
-					state: { status: "stalled" },
+					state: { status: "stalled", reason: "aged_out" },
 				})
 			);
 		}));
@@ -68,7 +68,7 @@ describe("stallAgedOutRuns", () => {
 							type: "workflow_run",
 							revision: revisionWhenQueued + 1,
 							attempt: attemptsWhenQueued,
-							state: { status: "stalled" },
+							state: { status: "stalled", reason: "aged_out" },
 						}),
 					],
 				})

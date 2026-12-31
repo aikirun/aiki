@@ -1,4 +1,4 @@
-import type { WorkflowRunStatus } from "@aikirun/types/workflow/run";
+import type { WorkflowRunStalledReason, WorkflowRunStatus } from "@aikirun/types/workflow/run";
 
 import { WORKFLOW_RUN_STATUS_COLORS } from "./status-colors";
 
@@ -27,6 +27,10 @@ export const WORKFLOW_STATUS_CONFIG: Record<
 	cancelled: { label: "Cancelled", color: WORKFLOW_RUN_STATUS_COLORS.cancelled, glyph: "⊘" },
 	completed: { label: "Completed", color: WORKFLOW_RUN_STATUS_COLORS.completed, glyph: "✓" },
 	failed: { label: "Failed", color: WORKFLOW_RUN_STATUS_COLORS.failed, glyph: "✕" },
+};
+
+export const STALLED_REASON_DESCRIPTIONS: Record<WorkflowRunStalledReason, string> = {
+	aged_out: "aged out. The age limit ran out while no worker was running it.",
 };
 
 export type StatusOption = { value: WorkflowRunStatus; label: string };
