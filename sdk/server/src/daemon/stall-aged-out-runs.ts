@@ -8,15 +8,15 @@ import { ulidUpperBound } from "../lib/ulid";
 import type { DaemonContext } from "../middleware/context";
 import { stallRunsInTx } from "../service/stall-runs";
 
-export interface StallUndeliverableRunsDeps {
+export interface StallAgedOutRunsDeps {
 	repos: Repositories;
 }
 
 const advanceStreamCursor = (_cursor: string | undefined, item: { id: string }) => item.id;
 
-export async function stallUndeliverableRuns(
+export async function stallAgedOutRuns(
 	context: DaemonContext,
-	{ repos }: StallUndeliverableRunsDeps,
+	{ repos }: StallAgedOutRunsDeps,
 	config: PageProcessingConfig & { maxAgeMs: number }
 ): Promise<void> {
 	const { pageSize, chunk, maxAgeMs } = config;
@@ -26,8 +26,8 @@ export async function stallUndeliverableRuns(
 		return;
 	}
 
-	for await (const undeliverableEntries of streamChunks(
-		(cursorId) => repos.workflowRunOutbox.listUndeliverable(context, { maxId, limit: pageSize, cursorId }),
+	for await (const agedOutEntries of streamChunks(
+		(cursorId) => repos.workflowRunOutbox.listAgedOutUnclaimed(context, { maxId, limit: pageSize, cursorId }),
 		{
 			advanceCursor: advanceStreamCursor,
 			until: (page) => page.length < pageSize,
@@ -35,25 +35,25 @@ export async function stallUndeliverableRuns(
 	)) {
 		await runConcurrentlyInSpans(
 			context,
-			chunkLazy(undeliverableEntries, chunk.size),
+			chunkLazy(agedOutEntries, chunk.size),
 			async (entriesChunk, spanCtx) => {
-				const undeliverableRunIds = asNonEmptyArray(entriesChunk.map((entry) => entry.workflowRunId));
+				const agedOutRunIds = asNonEmptyArray(entriesChunk.map((entry) => entry.workflowRunId));
 				const stalledRunIds = await repos.transaction(async (txRepos) =>
-					stallUndeliverableRunsInTx(spanCtx, undeliverableRunIds, txRepos)
+					stallAgedOutRunsInTx(spanCtx, agedOutRunIds, txRepos)
 				);
-				spanCtx.logger.info("Stalled undeliverable runs", { "aiki.count": stalledRunIds.length });
+				spanCtx.logger.info("Stalled aged-out runs", { "aiki.count": stalledRunIds.length });
 			},
 			{ concurrency: chunk.maxConcurrency }
 		);
 	}
 }
 
-async function stallUndeliverableRunsInTx(
+async function stallAgedOutRunsInTx(
 	context: DaemonContext,
-	undeliverableRunIds: NonEmptyArray<string>,
+	agedOutRunIds: NonEmptyArray<string>,
 	txRepos: TxRepositories
 ): Promise<string[]> {
-	const stalledRunIds = await stallRunsInTx(context, undeliverableRunIds, ["queued"], txRepos);
+	const stalledRunIds = await stallRunsInTx(context, agedOutRunIds, ["queued"], txRepos);
 	if (isNonEmptyArray(stalledRunIds)) {
 		await txRepos.workflowRunOutbox.deleteByWorkflowRunIds(stalledRunIds);
 	}

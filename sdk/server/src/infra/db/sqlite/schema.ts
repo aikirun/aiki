@@ -581,7 +581,7 @@ export const workflowRunOutbox = sqliteTable(
 			.where(sql`${table.status} = 'published'`),
 		index("idx_workflow_run_outbox_list_claimed").on(table.claimedAt, table.id).where(sql`${table.status} = 'claimed'`),
 
-		index("idx_workflow_run_outbox_stall_undeliverable")
+		index("idx_workflow_run_outbox_list_unclaimed")
 			.on(table.id)
 			.where(sql`${table.status} IN ('pending', 'published')`),
 

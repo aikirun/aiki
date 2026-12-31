@@ -11,7 +11,7 @@ import type {
 import { describe, expect, test } from "vitest";
 
 import { processImminentRecurringRuns } from "./imminent-recurring-runs";
-import { stallUndeliverableRuns } from "./stall-undeliverable-runs";
+import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import type { Repositories } from "../infra/db/types";
 import { computeMaxRank, computeRank } from "../lib/rank";
@@ -494,7 +494,7 @@ describe("processImminentRecurringRuns", () => {
 			);
 			// The run's outbox row was created at the first occurrence, an hour before this pass.
 			await withFakeClock(schedule.nextRunAt + ONE_HOUR_MS, () =>
-				stallUndeliverableRuns(
+				stallAgedOutRuns(
 					context,
 					{ repos },
 					{ maxAgeMs: 60_000, pageSize: 100, chunk: { size: 100, maxConcurrency: 10 } }

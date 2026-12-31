@@ -1,0 +1,2 @@
+DROP INDEX `idx_workflow_run_outbox_stall_undeliverable`;--> statement-breakpoint
+CREATE INDEX `idx_workflow_run_outbox_list_unclaimed` ON `workflow_run_outbox` (`id`) WHERE "workflow_run_outbox"."status" IN ('pending', 'published');

@@ -428,6 +428,13 @@
 			"when": 1798616009477,
 			"tag": "0061_equal_natasha_romanoff",
 			"breakpoints": true
+		},
+		{
+			"idx": 62,
+			"version": "7",
+			"when": 1798690032931,
+			"tag": "0062_loud_moonstone",
+			"breakpoints": true
 		}
 	]
 }
