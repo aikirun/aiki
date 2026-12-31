@@ -38,6 +38,11 @@ function shortId(id: string): string {
 	return id.length > 10 ? id.slice(-6) : id;
 }
 
+/** The same eight characters a replay divergence error shows, so a hash copied from the error can be found on the page. */
+function shortHash(inputHash: string): string {
+	return inputHash.slice(-8);
+}
+
 /**
  * Clock time, gaining a date once the instant is not today — a bare "06:12:07" on a run that ended
  * last week says nothing about when it happened.
@@ -255,7 +260,7 @@ const TaskCard = memo(function TaskCard({
 						<CopyButton text={task.id} />
 						<span style={{ fontSize: 9.5, color: "var(--b0)", marginLeft: -2, marginRight: 2 }}>•</span>
 						<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)" }}>
-							<span style={{ opacity: 0.62 }}>HASH</span> {shortId(task.inputHash)}
+							<span style={{ opacity: 0.62 }}>HASH</span> {shortHash(task.inputHash)}
 						</span>
 						<CopyButton text={task.inputHash} />
 					</div>
@@ -457,10 +462,32 @@ function ChildWorkflowCard({
 							{shortId(child.id)}
 						</span>
 						<CopyButton text={child.id} />
-						<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)", whiteSpace: "nowrap" }}>
-							· {shortId(child.inputHash)}
-						</span>
-						<CopyButton text={child.inputHash} />
+						{child.referenceId !== undefined ? (
+							<div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+								<span
+									title={child.referenceId}
+									style={{
+										fontFamily: "var(--mono)",
+										fontSize: 9.5,
+										color: "var(--t3)",
+										maxWidth: 240,
+										overflow: "hidden",
+										textOverflow: "ellipsis",
+										whiteSpace: "nowrap",
+									}}
+								>
+									· <span style={{ opacity: 0.62 }}>REF</span> {child.referenceId}
+								</span>
+								<CopyButton text={child.referenceId} title="Copy reference ID" />
+							</div>
+						) : (
+							<>
+								<span style={{ fontFamily: "var(--mono)", fontSize: 9.5, color: "var(--t3)", whiteSpace: "nowrap" }}>
+									· {shortHash(child.inputHash)}
+								</span>
+								<CopyButton text={child.inputHash} />
+							</>
+						)}
 					</div>
 				</div>
 
