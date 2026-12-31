@@ -8,6 +8,7 @@ import { attributeDefinition, workflowRunAttribute } from "../schema";
 const {
 	workflowRunId: _workflowRunId,
 	namespaceId: _namespaceId,
+	terminalWorkflowRunStatus: _terminalWorkflowRunStatus,
 	...valueColumns
 } = getTableColumns(workflowRunAttribute);
 
@@ -42,11 +43,14 @@ export const createWorkflowRunAttributeRepository = (db: SqliteDb): WorkflowRunA
 		return result.length > 0;
 	},
 
-	async upsert(namespaceId, { workflowRunId, values }) {
+	async upsert(namespaceId, { workflowRunId, terminalWorkflowRunStatus, values }) {
 		await db
 			.insert(workflowRunAttribute)
-			.values({ ...values, workflowRunId, namespaceId })
-			.onConflictDoUpdate({ target: workflowRunAttribute.workflowRunId, set: values });
+			.values({ ...values, workflowRunId, namespaceId, terminalWorkflowRunStatus })
+			.onConflictDoUpdate({
+				target: workflowRunAttribute.workflowRunId,
+				set: { ...values, terminalWorkflowRunStatus },
+			});
 	},
 
 	async clearColumns(namespaceId, { workflowRunId, columns }) {

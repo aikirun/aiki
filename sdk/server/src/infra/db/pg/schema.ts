@@ -7,7 +7,12 @@ import {
 	type ScheduleState,
 } from "@aikirun/types/schedule";
 import { WORKFLOW_SOURCES } from "@aikirun/types/workflow";
-import { SLEEP_STATUSES, WORKFLOW_RUN_STATUSES, type WorkflowRunOptions } from "@aikirun/types/workflow/run";
+import {
+	SLEEP_STATUSES,
+	type TerminalWorkflowRunStatus,
+	WORKFLOW_RUN_STATUSES,
+	type WorkflowRunOptions,
+} from "@aikirun/types/workflow/run";
 import { TASK_STATUSES, type TaskStartOptions } from "@aikirun/types/workflow/task";
 import { relations, type SQL, sql } from "drizzle-orm";
 import {
@@ -300,6 +305,7 @@ export const workflowRunAttribute = pgTable(
 	{
 		workflowRunId: text("workflow_run_id").primaryKey(),
 		namespaceId: text("namespace_id").notNull(),
+		terminalWorkflowRunStatus: workflowRunStatusEnum("terminal_workflow_run_status").$type<TerminalWorkflowRunStatus>(),
 		string1: text("string_1"),
 		string2: text("string_2"),
 		string3: text("string_3"),
@@ -322,11 +328,16 @@ export const workflowRunAttribute = pgTable(
 		}),
 		...Object.values(ATTRIBUTE_COLUMNS)
 			.flat()
-			.map((columnKey) => {
+			.flatMap((columnKey) => {
 				const column = table[columnKey];
-				return index(`idx_workflow_run_attribute_${column.name}`)
-					.on(table.namespaceId, column, table.workflowRunId)
-					.where(sql`${column} IS NOT NULL`);
+				return [
+					index(`idx_workflow_run_attribute_${column.name}`)
+						.on(table.namespaceId, column, table.workflowRunId)
+						.where(sql`${column} IS NOT NULL`),
+					index(`idx_workflow_run_attribute_${column.name}_terminal_status`)
+						.on(table.namespaceId, column, table.terminalWorkflowRunStatus, table.workflowRunId)
+						.where(sql`${column} IS NOT NULL`),
+				];
 			}),
 	]
 );

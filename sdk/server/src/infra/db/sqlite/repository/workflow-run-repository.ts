@@ -1,5 +1,5 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
-import { asNonEmptyArray } from "@aikirun/lib/collection/array";
+import { asNonEmptyArray, isNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { RequiredNonNullableProp } from "@aikirun/lib/object";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowRunListCursor } from "@aikirun/types/api/workflow-run";
@@ -12,7 +12,7 @@ import type {
 	WorkflowRunId,
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
-import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
+import { isTerminalWorkflowRunStatus, NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
 import { and, eq, gt, inArray, lt, lte, max, or, sql } from "drizzle-orm";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
@@ -107,7 +107,14 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 			.where(and(...conditions))
 			.returning({ revision: workflowRun.revision, signalSequence: workflowRun.signalSequence });
 
-		return result[0] ?? null;
+		const updatedRun = result[0];
+		if (!updatedRun) {
+			return null;
+		}
+		if (isTerminalWorkflowRunStatus(updates.status)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, [filter.id], updates.status);
+		}
+		return updatedRun;
 	},
 
 	async incrementSignalSequence(filter) {
@@ -518,6 +525,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 		const { definitionId, name, type, columnNumber, value } = attribute;
 		const { limit, cursor } = page;
 		const comesAfterCursor = sort.order === "desc" ? lt : gt;
+		const sortOrder = sql.raw(sort.order);
 
 		const unchangedDefinitionCount = db.$count(
 			attributeDefinition,
@@ -528,26 +536,30 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 			)
 		);
 
-		// SQLite reads the tables of a cross join in the order written. With an inner join it can
-		// read and sort every run in the namespace for one page.
-		return db
-			.select(listedColumns)
+		// Limited before the join, so that only the runs of this page are read.
+		const matchingRun = db
+			.select({ id: workflowRunAttribute.workflowRunId })
 			.from(workflowRunAttribute)
-			.crossJoin(workflowRun)
-			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
 			.where(
 				and(
-					eq(workflowRun.id, workflowRunAttribute.workflowRunId),
 					eq(workflowRunAttribute.namespaceId, namespaceId),
-					eq(workflowRun.namespaceId, namespaceId),
 					eq(workflowRunAttribute[getAttributeColumn(type, columnNumber)], value),
+					status ? eq(workflowRunAttribute.terminalWorkflowRunStatus, status) : undefined,
 					eq(unchangedDefinitionCount, 1),
-					cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined,
-					status ? eq(workflowRun.status, status) : undefined
+					cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined
 				)
 			)
-			.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sql.raw(sort.order)}`)
-			.limit(limit);
+			.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
+			.limit(limit)
+			.as("matching_run");
+
+		return db
+			.select(listedColumns)
+			.from(matchingRun)
+			.innerJoin(workflowRun, eq(workflowRun.id, matchingRun.id))
+			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+			.where(eq(workflowRun.namespaceId, namespaceId))
+			.orderBy(sql`${matchingRun.id} ${sortOrder}`);
 	},
 
 	async listDueScheduleRuns(
@@ -825,6 +837,11 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 			});
 
+		const cancelledRunIds = result.map(({ id }) => id);
+		if (isNonEmptyArray(cancelledRunIds)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, cancelledRunIds, "cancelled");
+		}
+
 		return result;
 	},
 
@@ -848,6 +865,11 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				options: workflowRun.options,
 				parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 			});
+
+		const cancelledRunIds = result.map(({ id }) => id);
+		if (isNonEmptyArray(cancelledRunIds)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, cancelledRunIds, "cancelled");
+		}
 
 		return result;
 	},
@@ -937,4 +959,15 @@ function dueTimestampColumn(status: TimedWorkflowRunStatus) {
 		default:
 			return status satisfies never;
 	}
+}
+
+async function setTerminalWorkflowRunStatusOnAttributes(
+	db: SqliteDb,
+	runIds: NonEmptyArray<string>,
+	status: TerminalWorkflowRunStatus
+): Promise<void> {
+	await db
+		.update(workflowRunAttribute)
+		.set({ terminalWorkflowRunStatus: status })
+		.where(inArray(workflowRunAttribute.workflowRunId, runIds));
 }
