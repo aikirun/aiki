@@ -28,6 +28,9 @@ interface ClaimFilter {
 	pools?: string[];
 }
 
+// How many more runs a claim looks at than it needs, to make up for the ones it skips cos other workers claimed them.
+const SPARE_CLAIM_CANDIDATES = 50;
+
 export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 	async createBatch(_context: DaemonContext, rows: NonEmptyArray<WorkflowRunOutboxRowInsert>): Promise<void> {
 		await db.insert(workflowRunOutbox).values(rows);
@@ -298,8 +301,31 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 			);
 	},
 
+	/**
+	 * Claims up to `limit` pending runs. A queue here is one workflow and pool.
+	 *
+	 * For example, a worker wants 3 runs, and two queues have pending runs, lowest rank first:
+	 *
+	 *   queue A: [a1, a2, a3]
+	 *   queue B: [b1, b2]
+	 *
+	 * 1. Put the runs in one line: every queue's first run, then every queue's second, and so on.
+	 *
+	 *   [a1, b1, a2, b2, a3]
+	 *
+	 * 2. Walk along the line and take the first 3, skipping any that another worker is claiming.
+	 *    If another worker is claiming a1, this one takes:
+	 *
+	 *   [b1, a2, b2]
+	 *
+	 * 3. Mark those as claimed.
+	 *
+	 * Several workers can build the same line, so it is longer than `limit`. That way a worker still
+	 * has enough runs left after skipping some.
+	 */
 	async claimPending(namespaceId: string, filters: ClaimFilter, limit: number) {
 		const pools = isNonEmptyArray(filters.pools) ? filters.pools : [null];
+		const candidateLimit = limit + SPARE_CLAIM_CANDIDATES;
 		const queues = filters.workflows.flatMap((workflow) => pools.map((pool) => ({ workflow, pool })));
 
 		// Shuffled, so that a worker with room for one run doesn't always claim from the same queue.
@@ -321,26 +347,51 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 				)
 				// Keep pool here. Without it, Postgres sorts every pending run when pool is null.
 				.orderBy(workflowRunOutbox.pool, workflowRunOutbox.rank, workflowRunOutbox.id)
-				.limit(limit);
+				.limit(candidateLimit);
 			return sql`
 				select id, row_number() over (order by rank, id) as turn, cast(${queueIndex} as integer) as queue_index
 				from ${lowestRankedEntries} as lowest_ranked_entry
 			`;
 		});
 
-		// Every queue's first run, then every queue's second, and so on.
 		// Grouped by id, so that a queue requested twice doesn't use up the limit.
-		const claimableEntryIds = db
-			.select({ id: sql<string>`id` })
+		const candidates = db
+			.select({
+				entryId: sql<string>`id`.as("entry_id"),
+				turn: sql`min(turn)`.as("turn"),
+				queueIndex: sql`min(queue_index)`.as("queue_index"),
+			})
 			.from(sql`(${sql.join(queueEntriesQueries, sql` union all `)}) as queue_entry`)
 			.groupBy(sql`id`)
 			.orderBy(sql`min(turn)`, sql`min(queue_index)`)
-			.limit(limit);
+			.limit(candidateLimit)
+			.as("candidate");
+
+		// Waiting for a locked run could deadlock, because workers go through the queues in different
+		// orders. It is also pointless: by the time the wait ends, the other worker has the run.
+		const claimableEntries = db
+			.$with("claimable_entry")
+			.as(
+				db
+					.select({ id: workflowRunOutbox.id })
+					.from(workflowRunOutbox)
+					.innerJoin(candidates, eq(candidates.entryId, workflowRunOutbox.id))
+					.where(eq(workflowRunOutbox.status, "pending"))
+					.orderBy(candidates.turn, candidates.queueIndex)
+					.limit(limit)
+					.for("update", { of: workflowRunOutbox, skipLocked: true })
+			);
 
 		return db
+			.with(claimableEntries)
 			.update(workflowRunOutbox)
 			.set({ status: "claimed", claimedAt: Date.now() as TimestampMs })
-			.where(and(eq(workflowRunOutbox.status, "pending"), inArray(workflowRunOutbox.id, claimableEntryIds)))
+			.where(
+				and(
+					eq(workflowRunOutbox.status, "pending"),
+					inArray(workflowRunOutbox.id, db.select({ id: claimableEntries.id }).from(claimableEntries))
+				)
+			)
 			.returning({ workflowRunId: workflowRunOutbox.workflowRunId });
 	},
 });

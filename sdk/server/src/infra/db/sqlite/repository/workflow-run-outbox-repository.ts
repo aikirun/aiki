@@ -240,6 +240,25 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 			);
 	},
 
+	/**
+	 * Claims up to `limit` pending runs. A queue here is one workflow and pool.
+	 *
+	 * For example, a worker wants 3 runs, and two queues have pending runs, lowest rank first:
+	 *
+	 *   queue A: [a1, a2, a3]
+	 *   queue B: [b1, b2]
+	 *
+	 * 1. Put the runs in one line: every queue's first run, then every queue's second, and so on.
+	 *
+	 *   [a1, b1, a2, b2, a3]
+	 *
+	 * 2. Take the first 3 and mark them as claimed.
+	 *
+	 *   [a1, b1, a2]
+	 *
+	 * Unlike Postgres, there is no need to skip runs that another worker is claiming. SQLite allows
+	 * one write at a time, so the next claim builds its line after this one has finished.
+	 */
 	async claimPending(namespaceId, filters, limit) {
 		const pools = isNonEmptyArray(filters.pools) ? filters.pools : [null];
 		const queues = filters.workflows.flatMap((workflow) => pools.map((pool) => ({ workflow, pool })));
@@ -269,7 +288,6 @@ export const createWorkflowRunOutboxRepository = (db: SqliteDb): WorkflowRunOutb
 			`;
 		});
 
-		// Every queue's first run, then every queue's second, and so on.
 		// Grouped by id, so that a queue requested twice doesn't use up the limit.
 		const claimableEntryIds = db
 			.select({ id: sql<string>`id` })

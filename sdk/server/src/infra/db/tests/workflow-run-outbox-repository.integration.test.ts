@@ -10,6 +10,7 @@ import { withFakeClock } from "../../../testing/clock";
 import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factory/infra/workflow-run-outbox";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../../../testing/harness";
+import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
 import { seedQueuedRun } from "../../../testing/seed/run";
 import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
 import type { Repositories } from "../types";
@@ -539,6 +540,58 @@ describe("claimPending", () => {
 				);
 			})
 		));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"a claim made while another is still open takes the next runs of each workflow",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const rowFactory = pendingWorkflowRunOutboxRowFactory.associations({
+						namespaceId: namespaceRequestContext.namespaceId,
+						workflowSource: "user",
+						workflowVersionId: "v1",
+						pool: null,
+					});
+					const nextInventoryRow = rowFactory.build({ workflowName: "sync-inventory", rank: 2 });
+					const nextLedgerRow = rowFactory.build({ workflowName: "reconcile-ledger", rank: 2 });
+					await primaryRepos.workflowRunOutbox.createBatch(context, [
+						rowFactory.build({ workflowName: "sync-inventory", rank: 1 }),
+						rowFactory.build({ workflowName: "reconcile-ledger", rank: 1 }),
+						nextInventoryRow,
+						nextLedgerRow,
+					]);
+					const claimTwoRuns = (repos: Pick<Repositories, "workflowRunOutbox">) =>
+						repos.workflowRunOutbox.claimPending(
+							namespaceRequestContext.namespaceId,
+							{
+								workflows: [
+									{ source: "user", name: "sync-inventory", versionId: "v1" },
+									{ source: "user", name: "reconcile-ledger", versionId: "v1" },
+								],
+							},
+							2
+						);
+
+					const primaryRunsClaimed = createBinaryLatch();
+					const commitPrimaryTx = createBinaryLatch();
+					const primaryClaimPromise = primaryRepos.transaction(async (txRepos) => {
+						await claimTwoRuns(txRepos);
+						primaryRunsClaimed.signal();
+						await commitPrimaryTx.wait();
+					});
+					await primaryRunsClaimed.wait();
+
+					// Awaited before the primary commits, so a claim that waits for the primary never returns.
+					const secondaryClaimedRows = await claimTwoRuns(secondaryRepos);
+					commitPrimaryTx.signal();
+					await primaryClaimPromise;
+
+					expect(secondaryClaimedRows.map((row) => row.workflowRunId).sort()).toEqual(
+						[nextInventoryRow.workflowRunId, nextLedgerRow.workflowRunId].sort()
+					);
+				})
+			)
+	);
 });
 
 describe("setNextPublishAttemptRank", () => {
