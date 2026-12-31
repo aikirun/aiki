@@ -19,12 +19,12 @@ export async function runConcurrentlyInSpans<Item, TContext extends Context>(
 	await runConcurrently(forkContextPerItem(context, items), ({ item, spanCtx }) => fn(item, spanCtx), {
 		...options,
 		signal: context.signal,
-		onError: (err, { item, spanCtx }) => {
+		onError: (err, { spanCtx }) => {
 			if (firstFailure === undefined) {
 				firstFailure = { err };
 				return;
 			}
-			spanCtx.logger.error("Concurrent call failed", { item, err });
+			spanCtx.logger.error("Concurrent call failed", { err });
 		},
 	});
 
