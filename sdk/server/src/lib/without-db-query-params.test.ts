@@ -7,6 +7,10 @@ import { withoutDbQueryParams } from "./without-db-query-params";
 const QUERY = 'insert into "workflow_run" ("id", "input") values ($1, $2)';
 const INPUT_PARAM = '{"email":"jane.doe@example.com"}';
 
+class RequestFailedError extends Error {
+	readonly status = 500;
+}
+
 describe("withoutDbQueryParams", () => {
 	test("logs a failed query without its params at every level", () => {
 		const loggedErrors: Error[] = [];
@@ -54,6 +58,54 @@ describe("withoutDbQueryParams", () => {
 		expect(logger.error.mock.calls).toEqual([
 			["Query failed", { err: expect.objectContaining({ message: `Failed query: ${QUERY}` }), "aiki.runId": "run-1" }],
 		]);
+	});
+
+	test("logs an error whose cause is a failed query without the query's params", () => {
+		const logger = { ...noopLogger, error: vi.fn() };
+		const driverError = new Error("connection terminated");
+		const queryError = new DrizzleQueryError(QUERY, ["run-1", INPUT_PARAM], driverError);
+		const lookupError = new Error("Lookup failed", { cause: queryError });
+		const requestError = new RequestFailedError("Request failed", { cause: lookupError });
+
+		withoutDbQueryParams(logger).error("Request error occurred", { err: requestError });
+
+		expect(logger.error.mock.calls).toEqual([
+			[
+				"Request error occurred",
+				{
+					err: expect.objectContaining({
+						message: "Request failed",
+						status: 500,
+						stack: requestError.stack,
+						cause: expect.objectContaining({
+							message: "Lookup failed",
+							stack: lookupError.stack,
+							cause: expect.objectContaining({ message: `Failed query: ${QUERY}`, cause: driverError }),
+						}),
+					}),
+				},
+			],
+		]);
+		expect(logger.error.mock.calls).toEqual([["Request error occurred", { err: expect.any(RequestFailedError) }]]);
+	});
+
+	test("leaves the error it was given unchanged when its cause is a failed query", () => {
+		const queryError = new DrizzleQueryError(QUERY, ["run-1", INPUT_PARAM]);
+		const requestError = new RequestFailedError("Request failed", { cause: queryError });
+
+		withoutDbQueryParams(noopLogger).error("Request error occurred", { err: requestError });
+
+		expect(requestError.cause).toBe(queryError);
+	});
+
+	test("logs an error whose cause chain loops back to itself", () => {
+		const logger = { ...noopLogger, error: vi.fn() };
+		const loopingError = new Error("Request failed");
+		loopingError.cause = loopingError;
+
+		withoutDbQueryParams(logger).error("Request error occurred", { err: loopingError });
+
+		expect(logger.error.mock.calls).toEqual([["Request error occurred", { err: loopingError }]]);
 	});
 
 	test("logs a failed query without its params through a child logger", () => {
