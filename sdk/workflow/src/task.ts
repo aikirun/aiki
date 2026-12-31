@@ -1,4 +1,5 @@
 import { delay } from "@aikirun/lib/async";
+import { asNonEmptyArray } from "@aikirun/lib/collection/array";
 import { getCompositeId } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import {
@@ -14,7 +15,7 @@ import type { Serializable, SerializableError } from "@aikirun/lib/serializable"
 import { createSerializableError } from "@aikirun/lib/serializable";
 import { type CreateCodec, isCreateEncryptingCodec } from "@aikirun/types/infra/codec";
 import { INTERNAL } from "@aikirun/types/symbols";
-import type { UnconsumedManifestEntries, WorkflowRunId } from "@aikirun/types/workflow/run";
+import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import {
 	ClientHasherMissingError,
 	NonDeterminismError,
@@ -36,6 +37,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { WorkflowRun } from "./run";
 import { composeCodecs, instantiateCodec, type OpaquePayloadCodec, resolveAppliedClientCodec } from "./run/codec";
+import { describeDivergence } from "./run/execution/replay/divergence";
 import type { TaskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { type TaskHandlerScope, taskHandlerScopeStorage } from "./run/execution/task-handler-scope";
 import { isRequestInvalid, type WorkflowRunHandle } from "./run/handle/workflow-run";
@@ -209,7 +211,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 				return this.getExistingTaskResult(run, executionTracker, input, existingTaskInfo);
 			}
 
-			await this.throwNonDeterminismError(run, inputHash, replayManifest.getUnconsumedEntries());
+			await this.throwNonDeterminismError(run, inputHash);
 		}
 
 		const attempts = 1;
@@ -525,21 +527,22 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 		throw new WorkflowRunFailedError(handle.run.id as WorkflowRunId, handle.run.attempts);
 	}
 
-	private async throwNonDeterminismError(
-		run: UnknownWorkflowRun,
-		inputHash: string,
-		unconsumedManifestEntries: UnconsumedManifestEntries
-	): Promise<never> {
+	private async throwNonDeterminismError(run: UnknownWorkflowRun, inputHash: string): Promise<never> {
 		const {
 			logger,
-			[INTERNAL]: { handle },
+			[INTERNAL]: { handle, replayManifest },
 		} = run;
+		const unconsumedEntries = asNonEmptyArray(replayManifest.getUnconsumedEntries());
 		logger.error("Replay divergence", {
 			"aiki.taskName": this.name,
 			"aiki.inputHash": inputHash,
-			"aiki.unconsumedManifestEntries": unconsumedManifestEntries,
+			"aiki.unconsumedManifestEntries": unconsumedEntries,
 		});
-		const err = new NonDeterminismError(handle.run.id as WorkflowRunId, handle.run.attempts, unconsumedManifestEntries);
+		const err = new NonDeterminismError(
+			handle.run.id as WorkflowRunId,
+			handle.run.attempts,
+			describeDivergence({ type: "task", name: this.name, inputHash }, unconsumedEntries)
+		);
 		await handle[INTERNAL].transitionStateOptimistic({
 			status: "failed",
 			cause: "self",

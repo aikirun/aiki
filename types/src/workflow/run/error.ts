@@ -1,4 +1,3 @@
-import type { UnconsumedManifestEntries } from "./replay-manifest";
 import type { WorkflowRunId, WorkflowRunStatus } from "./run";
 import type { TaskName } from "../task";
 import type { WorkflowName, WorkflowVersionId } from "../workflow";
@@ -70,13 +69,11 @@ export class NonDeterminismError extends Error {
 	public override readonly name = "NonDeterminismError";
 	public readonly id: WorkflowRunId;
 	public readonly attempts: number;
-	public readonly unconsumedManifestEntries: UnconsumedManifestEntries;
 
-	constructor(id: WorkflowRunId, attempts: number, unconsumedManifestEntries: UnconsumedManifestEntries) {
-		super(`Replay divergence for Workflow run ${id}`);
+	constructor(id: WorkflowRunId, attempts: number, divergence: string) {
+		super(`Replay divergence for workflow run ${id}: ${divergence}`);
 		this.id = id;
 		this.attempts = attempts;
-		this.unconsumedManifestEntries = unconsumedManifestEntries;
 	}
 }
 

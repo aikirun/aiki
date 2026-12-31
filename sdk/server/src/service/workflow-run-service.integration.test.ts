@@ -329,6 +329,43 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 				}),
 			]);
 		}));
+
+	test("returns a child's reference id only when the child was started with one", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const parent = await seedClaimedRun({ namespaceRequestContext: context, repos, publisher });
+
+			const { service } = createService(repos);
+			const childInput = { orderId: "order-9" };
+			const childRequest = {
+				name: parent.workflowName,
+				versionId: parent.workflowVersionId,
+				input: asOpaquePayload(childInput),
+				inputHash: { value: hashInput(childInput) },
+				clientHasherApplied: false,
+				clientCodecApplied: false,
+				definitionInputCodecApplied: false,
+			};
+			const referencedChildRunId = await service.createWorkflowRun(context, {
+				...childRequest,
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 },
+				options: { reference: { id: "user-42" } },
+			});
+			const unreferencedChildRunId = await service.createWorkflowRun(context, {
+				...childRequest,
+				parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 2 },
+			});
+
+			const parentRun = await service.getWorkflowRunById(context, parent.runId, undefined);
+
+			const childRunById = new Map(
+				Object.values(parentRun.childWorkflowRuns)
+					.flat()
+					.map((childRun) => [childRun.id, childRun])
+			);
+			expect(childRunById.size).toBe(2);
+			expect(childRunById.get(referencedChildRunId)).toEqual(expect.objectContaining({ referenceId: "user-42" }));
+			expect(childRunById.get(unreferencedChildRunId)).not.toHaveProperty("referenceId");
+		}));
 });
 
 describe("WorkflowRunService hasTerminated", () => {
