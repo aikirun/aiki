@@ -1,3 +1,4 @@
+import { asNonEmptyArray } from "@aikirun/lib/collection/array";
 import { getCompositeId } from "@aikirun/lib/id";
 import type { Logger } from "@aikirun/lib/logger";
 import {
@@ -18,6 +19,7 @@ import { INTERNAL } from "@aikirun/types/symbols";
 import { SchemaValidationError } from "@aikirun/types/validator";
 import type { WorkflowName, WorkflowVersionId } from "@aikirun/types/workflow";
 import type {
+	ReplayableCall,
 	ReplayManifest,
 	WorkflowRunAddress,
 	WorkflowRunId,
@@ -51,6 +53,7 @@ import {
 import type { EventsDefinition } from "./run/event/definition";
 import { createEventMulticasters, type EventMulticasters } from "./run/event/multicaster";
 import { isControlFlowError } from "./run/execution/control-flow-error";
+import { describeDivergence } from "./run/execution/replay/divergence";
 import { type ChildWorkflowRunHandle, childWorkflowRunHandle } from "./run/handle/child-workflow-run";
 import {
 	isRequestInvalid,
@@ -441,22 +444,31 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 		parentRunReplayManifest: ReplayManifest,
 		parentRunLogger: Logger
 	): Promise<never> {
-		const unconsumedManifestEntries = parentRunReplayManifest.getUnconsumedEntries();
+		const unconsumedEntries = asNonEmptyArray(parentRunReplayManifest.getUnconsumedEntries());
 
 		const logMeta: Record<string, unknown> = {
 			"aiki.workflowName": this.name,
 			"aiki.inputHash": inputHash,
-			"aiki.unconsumedManifestEntries": unconsumedManifestEntries,
+			"aiki.unconsumedManifestEntries": unconsumedEntries,
 		};
 		if (referenceId !== undefined) {
 			logMeta["aiki.referenceId"] = referenceId;
 		}
 		parentRunLogger.error("Replay divergence", logMeta);
 
+		const call: ReplayableCall = {
+			type: "child_workflow",
+			name: this.name,
+			versionId: this.versionId,
+			inputHash,
+		};
+		if (referenceId !== undefined) {
+			call.referenceId = referenceId;
+		}
 		const err = new NonDeterminismError(
 			parentRunHandle.run.id as WorkflowRunId,
 			parentRunHandle.run.attempts,
-			unconsumedManifestEntries
+			describeDivergence(call, unconsumedEntries)
 		);
 		await parentRunHandle[INTERNAL].transitionStateOptimistic({
 			status: "failed",

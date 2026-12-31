@@ -40,7 +40,7 @@ import { attributes } from "./attributes";
 import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
-import { createReplayManifest } from "./run/execution/replay-manifest";
+import { createReplayManifest } from "./run/execution/replay/manifest";
 import { taskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { workflowRunHandle } from "./run/handle/workflow-run";
 import { task } from "./task";
@@ -884,8 +884,7 @@ describe("workflow version execution", () => {
 			WorkflowRunFailedError: (id, attempts) => new WorkflowRunFailedError(id, attempts),
 			WorkflowRunRevisionConflictError: (id) => new WorkflowRunRevisionConflictError(id),
 			WorkflowRunStateUnknownError: (id) => new WorkflowRunStateUnknownError(id, new Error("fetch failed")),
-			NonDeterminismError: (id, attempts) =>
-				new NonDeterminismError(id, attempts, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
+			NonDeterminismError: (id, attempts) => new NonDeterminismError(id, attempts, "divergence"),
 			AttributesRejectedError: () =>
 				new AttributesRejectedError(
 					"child-workflow" as WorkflowName,
@@ -2964,15 +2963,22 @@ describe("creating a workflow run", () => {
 				const mismatchedAddress = getCompositeId({
 					name: childWorkflow.name,
 					versionId: childWorkflow.versionId,
-					referenceId: "different-input-hash",
+					referenceId: "aaaaaaaa8d04e7aa",
 				});
 				const parentRunRecord = runningWorkflowRunRecordFactory.build({
 					childWorkflowRuns: {
-						[mismatchedAddress]: [childWorkflowRunInfoFactory.build()],
+						[mismatchedAddress]: [
+							childWorkflowRunInfoFactory.build({
+								name: childWorkflow.name,
+								versionId: childWorkflow.versionId,
+								inputHash: "aaaaaaaa8d04e7aa",
+							}),
+						],
 					},
 				});
 				const parentRun = createTestWorkflowRun(client, parentRunRecord);
 
+				const message = `Replay divergence for workflow run ${parentRunRecord.id}: the code called child workflow "child-workflow" version "1.0.0" (reference "order-7"), but the next unused entries are child workflow "child-workflow" version "1.0.0" (input 8d04e7aa)`;
 				client.api.workflowRun.transitionStateV1.once(
 					{
 						type: "optimistic",
@@ -2980,7 +2986,7 @@ describe("creating a workflow run", () => {
 						state: {
 							status: "failed",
 							cause: "self",
-							error: expect.objectContaining({ name: "NonDeterminismError" }),
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
 						},
 						expectedRevision: parentRunRecord.revision,
 					},
@@ -2991,7 +2997,9 @@ describe("creating a workflow run", () => {
 					}
 				);
 
-				await expect(childWorkflow.startAsChild(parentRun, "payload")).rejects.toBeInstanceOf(NonDeterminismError);
+				await expect(
+					childWorkflow.with("reference.id", "order-7").startAsChild(parentRun, "payload")
+				).rejects.toBeInstanceOf(NonDeterminismError);
 			}));
 
 		test("throws WorkflowRunNotExecutableError when the parent is not executable", () =>

@@ -8,7 +8,7 @@ import type { WorkflowRunAddress } from "@aikirun/types/workflow/run";
 import type { TaskAddress } from "@aikirun/types/workflow/task";
 import { describe, expect, test } from "vitest";
 
-import { createReplayManifest } from "./replay-manifest";
+import { createReplayManifest } from "./manifest";
 
 const taskAddressA = "task-addr-a" as TaskAddress;
 const taskAddressB = "task-addr-b" as TaskAddress;
@@ -269,31 +269,55 @@ describe("createReplayManifest", () => {
 	});
 
 	describe("getUnconsumedEntries", () => {
-		test("lists all task, child run and sleep ids initially", () => {
+		test("lists the unconsumed entries of every kind, sorted by id", () => {
 			const manifest = createReplayManifest(
 				runningWorkflowRunRecordFactory.build({
 					tasks: {
 						[taskAddressA]: [
-							completedTaskInfoFactory.build({ id: "t1" }),
-							completedTaskInfoFactory.build({ id: "t2" }),
+							completedTaskInfoFactory.build({ id: "01", name: "charge", inputHash: "charge-hash" }),
+							completedTaskInfoFactory.build({ id: "05", name: "charge", inputHash: "charge-hash" }),
 						],
-						[taskAddressB]: [completedTaskInfoFactory.build({ id: "t3" })],
+						[taskAddressB]: [completedTaskInfoFactory.build({ id: "03", name: "email", inputHash: "email-hash" })],
 					},
 					childWorkflowRuns: {
-						[childRunAddressA]: [childWorkflowRunInfoFactory.build({ id: "c1" })],
+						[childRunAddressA]: [
+							childWorkflowRunInfoFactory.build({
+								id: "04",
+								name: "onboarding",
+								versionId: "1.0.0",
+								inputHash: "onboarding-hash",
+								referenceId: "user-42",
+							}),
+						],
+						[childRunAddressB]: [
+							childWorkflowRunInfoFactory.build({
+								id: "06",
+								name: "billing",
+								versionId: "2.0.0",
+								inputHash: "billing-hash",
+							}),
+						],
 					},
-					sleeps: {
-						"60000": [completedSleepFactory.build({ id: "s1", durationMs: 60_000 })],
-						"90000": [completedSleepFactory.build({ id: "s2", durationMs: 90_000 })],
-					},
+					sleeps: { "60000": [completedSleepFactory.build({ id: "02", durationMs: 60_000 })] },
 				})
 			);
 
-			expect(manifest.getUnconsumedEntries()).toEqual({
-				taskIds: ["t1", "t2", "t3"],
-				childWorkflowRunIds: ["c1"],
-				sleepIds: ["s1", "s2"],
-			});
+			manifest.consumeNextTask(taskAddressA);
+
+			expect(manifest.getUnconsumedEntries()).toEqual([
+				{ type: "sleep", id: "02", durationMs: 60_000 },
+				{ type: "task", id: "03", name: "email", inputHash: "email-hash" },
+				{
+					type: "child_workflow",
+					id: "04",
+					name: "onboarding",
+					versionId: "1.0.0",
+					inputHash: "onboarding-hash",
+					referenceId: "user-42",
+				},
+				{ type: "task", id: "05", name: "charge", inputHash: "charge-hash" },
+				{ type: "child_workflow", id: "06", name: "billing", versionId: "2.0.0", inputHash: "billing-hash" },
+			]);
 		});
 
 		test("omits consumed tasks across addresses", () => {
@@ -311,11 +335,10 @@ describe("createReplayManifest", () => {
 
 			manifest.consumeNextTask(taskAddressA);
 
-			expect(manifest.getUnconsumedEntries()).toEqual({
-				taskIds: ["t2", "t3"],
-				childWorkflowRunIds: [],
-				sleepIds: [],
-			});
+			expect(manifest.getUnconsumedEntries()).toEqual([
+				expect.objectContaining({ type: "task", id: "t2" }),
+				expect.objectContaining({ type: "task", id: "t3" }),
+			]);
 		});
 
 		test("omits consumed child runs", () => {
@@ -332,11 +355,7 @@ describe("createReplayManifest", () => {
 
 			manifest.consumeNextChildWorkflowRun(childRunAddressA);
 
-			expect(manifest.getUnconsumedEntries()).toEqual({
-				taskIds: [],
-				childWorkflowRunIds: ["c2"],
-				sleepIds: [],
-			});
+			expect(manifest.getUnconsumedEntries()).toEqual([expect.objectContaining({ type: "child_workflow", id: "c2" })]);
 		});
 
 		test("omits consumed sleeps", () => {
@@ -353,11 +372,7 @@ describe("createReplayManifest", () => {
 
 			manifest.consumeNextSleep(60_000);
 
-			expect(manifest.getUnconsumedEntries()).toEqual({
-				taskIds: [],
-				childWorkflowRunIds: [],
-				sleepIds: ["s2"],
-			});
+			expect(manifest.getUnconsumedEntries()).toEqual([expect.objectContaining({ type: "sleep", id: "s2" })]);
 		});
 
 		test("is empty after full consumption", () => {
@@ -375,11 +390,7 @@ describe("createReplayManifest", () => {
 			manifest.consumeNextChildWorkflowRun(childRunAddressA);
 			manifest.consumeNextSleep(60_000);
 
-			expect(manifest.getUnconsumedEntries()).toEqual({
-				taskIds: [],
-				childWorkflowRunIds: [],
-				sleepIds: [],
-			});
+			expect(manifest.getUnconsumedEntries()).toEqual([]);
 		});
 	});
 });

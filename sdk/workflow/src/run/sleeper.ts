@@ -1,16 +1,13 @@
+import { asNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { DurationObject } from "@aikirun/lib/duration";
 import { toMilliseconds } from "@aikirun/lib/duration";
 import type { Logger } from "@aikirun/lib/logger";
 import { createSerializableError } from "@aikirun/lib/serializable";
 import { INTERNAL } from "@aikirun/types/symbols";
-import type {
-	ReplayManifest,
-	SleepResult,
-	UnconsumedManifestEntries,
-	WorkflowRunId,
-} from "@aikirun/types/workflow/run";
+import type { ReplayManifest, SleepResult, WorkflowRunId } from "@aikirun/types/workflow/run";
 import { NonDeterminismError, WorkflowRunFailedError, WorkflowRunSuspendedError } from "@aikirun/types/workflow/run";
 
+import { describeDivergence } from "./execution/replay/divergence";
 import type { WorkflowRunHandle } from "./handle/workflow-run";
 
 const MAX_SLEEP_YEARS = 10;
@@ -38,7 +35,7 @@ export function createSleeper(
 			if (replayManifest.hasUnconsumedEntries()) {
 				const existingSleep = replayManifest.consumeNextSleep(durationMs);
 				if (!existingSleep) {
-					return throwNonDeterminismError(handle, durationMs, replayManifest.getUnconsumedEntries(), logger);
+					return throwNonDeterminismError(handle, durationMs, replayManifest, logger);
 				}
 
 				if (existingSleep.status === "sleeping") {
@@ -77,14 +74,19 @@ export function createSleeper(
 async function throwNonDeterminismError(
 	handle: WorkflowRunHandle<unknown, unknown>,
 	durationMs: number,
-	unconsumedManifestEntries: UnconsumedManifestEntries,
+	replayManifest: ReplayManifest,
 	logger: Logger
 ): Promise<never> {
+	const unconsumedEntries = asNonEmptyArray(replayManifest.getUnconsumedEntries());
 	logger.error("Replay divergence", {
 		"aiki.sleepDurationMs": durationMs,
-		"aiki.unconsumedManifestEntries": unconsumedManifestEntries,
+		"aiki.unconsumedManifestEntries": unconsumedEntries,
 	});
-	const err = new NonDeterminismError(handle.run.id as WorkflowRunId, handle.run.attempts, unconsumedManifestEntries);
+	const err = new NonDeterminismError(
+		handle.run.id as WorkflowRunId,
+		handle.run.attempts,
+		describeDivergence({ type: "sleep", durationMs }, unconsumedEntries)
+	);
 	await handle[INTERNAL].transitionStateOptimistic({
 		status: "failed",
 		cause: "self",

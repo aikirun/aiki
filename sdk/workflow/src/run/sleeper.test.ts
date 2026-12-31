@@ -14,7 +14,7 @@ import {
 } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
-import { createReplayManifest } from "./execution/replay-manifest";
+import { createReplayManifest } from "./execution/replay/manifest";
 import { workflowRunHandle } from "./handle/workflow-run";
 import { createSleeper } from "./sleeper";
 
@@ -100,11 +100,16 @@ describe("createSleeper", () => {
 				});
 				const sleep = createTestSleeper(client, record);
 
+				const message = `Replay divergence for workflow run ${record.id}: the code called sleep 1m 30s, but the next unused entries are sleep 1m`;
 				client.api.workflowRun.transitionStateV1.once(
 					{
 						type: "optimistic",
 						id: record.id,
-						state: expect.objectContaining({ status: "failed", cause: "self" }),
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
 						expectedRevision: record.revision,
 					},
 					{ revision: record.revision, state: record.state, attempts: record.attempts }
@@ -112,7 +117,7 @@ describe("createSleeper", () => {
 
 				await expect(sleep({ seconds: 90 })).rejects.toMatchObject({
 					name: "NonDeterminismError",
-					unconsumedManifestEntries: { taskIds: [], childWorkflowRunIds: [], sleepIds: ["sleep-4"] },
+					message,
 				});
 			}));
 

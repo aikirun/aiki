@@ -771,6 +771,9 @@ function buildChildWorkflowRunsByAddress(childRuns: ChildRunWithWorkflow[]): Rec
 			parentWorkflowRunRevision: childRun.parentWorkflowRunRevision,
 			parentWorkflowRunSequence: childRun.parentWorkflowRunSequence,
 		};
+		if (childRun.referenceId !== null) {
+			childRunInfo.referenceId = childRun.referenceId;
+		}
 
 		const addressChildRuns = childRunsByAddress[childRunAddress];
 		if (addressChildRuns) {

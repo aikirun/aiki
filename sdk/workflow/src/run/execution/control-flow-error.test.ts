@@ -29,7 +29,7 @@ describe("isControlFlowError", () => {
 		WorkflowRunRevisionConflictError: new WorkflowRunRevisionConflictError(runId),
 		WorkflowRunFailedError: new WorkflowRunFailedError(runId, 1),
 		WorkflowRunNotExecutableError: new WorkflowRunNotExecutableError(runId, "paused"),
-		NonDeterminismError: new NonDeterminismError(runId, 1, { taskIds: [], childWorkflowRunIds: [], sleepIds: [] }),
+		NonDeterminismError: new NonDeterminismError(runId, 1, "divergence"),
 		AttributesRejectedError: new AttributesRejectedError(
 			"child-workflow" as WorkflowName,
 			"1.0.0" as WorkflowVersionId,

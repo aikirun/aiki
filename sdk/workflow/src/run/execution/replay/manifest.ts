@@ -4,7 +4,7 @@ import type {
 	ChildWorkflowRunInfo,
 	ReplayManifest,
 	Sleep,
-	UnconsumedManifestEntries,
+	UnconsumedManifestEntry,
 	WorkflowRunAddress,
 	WorkflowRunRecord,
 } from "@aikirun/types/workflow/run";
@@ -85,17 +85,16 @@ export function createReplayManifest(
 			return consumedEntries < totalEntries;
 		},
 
-		getUnconsumedEntries(): UnconsumedManifestEntries {
-			const taskIds: string[] = [];
-			const childWorkflowRunIds: string[] = [];
-			const sleepIds: string[] = [];
+		getUnconsumedEntries(): UnconsumedManifestEntry[] {
+			const entries: UnconsumedManifestEntry[] = [];
 
 			for (const [address, taskCount] of Object.entries(taskCountByAddress)) {
 				const tasksForAddress = tasks[address]!;
 				const nextIndex = nextTaskIndexByAddress[address] ?? 0;
 
 				for (let i = nextIndex; i < taskCount; i++) {
-					taskIds.push(tasksForAddress[i]!.id);
+					const { id, name, inputHash } = tasksForAddress[i]!;
+					entries.push({ type: "task", id, name, inputHash });
 				}
 			}
 
@@ -104,7 +103,12 @@ export function createReplayManifest(
 				const nextIndex = nextChildWorkflowRunIndexByAddress[address] ?? 0;
 
 				for (let i = nextIndex; i < childWorkflowRunCount; i++) {
-					childWorkflowRunIds.push(childWorkflowRunsForAddress[i]!.id);
+					const { id, name, versionId, inputHash, referenceId } = childWorkflowRunsForAddress[i]!;
+					const entry: UnconsumedManifestEntry = { type: "child_workflow", id, name, versionId, inputHash };
+					if (referenceId !== undefined) {
+						entry.referenceId = referenceId;
+					}
+					entries.push(entry);
 				}
 			}
 
@@ -113,11 +117,16 @@ export function createReplayManifest(
 				const nextIndex = nextSleepIndexByDuration[durationMs] ?? 0;
 
 				for (let i = nextIndex; i < sleepCount; i++) {
-					sleepIds.push(sleepsForDuration[i]!.id);
+					const sleep = sleepsForDuration[i]!;
+					entries.push({ type: "sleep", id: sleep.id, durationMs: sleep.durationMs });
 				}
 			}
 
-			return { taskIds, childWorkflowRunIds, sleepIds };
+			// TODO:
+			// Entry ids are ULIDs, which sort by the time they were minted.
+			// But if 2 ids were minted in the same millisecond, it's not guaranteed to sort in
+			// the order the code made the calls. Explore sorting by revision+sequence.
+			return entries.sort((a, b) => (a.id < b.id ? -1 : 1));
 		},
 	};
 }
