@@ -40,7 +40,7 @@ export function createTaskCallOrderTracker(initialOrdinal?: number): ClaimTaskCa
 	let previousSlot: TurnSlot | undefined;
 
 	return function claimTaskCallOrder(): TaskCallOrderTicket {
-		const prev = previousSlot;
+		const prev = previousSlot?.released ? undefined : previousSlot;
 
 		let ordinal: number | undefined;
 		let released = false;
