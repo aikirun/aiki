@@ -22,7 +22,7 @@ import { StatusStrip } from "../components/run-detail/StatusStrip";
 import { TimelineTab } from "../components/run-detail/TimelineTab";
 import { buildTimelineLookups } from "../components/run-detail/timeline-lookups";
 import { edge, TASK_STATUS_COLORS, tint, WORKFLOW_RUN_STATUS_COLORS } from "../constants/status-colors";
-import { WORKFLOW_STATUS_CONFIG } from "../constants/workflow-status";
+import { STALLED_REASON_DESCRIPTIONS, WORKFLOW_STATUS_CONFIG } from "../constants/workflow-status";
 import { getPreviousHistoryEntry } from "../hooks/previous-history-entry";
 
 // A queued or running run changes every few seconds. A waiting run changes only when something outside it
@@ -478,6 +478,15 @@ export function RunDetail() {
 						link={undefined}
 					>
 						Cancelled: <span style={{ color: "var(--t2)" }}>{currentRun.state.explanation}</span>
+					</StatusStrip>
+				)}
+				{currentRun.state.status === "stalled" && (
+					<StatusStrip
+						color={WORKFLOW_RUN_STATUS_COLORS.stalled}
+						glyph={WORKFLOW_STATUS_CONFIG.stalled.glyph}
+						link={undefined}
+					>
+						Stalled: <span style={{ color: "var(--t2)" }}>{STALLED_REASON_DESCRIPTIONS[currentRun.state.reason]}</span>
 					</StatusStrip>
 				)}
 

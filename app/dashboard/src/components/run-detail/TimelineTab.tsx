@@ -544,7 +544,11 @@ function RunStateLabel({
 	const color = WORKFLOW_RUN_STATUS_COLORS[status] ?? "var(--t3)";
 
 	let reason: string | undefined;
-	if (transition.state.status === "scheduled" || transition.state.status === "queued") {
+	if (
+		transition.state.status === "scheduled" ||
+		transition.state.status === "queued" ||
+		transition.state.status === "stalled"
+	) {
 		reason = transition.state.reason;
 	}
 

@@ -245,8 +245,12 @@ export interface WorkflowRunStateAwaitingChildWorkflow extends WorkflowRunStateB
 	timeoutAt?: number;
 }
 
+export const WORKFLOW_RUN_STALLED_REASONS = ["aged_out"] as const;
+export type WorkflowRunStalledReason = (typeof WORKFLOW_RUN_STALLED_REASONS)[number];
+
 export interface WorkflowRunStateStalled extends WorkflowRunStateBase {
 	status: "stalled";
+	reason: WorkflowRunStalledReason;
 }
 
 export interface WorkflowRunStateCancelled extends WorkflowRunStateBase {

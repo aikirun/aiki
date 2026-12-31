@@ -36,7 +36,7 @@ export async function stallRunsInTx(
 			type: "workflow_run",
 			attempt: run.attempts,
 			revision: run.revision,
-			state: { status: "stalled" } satisfies WorkflowRunStateStalled,
+			state: { status: "stalled", reason: "aged_out" } satisfies WorkflowRunStateStalled,
 		});
 		stalledRunStateTransitionUpdates.push({
 			filter: { namespaceId: run.namespaceId as NamespaceId, id: run.id },

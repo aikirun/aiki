@@ -104,6 +104,7 @@ export const workflowRunStateAwaitingChildWorkflowSchema = type({
 
 export const workflowRunStateStalledSchema = type({
 	status: "'stalled'",
+	reason: "'aged_out'",
 });
 
 export const workflowRunStateCancelledSchema = type({

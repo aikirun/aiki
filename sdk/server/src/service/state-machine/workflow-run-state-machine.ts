@@ -58,7 +58,7 @@ const workflowRunStateTransitionValidator: Record<
 		paused: true,
 		cancelled: true,
 		failed: true,
-		stalled: true,
+		stalled: { reason: "aged_out" },
 	},
 	running: {
 		running: true,

@@ -8,6 +8,7 @@ import {
 	type TimedWorkflowRunStatus,
 	WORKFLOW_RUN_QUEUED_REASON,
 	WORKFLOW_RUN_SCHEDULED_REASONS,
+	WORKFLOW_RUN_STALLED_REASONS,
 	WORKFLOW_RUN_STATUSES,
 	type WorkflowRunId,
 	type WorkflowRunState,
@@ -32,7 +33,7 @@ describe("assertIsValidWorkflowRunStateTransition", () => {
 		Partial<Record<WorkflowRunStatus, { reasons?: NonEmptyArray<string> }>>
 	> = {
 		scheduled: { paused: {}, cancelled: {} },
-		queued: { running: {}, paused: {}, cancelled: {}, failed: {}, stalled: {} },
+		queued: { running: {}, paused: {}, cancelled: {}, failed: {}, stalled: { reasons: ["aged_out"] } },
 		running: {
 			running: {},
 			paused: {},
@@ -60,6 +61,7 @@ describe("assertIsValidWorkflowRunStateTransition", () => {
 	const reasonsByDestination = {
 		scheduled: WORKFLOW_RUN_SCHEDULED_REASONS,
 		queued: WORKFLOW_RUN_QUEUED_REASON,
+		stalled: WORKFLOW_RUN_STALLED_REASONS,
 	} satisfies Record<Extract<WorkflowRunState, { reason: string }>["status"], readonly string[]>;
 
 	const possibleReasons = Array.from(new Set(Object.values(reasonsByDestination).flat()));
@@ -232,7 +234,7 @@ describe("convertDurationToTimestamp", () => {
 	Object.entries({
 		running: { status: "running" },
 		paused: { status: "paused" },
-		stalled: { status: "stalled" },
+		stalled: { status: "stalled", reason: "aged_out" },
 		cancelled: { status: "cancelled" },
 		failed: { status: "failed", cause: "self", error: { name: "Error", message: "boom" } },
 	} satisfies {
