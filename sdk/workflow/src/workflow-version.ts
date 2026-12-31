@@ -448,16 +448,6 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 	): Promise<never> {
 		const unconsumedEntries = asNonEmptyArray(parentRunReplayManifest.getUnconsumedEntries());
 
-		const logMeta: Record<string, unknown> = {
-			"aiki.workflowName": this.name,
-			"aiki.inputHash": inputHash,
-			"aiki.unconsumedManifestEntries": unconsumedEntries,
-		};
-		if (referenceId !== undefined) {
-			logMeta["aiki.referenceId"] = referenceId;
-		}
-		parentRunLogger.error("Replay divergence", logMeta);
-
 		const call: ReplayableCall = {
 			type: "child_workflow",
 			name: this.name,
@@ -472,6 +462,16 @@ export class WorkflowVersionImpl<Input, Output, Context, TEvents extends EventsD
 			parentRunHandle.run.attempts,
 			describeDivergence(call, unconsumedEntries)
 		);
+
+		const logMeta: Record<string, unknown> = {
+			"aiki.workflowName": this.name,
+			"aiki.inputHash": inputHash,
+			err,
+		};
+		if (referenceId !== undefined) {
+			logMeta["aiki.referenceId"] = referenceId;
+		}
+		parentRunLogger.error("Replay divergence", logMeta);
 		await parentRunHandle[INTERNAL].transitionStateOptimistic({
 			status: "failed",
 			cause: "self",

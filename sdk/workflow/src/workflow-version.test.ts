@@ -3034,6 +3034,69 @@ describe("creating a workflow run", () => {
 				).rejects.toBeInstanceOf(NonDeterminismError);
 			}));
 
+		test("logs the same divergence error the parent saves", () =>
+			withFakeClient(async (client) => {
+				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {
+					async handler(_run, payload: string) {
+						return payload;
+					},
+				});
+
+				const mismatchedAddress = getCompositeId({
+					name: childWorkflow.name,
+					versionId: childWorkflow.versionId,
+					referenceId: "aaaaaaaa8d04e7aa",
+				});
+				const parentRunRecord = runningWorkflowRunRecordFactory.build({
+					childWorkflowRuns: {
+						[mismatchedAddress]: [
+							childWorkflowRunInfoFactory.build({
+								name: childWorkflow.name,
+								versionId: childWorkflow.versionId,
+								inputHash: "aaaaaaaa8d04e7aa",
+							}),
+						],
+					},
+				});
+				const parentRun = createTestWorkflowRun(client, parentRunRecord);
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				const message = `Replay divergence for workflow run ${parentRunRecord.id}: the code called child workflow "child-workflow" version "1.0.0" (reference "order-7"), but the next unused entries are child workflow "child-workflow" version "1.0.0" (input 8d04e7aa)`;
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: parentRunRecord.id,
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+						expectedRevision: parentRunRecord.revision,
+					},
+					{
+						revision: parentRunRecord.revision,
+						state: { status: "failed", cause: "self", error: { name: "NonDeterminismError", message: "divergence" } },
+						attempts: parentRunRecord.attempts,
+					}
+				);
+
+				await expect(
+					childWorkflow.with("reference.id", "order-7").startAsChild(parentRun, "payload")
+				).rejects.toBeInstanceOf(NonDeterminismError);
+
+				expect(errorLog.mock.calls).toEqual([
+					[
+						"Replay divergence",
+						{
+							"aiki.workflowName": "child-workflow",
+							"aiki.inputHash": hashInput("payload"),
+							err: expect.objectContaining({ name: "NonDeterminismError", message }),
+							"aiki.referenceId": "order-7",
+						},
+					],
+				]);
+			}));
+
 		test("throws WorkflowRunNotExecutableError when the parent is not executable", () =>
 			withFakeClient(async (client) => {
 				const childWorkflow = workflow({ name: "child-workflow" }).v("1.0.0", {

@@ -78,15 +78,15 @@ async function throwNonDeterminismError(
 	logger: Logger
 ): Promise<never> {
 	const unconsumedEntries = asNonEmptyArray(replayManifest.getUnconsumedEntries());
-	logger.error("Replay divergence", {
-		"aiki.sleepDurationMs": durationMs,
-		"aiki.unconsumedManifestEntries": unconsumedEntries,
-	});
 	const err = new NonDeterminismError(
 		handle.run.id as WorkflowRunId,
 		handle.run.attempts,
 		describeDivergence({ type: "sleep", durationMs }, unconsumedEntries)
 	);
+	logger.error("Replay divergence", {
+		"aiki.sleepDurationMs": durationMs,
+		err,
+	});
 	await handle[INTERNAL].transitionStateOptimistic({
 		status: "failed",
 		cause: "self",

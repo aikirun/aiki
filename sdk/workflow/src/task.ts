@@ -533,16 +533,16 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			[INTERNAL]: { handle, replayManifest },
 		} = run;
 		const unconsumedEntries = asNonEmptyArray(replayManifest.getUnconsumedEntries());
-		logger.error("Replay divergence", {
-			"aiki.taskName": this.name,
-			"aiki.inputHash": inputHash,
-			"aiki.unconsumedManifestEntries": unconsumedEntries,
-		});
 		const err = new NonDeterminismError(
 			handle.run.id as WorkflowRunId,
 			handle.run.attempts,
 			describeDivergence({ type: "task", name: this.name, inputHash }, unconsumedEntries)
 		);
+		logger.error("Replay divergence", {
+			"aiki.taskName": this.name,
+			"aiki.inputHash": inputHash,
+			err,
+		});
 		await handle[INTERNAL].transitionStateOptimistic({
 			status: "failed",
 			cause: "self",

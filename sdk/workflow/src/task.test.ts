@@ -42,7 +42,7 @@ import {
 	type TaskName,
 } from "@aikirun/types/workflow/task";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
-import { describe, expect, expectTypeOf, test } from "vitest";
+import { describe, expect, expectTypeOf, test, vi } from "vitest";
 
 import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
@@ -2450,6 +2450,52 @@ describe("task", () => {
 				);
 
 				await expect(chargeCard.start(run, { cardId: "card-1" })).rejects.toBeInstanceOf(NonDeterminismError);
+			}));
+
+		test("logs the same divergence error the run saves", () =>
+			withFakeClient(async (client) => {
+				const chargeCard = task<{ cardId: string }, string>({
+					name: "charge-card",
+					handler: async () => "charged",
+				});
+
+				const runRecord = runningWorkflowRunRecordFactory.build({
+					tasks: {
+						"charge-card:aaaaaaaa8d04e7aa": [
+							completedTaskInfoFactory.build({ name: "charge-card", inputHash: "aaaaaaaa8d04e7aa" }),
+						],
+					},
+				});
+				const run = createTestWorkflowRun(client, runRecord);
+				const errorLog = vi.spyOn(client.logger, "error");
+
+				const message = `Replay divergence for workflow run ${runRecord.id}: the code called task "charge-card" (input 517b8361), but the next unused entries are task "charge-card" (input 8d04e7aa)`;
+				client.api.workflowRun.transitionStateV1.once(
+					{
+						type: "optimistic",
+						id: runRecord.id,
+						state: {
+							status: "failed",
+							cause: "self",
+							error: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+						expectedRevision: runRecord.revision,
+					},
+					{ revision: runRecord.revision, state: runRecord.state, attempts: runRecord.attempts }
+				);
+
+				await expect(chargeCard.start(run, { cardId: "card-1" })).rejects.toBeInstanceOf(NonDeterminismError);
+
+				expect(errorLog.mock.calls).toEqual([
+					[
+						"Replay divergence",
+						{
+							"aiki.taskName": "charge-card",
+							"aiki.inputHash": hashInput({ cardId: "card-1" }),
+							err: expect.objectContaining({ name: "NonDeterminismError", message }),
+						},
+					],
+				]);
 			}));
 
 		for (const status of WORKFLOW_RUN_STATUSES) {
