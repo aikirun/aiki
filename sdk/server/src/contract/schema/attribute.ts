@@ -31,7 +31,9 @@ export const attributeActivateEntriesSchema = type({ name: attributeNameSchema, 
 		});
 	});
 
-export const attributeEntriesSchema = type({ name: "string", "value?": "unknown" }).array();
+export const attributeEntrySchema = type({ name: "string", "value?": "unknown" });
+
+export const attributeEntriesSchema = attributeEntrySchema.array();
 
 export const attributeNamesSchema = type("string").array().atMostLength(MAX_ATTRIBUTES_PER_REQUEST);
 

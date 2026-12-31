@@ -33,6 +33,7 @@ import { namespaceRequestContextFactory } from "../testing/data-factory/middlewa
 import { createServiceHarness, withRepos } from "../testing/harness";
 import { seedActiveAttribute, seedInactiveAttribute } from "../testing/seed/attribute";
 import { seedClaimedRun, seedCompletedRun, seedScheduledRun } from "../testing/seed/run";
+import { seedActiveSchedule, seedRunFromSchedule } from "../testing/seed/schedule";
 import { seedCompletedTask, seedRunningTask } from "../testing/seed/task";
 
 const withHarness = createServiceHarness();
@@ -1310,15 +1311,66 @@ describe("WorkflowRunService listWorkflowRuns", () => {
 				})
 			).toEqual({ runs: [] });
 		}));
+
+	test("lists only the runs of the given schedule", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			const { schedule } = await seedActiveSchedule(deps);
+			const { runId } = await seedRunFromSchedule(deps, { schedule });
+			await seedScheduledRun(deps);
+
+			expect(await service.listWorkflowRuns(context, { filters: { scheduleId: schedule.id } })).toEqual({
+				runs: [expect.objectContaining({ id: runId })],
+			});
+		}));
+
+	test("lists the run with the given id, and none for an id that does not exist", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			const { runId } = await seedScheduledRun(deps);
+			await seedScheduledRun(deps);
+			const absentRunId = ulid();
+
+			expect(await service.listWorkflowRuns(context, { filters: { id: runId } })).toEqual({
+				runs: [
+					{
+						id: runId,
+						name: "ship-orders",
+						versionId: "v2",
+						createdAt: expect.any(Number),
+						status: "scheduled",
+						referenceId: undefined,
+					},
+				],
+			});
+			expect(await service.listWorkflowRuns(context, { filters: { id: absentRunId } })).toEqual({ runs: [] });
+		}));
+
+	test("lists the workflow's run with the given reference id, and none for a reference id it does not have", () =>
+		withHarness(async ({ context, repos }) => {
+			const { service } = createService(repos);
+			const deps = { namespaceRequestContext: context, repos };
+			const { runId } = await seedScheduledRun(deps, { options: { reference: { id: "order-7" } } });
+			await seedScheduledRun(deps);
+			const workflow = { name: "ship-orders", source: "user" as const, versionId: "v2" };
+
+			expect(
+				await service.listWorkflowRuns(context, { filters: { workflow: { ...workflow, referenceId: "order-7" } } })
+			).toEqual({ runs: [expect.objectContaining({ id: runId, referenceId: "order-7" })] });
+			expect(
+				await service.listWorkflowRuns(context, { filters: { workflow: { ...workflow, referenceId: "order-8" } } })
+			).toEqual({ runs: [] });
+		}));
 });
 
-describe("WorkflowRunService listWorkflowRuns attributes", () => {
-	test("lists only the runs that match every attribute, newest first", () =>
+describe("WorkflowRunService listWorkflowRuns by attribute", () => {
+	test("lists only the runs that have the attribute with the given value, newest first", () =>
 		withHarness(async ({ context, repos }) => {
 			const { service } = createService(repos);
 			const deps = { namespaceRequestContext: context, repos };
 			await seedActiveAttribute(deps, { name: "customer", type: "string" });
-			await seedActiveAttribute(deps, { name: "region", type: "string" });
 			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
 			const base = Date.now();
 			const seedRunAt = async (timestampMs: number, attributes: AttributeEntry[]) => {
@@ -1327,75 +1379,44 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 				return runId;
 			};
 			const customer = { name: "customer", value: "abc" };
-			const region = { name: "region", value: "eu" };
-			const reviewed = { name: "reviewed", value: true };
-			const olderMatchingRunId = await seedRunAt(base, [customer, region, reviewed]);
-			const newerMatchingRunId = await seedRunAt(base + 1, [customer, region, reviewed]);
-			const unreviewedRunId = await seedRunAt(base + 2, [customer, region, { name: "reviewed", value: false }]);
-			const regionlessRunId = await seedRunAt(base + 3, [customer, reviewed]);
-			await seedRunAt(base + 4, [{ name: "customer", value: "xyz" }, region, reviewed]);
+			const olderRunId = await seedRunAt(base, [customer, { name: "reviewed", value: true }]);
+			const newerRunId = await seedRunAt(base + 1, [customer, { name: "reviewed", value: false }]);
+			await seedRunAt(base + 2, [{ name: "customer", value: "xyz" }]);
 			await seedScheduledRun(deps);
 
-			expect(await service.listWorkflowRuns(context, { filters: { attributes: [customer] } })).toEqual({
-				runs: [
-					expect.objectContaining({ id: regionlessRunId }),
-					expect.objectContaining({ id: unreviewedRunId }),
-					expect.objectContaining({ id: newerMatchingRunId }),
-					expect.objectContaining({ id: olderMatchingRunId }),
-				],
+			expect(await service.listWorkflowRuns(context, { filters: { attribute: customer } })).toEqual({
+				runs: [expect.objectContaining({ id: newerRunId }), expect.objectContaining({ id: olderRunId })],
 			});
 			expect(
-				await service.listWorkflowRuns(context, { filters: { attributes: [reviewed, customer, region] } })
-			).toEqual({
-				runs: [
-					expect.objectContaining({ id: newerMatchingRunId }),
-					expect.objectContaining({ id: olderMatchingRunId }),
-				],
-			});
-			expect(
-				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "reviewed", value: false }] } })
-			).toEqual({ runs: [expect.objectContaining({ id: unreviewedRunId })] });
+				await service.listWorkflowRuns(context, { filters: { attribute: { name: "reviewed", value: false } } })
+			).toEqual({ runs: [expect.objectContaining({ id: newerRunId })] });
 		}));
 
-	test("combines attributes with the status and workflow filters", () =>
+	test("combines the attribute with a status", () =>
 		withHarness(async ({ context, publisher, repos }) => {
 			const { service } = createService(repos);
 			const deps = { namespaceRequestContext: context, repos };
 			await seedActiveAttribute(deps, { name: "customer", type: "string" });
-			const attributes = [{ name: "customer", value: "abc" }];
+			const attribute = { name: "customer", value: "abc" };
 			const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
 			const { runId: completedRunId } = await seedCompletedRun({ ...deps, publisher });
-			await workflowRunAttributeService.setAttributes(context, { id: completedRunId, attributes });
+			await workflowRunAttributeService.setAttributes(context, { id: completedRunId, attributes: [attribute] });
 			await seedCompletedRun({ ...deps, publisher });
 			const { runId: scheduledRunId } = await seedScheduledRun(deps);
-			await workflowRunAttributeService.setAttributes(context, { id: scheduledRunId, attributes });
-			const input = { orderId: "order-1" };
-			const checkoutRequest = {
-				name: "checkout",
-				versionId: "v1",
-				input: asOpaquePayload(input),
-				inputHash: { value: hashInput(input) },
-				clientHasherApplied: false,
-				clientCodecApplied: false,
-				definitionInputCodecApplied: false,
-			};
-			const checkoutRunId = await service.createWorkflowRun(context, { ...checkoutRequest, attributes });
-			await service.createWorkflowRun(context, checkoutRequest);
+			await workflowRunAttributeService.setAttributes(context, { id: scheduledRunId, attributes: [attribute] });
 
-			expect(await service.listWorkflowRuns(context, { filters: { attributes, status: "completed" } })).toEqual({
+			expect(await service.listWorkflowRuns(context, { filters: { attribute, status: "completed" } })).toEqual({
 				runs: [expect.objectContaining({ id: completedRunId })],
 			});
-			expect(
-				await service.listWorkflowRuns(context, {
-					filters: { attributes, workflow: { name: "checkout", source: "user", versionId: "v1" } },
-				})
-			).toEqual({ runs: [expect.objectContaining({ id: checkoutRunId })] });
+			expect(await service.listWorkflowRuns(context, { filters: { attribute, status: "failed" } })).toEqual({
+				runs: [],
+			});
 		}));
 
 	test("does not list a run of another namespace that has the same attribute and value", () =>
 		withHarness(async ({ context, repos }) => {
 			const { service } = createService(repos);
-			const attributes = [{ name: "customer", value: "abc" }];
+			const attribute = { name: "customer", value: "abc" };
 			const runIds: string[] = [];
 			for (const namespaceRequestContext of [context, namespaceRequestContextFactory.build()]) {
 				const deps = { namespaceRequestContext, repos };
@@ -1403,12 +1424,12 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 				const { runId } = await seedScheduledRun(deps);
 				await createWorkflowRunAttributeService({ repos }).setAttributes(namespaceRequestContext, {
 					id: runId,
-					attributes,
+					attributes: [attribute],
 				});
 				runIds.push(runId);
 			}
 
-			expect(await service.listWorkflowRuns(context, { filters: { attributes } })).toEqual({
+			expect(await service.listWorkflowRuns(context, { filters: { attribute } })).toEqual({
 				runs: [expect.objectContaining({ id: runIds[0] })],
 			});
 		}));
@@ -1426,78 +1447,37 @@ describe("WorkflowRunService listWorkflowRuns attributes", () => {
 			await createAttributeService({ repos }).deactivateAttribute(context, "customer");
 
 			expect(
-				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "customer", value: "abc" }] } })
+				await service.listWorkflowRuns(context, { filters: { attribute: { name: "customer", value: "abc" } } })
 			).toEqual({ runs: [expect.objectContaining({ id: runId })] });
 			expect(
-				await service.listWorkflowRuns(context, { filters: { attributes: [{ name: "customer", value: "xyz" }] } })
+				await service.listWorkflowRuns(context, { filters: { attribute: { name: "customer", value: "xyz" } } })
 			).toEqual({ runs: [] });
 		}));
 
-	test("does not filter by an empty list of attributes", () =>
+	test("rejects a value that the attribute could not hold", () =>
 		withHarness(async ({ context, repos }) => {
 			const { service } = createService(repos);
-			const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos });
-
-			expect(await service.listWorkflowRuns(context, { filters: { attributes: [] } })).toEqual({
-				runs: [expect.objectContaining({ id: runId })],
-			});
-		}));
-
-	test("rejects the search with every problem it has, even when the workflow does not exist", () =>
-		withHarness(async ({ context, repos }) => {
-			const { service } = createService(repos);
-			const deps = { namespaceRequestContext: context, repos };
-			for (const name of ["customer", "label", "region"]) {
-				await seedActiveAttribute(deps, { name, type: "string" });
-			}
-			await seedActiveAttribute(deps, { name: "reviewed", type: "boolean" });
+			await seedActiveAttribute({ namespaceRequestContext: context, repos }, { name: "reviewed", type: "boolean" });
 
 			await expect(
-				service.listWorkflowRuns(context, {
-					filters: {
-						workflow: { name: "checkout", source: "user", versionId: "v1" },
-						attributes: [
-							{ name: "channel", value: "web" },
-							{ name: "reviewed", value: "yes" },
-							{ name: "customer", value: "a".repeat(257) },
-							{ name: "label", value: "a\0b" },
-							{ name: "region", value: "eu" },
-							{ name: "region", value: "us" },
-						],
-					},
-				})
+				service.listWorkflowRuns(context, { filters: { attribute: { name: "reviewed", value: "yes" } } })
 			).rejects.toMatchObject({
 				code: "ATTRIBUTES_REJECTED",
 				status: 400,
-				message:
-					"Attributes were rejected: channel does not exist; reviewed is boolean, but its value is string; customer is 257 characters long, the maximum is 256; label contains a NUL character; region is given more than once",
+				message: "Attributes were rejected: reviewed is boolean, but its value is string",
 			});
 		}));
 
-	test("rejects a search for a name with a NUL character as one that does not exist", () =>
+	test("rejects a name with a NUL character as one that does not exist", () =>
 		withHarness(async ({ context, repos }) => {
 			const { service } = createService(repos);
 
 			await expect(
-				service.listWorkflowRuns(context, { filters: { attributes: [{ name: "cust\0mer", value: "abc" }] } })
+				service.listWorkflowRuns(context, { filters: { attribute: { name: "cust\0mer", value: "abc" } } })
 			).rejects.toMatchObject({
 				code: "ATTRIBUTES_REJECTED",
 				status: 400,
 				message: "Attributes were rejected: cust\0mer does not exist",
-			});
-		}));
-
-	test("rejects a search with 14 attributes", () =>
-		withHarness(async ({ context, repos }) => {
-			const { service } = createService(repos);
-
-			await expect(
-				service.listWorkflowRuns(context, {
-					filters: { attributes: Array.from({ length: 14 }, (_, index) => ({ name: `label-${index}`, value: "abc" })) },
-				})
-			).rejects.toMatchObject({
-				code: "ATTRIBUTES_REJECTED",
-				message: "Attributes were rejected: 14 were given, the maximum is 13",
 			});
 		}));
 });

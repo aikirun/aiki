@@ -2,6 +2,7 @@ export type {
 	ChildRunWithWorkflow,
 	DueWorkflowRun,
 	UpdateWorkflowRunParams,
+	WorkflowRunListFilter,
 	WorkflowRunMeta,
 	WorkflowRunRepository,
 	WorkflowRunRow,

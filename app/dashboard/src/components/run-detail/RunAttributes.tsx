@@ -17,7 +17,7 @@ import {
 	inputStyle,
 	selectSurface,
 } from "../common/ui";
-import { toAttributesParam } from "../runs/attribute-filter";
+import { toAttributeParam } from "../runs/attribute-filter";
 
 interface RunAttributesProps {
 	runId: string;
@@ -88,7 +88,7 @@ function AttributeChip({ runId, attribute, isInactive }: AttributeChipProps) {
 					<Link
 						to={{
 							pathname: "/",
-							search: new URLSearchParams({ attributes: toAttributesParam([attribute]) }).toString(),
+							search: new URLSearchParams({ attribute: toAttributeParam(attribute) }).toString(),
 						}}
 						title={`Find runs with ${name} = ${value}`}
 						style={{
