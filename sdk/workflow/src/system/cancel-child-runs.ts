@@ -48,5 +48,9 @@ export const createCancelChildRuns = (api: ApiClient) => {
 		},
 	});
 
-	return { cancelChildRunsV1, cancelChildRunsV2 };
+	return {
+		/** @deprecated Runs started before 2.0.0 still replay on this version. Remove it once none are left. */
+		cancelChildRunsV1,
+		cancelChildRunsV2,
+	};
 };
