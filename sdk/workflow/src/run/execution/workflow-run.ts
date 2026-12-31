@@ -108,7 +108,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 		} else {
 			const clientHasher = client[INTERNAL].hasher;
 			if (!clientHasher) {
-				logger.error("The workflow run expects a client hasher, but none present", { workflowRunId });
+				logger.error("The workflow run expects a client hasher, but none present");
 				return false;
 			}
 
@@ -118,7 +118,6 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 				boundHasher = hasherForResult instanceof Promise ? await hasherForResult : hasherForResult;
 			} catch (err) {
 				logger.error("Cannot get hasher that produced the run's input hash", {
-					workflowRunId,
 					"aiki.inputHash": workflowRun.inputHash,
 					err,
 				});
@@ -126,7 +125,6 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 			}
 			if (!boundHasher) {
 				logger.error("The client's hasher cannot hash under the rotation that produced the run's input hash", {
-					workflowRunId,
 					"aiki.inputHash": workflowRun.inputHash,
 				});
 				return false;
