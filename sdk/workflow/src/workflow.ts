@@ -29,7 +29,7 @@ import {
  * // Define version 1.0
  * export const userOnboardingV1 = userOnboarding.v("1.0.0", {
  *   async handler(run, input: { email: string }) {
- *     run.logger.info("Starting onboarding", { email: input.email });
+ *     run.logger.info("Starting onboarding");
  *
  *     // Execute tasks
  *     await sendWelcomeEmail.start(run, { email: input.email });
