@@ -136,7 +136,7 @@ export async function executeWorkflowRun<Context>(params: ExecuteWorkflowParams<
 		}
 
 		const replayManifest = createReplayManifest(workflowRun);
-		const claimTaskCallOrder = createTaskCallOrderTracker(workflowRun.nextTaskCallOrdinal ?? 0);
+		const claimTaskCallOrder = createTaskCallOrderTracker(workflowRun.nextTaskCallOrdinal);
 		await workflowVersion[INTERNAL].handler(
 			{
 				id: workflowRunId,

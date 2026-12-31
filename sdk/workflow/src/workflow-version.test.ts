@@ -67,7 +67,7 @@ function createTestWorkflowRun(
 		[INTERNAL]: {
 			handle,
 			replayManifest: createReplayManifest(record),
-			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal ?? 0),
+			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal),
 			createTaskExecutionTracker: taskExecutionTracker(handle, client.logger).create,
 			configProvider: asConfigProvider(() => ({ claimRefreshIntervalMs: 30_000, maxInlineWaitMs: 10 })),
 			hasher: hashInput,

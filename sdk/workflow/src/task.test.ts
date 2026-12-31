@@ -74,7 +74,7 @@ function createTestWorkflowRun(
 		[INTERNAL]: {
 			handle,
 			replayManifest: createReplayManifest(record),
-			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal ?? 0),
+			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal),
 			createTaskExecutionTracker: taskExecutionTracker(handle, client.logger).create,
 			configProvider: asConfigProvider(() => ({
 				claimRefreshIntervalMs: 30_000,
@@ -2749,6 +2749,42 @@ describe("task", () => {
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
 							callOrdinal: 5,
+							sequence: 1,
+						},
+						{ taskInfo: runningTaskInfo }
+					)
+					.once(
+						{
+							id: runningTaskInfo.id,
+							attempts: 1,
+							state: { status: "completed", output: asOpaquePayload("pong"), definitionOutputCodecApplied: false },
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
+							sequence: 2,
+						},
+						{ taskInfo: completedTaskInfoFactory.build({ id: runningTaskInfo.id, name: ping.name }) }
+					);
+
+				expect(await ping.start(run)).toBe("pong");
+			}));
+
+		test("omits callOrdinal when the run record has no nextTaskCallOrdinal", () =>
+			withFakeClient(async (client) => {
+				const runRecord = runningWorkflowRunRecordFactory.build({ nextTaskCallOrdinal: undefined });
+				const run = createTestWorkflowRun(client, runRecord);
+				const ping = task({ name: "ping", handler: async () => "pong" });
+				const runningTaskInfo = runningTaskInfoFactory.build({ name: ping.name });
+
+				client.api.task.transitionStateV1
+					.once(
+						{
+							type: "create",
+							input: undefined,
+							inputHash: hashInput(undefined),
+							taskName: ping.name,
+							options: {},
+							workflowRunId: runRecord.id,
+							expectedWorkflowRunRevision: runRecord.revision,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }

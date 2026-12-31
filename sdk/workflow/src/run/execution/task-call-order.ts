@@ -6,11 +6,12 @@ export interface TaskCallOrderTicket {
 	 */
 	waitForPrevious(): Promise<void> | undefined;
 	/**
-	 * Claims the next strictly increasing `callOrdinal` for a newly created task.
+	 * Claims the next strictly increasing `callOrdinal` for a newly created task, or returns
+	 * `undefined` when the run record did not include `nextTaskCallOrdinal` (older server).
 	 * Must be called after `waitForPrevious()` resolves and before `release()` so ordinals
 	 * follow invocation order without consuming numbers for replayed or failed calls.
 	 */
-	claimOrdinal(): number;
+	claimOrdinal(): number | undefined;
 	/**
 	 * Marks this call's manifest-check phase done so later calls can proceed. Idempotent.
 	 */
@@ -29,8 +30,12 @@ interface TurnSlot {
  * calls check and consume the replay manifest in invocation order even when async input
  * validation or hashing finishes out of order, and assigns strictly increasing `callOrdinal`
  * values starting from `initialOrdinal` only when a call creates a new task.
+ *
+ * When `initialOrdinal` is `undefined` (the run record came from an older server that does not
+ * return `nextTaskCallOrdinal`), `claimOrdinal()` returns `undefined` so task creates omit
+ * `callOrdinal` instead of guessing `0` and colliding on a newer server.
  */
-export function createTaskCallOrderTracker(initialOrdinal = 0): ClaimTaskCallOrder {
+export function createTaskCallOrderTracker(initialOrdinal?: number): ClaimTaskCallOrder {
 	let nextOrdinal = initialOrdinal;
 	let previousSlot: TurnSlot | undefined;
 
@@ -59,6 +64,9 @@ export function createTaskCallOrderTracker(initialOrdinal = 0): ClaimTaskCallOrd
 				return prev && !prev.released ? prev.promise : undefined;
 			},
 			claimOrdinal() {
+				if (nextOrdinal === undefined) {
+					return undefined;
+				}
 				if (ordinal === undefined) {
 					ordinal = nextOrdinal++;
 				}

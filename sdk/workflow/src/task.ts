@@ -244,7 +244,7 @@ class TaskImpl<Input, Output> implements Task<Input, Output> {
 			options: startOptions,
 			input: await inputCodec.encode(input),
 			inputHash,
-			callOrdinal,
+			...(callOrdinal !== undefined ? { callOrdinal } : {}),
 		});
 
 		return this.executeTask(run, executionTracker, input, taskInfo.id as TaskId, retryStrategy, attempts, outputCodec);
