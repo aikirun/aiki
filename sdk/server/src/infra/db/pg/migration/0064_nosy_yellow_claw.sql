@@ -1,0 +1,1 @@
+CREATE INDEX "idx_workflow_run_schedule_status_id" ON "workflow_run" USING btree ("schedule_id","status","id") WHERE "workflow_run"."schedule_id" IS NOT NULL;

@@ -1,10 +1,11 @@
-import type { NonEmptyArray } from "@aikirun/lib/collection/array";
+import { isNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { AtMostOneProp, RequiredNonNullableProp } from "@aikirun/lib/object";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowRunListCursor } from "@aikirun/types/api/workflow-run";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type {
+	TerminalWorkflowRunStatus,
 	TimedWorkflowRunStatus,
 	WaitingForSignalWorkflowRunStatus,
 	WorkflowRunId,
@@ -12,18 +13,24 @@ import type {
 	WorkflowRunState,
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
-import { NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, eq, gt, inArray, lt, lte, max, or, type SQL, sql } from "drizzle-orm";
+import { isTerminalWorkflowRunStatus, NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
+import { and, between, eq, gt, inArray, lt, lte, max, or, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 
-import { attributesFilter } from "./lib/attribute-filter";
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import type { WorkflowRow } from "./workflow-repository";
-import type { DefinedAttribute } from "../../../../lib/attribute";
+import { type DefinedAttribute, getAttributeColumn } from "../../../../lib/attribute";
 import type { KeysetStreamCursor } from "../../../../lib/keyset-stream";
 import type { DaemonContext } from "../../../../middleware/context";
 import { toWorkflowRunState } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
-import { workflow, workflowRun, workflowRunAttribute, workflowRunOrTaskStateTransition } from "../schema";
+import {
+	attributeDefinition,
+	workflow,
+	workflowRun,
+	workflowRunAttribute,
+	workflowRunOrTaskStateTransition,
+} from "../schema";
 
 export type WorkflowRunRow = typeof workflowRun.$inferSelect;
 export type WorkflowRunRowInsert = typeof workflowRun.$inferInsert;
@@ -46,6 +53,11 @@ export type UpdateWorkflowRunParams =
 				latestStateTransitionId: string;
 			} & AtMostOneProp<{ scheduledAt: TimestampMs; wakeupAt: TimestampMs; nextAttemptAt: TimestampMs }>;
 	  };
+
+export type WorkflowRunListFilter = { namespaceId: NamespaceId; status?: WorkflowRunStatus } & (
+	| { scheduleId?: string; workflowId?: undefined }
+	| { workflowId?: string; scheduleId?: undefined }
+);
 
 export type WorkflowRunWithState = {
 	run: Pick<
@@ -106,6 +118,15 @@ export interface WorkflowRunMeta {
 export interface DueWorkflowRun extends WorkflowRunMeta {
 	dueAt: TimestampMs;
 }
+
+const listedColumns = {
+	id: workflowRun.id,
+	status: workflowRun.status,
+	referenceId: workflowRun.referenceId,
+	createdAt: workflowRun.createdAt,
+	name: workflow.name,
+	versionId: workflow.versionId,
+};
 
 export const createWorkflowRunRepository = (db: PgDb) => ({
 	async insert(input: WorkflowRunRowInsert | NonEmptyArray<WorkflowRunRowInsert>): Promise<void> {
@@ -169,7 +190,14 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			.where(and(...conditions))
 			.returning({ revision: workflowRun.revision, signalSequence: workflowRun.signalSequence });
 
-		return result[0] ?? null;
+		const updatedRun = result[0];
+		if (!updatedRun) {
+			return null;
+		}
+		if (isTerminalWorkflowRunStatus(updates.status)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, [filter.id], updates.status);
+		}
+		return updatedRun;
 	},
 
 	async incrementSignalSequence(filter: { namespaceId: NamespaceId; id: WorkflowRunId }) {
@@ -558,79 +586,88 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 	},
 
 	async listByFilters(
-		filter: {
-			namespaceId: NamespaceId;
-			id?: string;
-			scheduleId?: string;
-			status?: WorkflowRunStatus;
-			workflow?: {
-				id: string;
-				referenceId?: string;
-			};
-			attributes?: NonEmptyArray<DefinedAttribute>;
-		},
+		filter: WorkflowRunListFilter,
 		page: { limit: number; cursor?: WorkflowRunListCursor },
 		sort: { order: "asc" | "desc" }
 	) {
+		const { namespaceId, scheduleId, workflowId, status } = filter;
 		const { limit, cursor } = page;
+
+		let listedBy: { column: PgColumn; value: string } = { column: workflowRun.namespaceId, value: namespaceId };
+		if (scheduleId) {
+			listedBy = { column: workflowRun.scheduleId, value: scheduleId };
+		} else if (workflowId) {
+			listedBy = { column: workflowRun.workflowId, value: workflowId };
+		}
+
+		const lastFilter = status ? { column: workflowRun.status, value: status } : listedBy;
 		const comesAfterCursor = sort.order === "desc" ? lt : gt;
-
-		const runConditions: SQL[] = [];
-		if (cursor) {
-			runConditions.push(comesAfterCursor(workflowRun.id, cursor.id));
-		}
-		if (filter.id) {
-			runConditions.push(eq(workflowRun.id, filter.id));
-		}
-		if (filter.scheduleId) {
-			runConditions.push(eq(workflowRun.scheduleId, filter.scheduleId));
-		}
-		if (filter.status) {
-			runConditions.push(eq(workflowRun.status, filter.status));
-		}
-		if (filter.workflow) {
-			runConditions.push(eq(workflowRun.workflowId, filter.workflow.id));
-			if (filter.workflow.referenceId) {
-				runConditions.push(eq(workflowRun.referenceId, filter.workflow.referenceId));
-			}
-		}
-
-		const runWhereClause = and(eq(workflowRun.namespaceId, filter.namespaceId), ...runConditions);
 		const sortOrder = sql.raw(sort.order);
-		const listedColumns = {
-			id: workflowRun.id,
-			status: workflowRun.status,
-			referenceId: workflowRun.referenceId,
-			createdAt: workflowRun.createdAt,
-			name: workflow.name,
-			versionId: workflow.versionId,
-		};
-
-		if (filter.attributes) {
-			// The cursor bounds the attribute rows as well as their runs. Bounded on one side only, the database joins
-			// from the first run in the order and walks every run before the cursor.
-			const whereClause = and(
-				attributesFilter(db, filter.namespaceId, filter.attributes),
-				cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined,
-				runWhereClause
-			);
-			return db
-				.select(listedColumns)
-				.from(workflowRunAttribute)
-				.innerJoin(workflowRun, eq(workflowRun.id, workflowRunAttribute.workflowRunId))
-				.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-				.where(whereClause)
-				.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
-				.limit(limit);
-		}
 
 		return db
 			.select(listedColumns)
 			.from(workflowRun)
 			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
-			.where(runWhereClause)
-			.orderBy(sql`${workflowRun.id} ${sortOrder}`)
+			.where(
+				and(
+					// On the run, this would let Postgres pick the namespace's index.
+					eq(workflow.namespaceId, namespaceId),
+					status ? eq(listedBy.column, listedBy.value) : undefined,
+					// With `=`, Postgres ignores this column in the order, and can pick an index without it.
+					between(lastFilter.column, lastFilter.value, lastFilter.value),
+					cursor ? comesAfterCursor(workflowRun.id, cursor.id) : undefined
+				)
+			)
+			.orderBy(sql`${lastFilter.column} ${sortOrder}, ${workflowRun.id} ${sortOrder}`)
 			.limit(limit);
+	},
+
+	async listByAttribute(
+		filter: { namespaceId: NamespaceId; attribute: DefinedAttribute; status?: TerminalWorkflowRunStatus },
+		page: { limit: number; cursor?: WorkflowRunListCursor },
+		sort: { order: "asc" | "desc" }
+	) {
+		const { namespaceId, attribute, status } = filter;
+		const { definitionId, name, type, columnNumber, value } = attribute;
+		const { limit, cursor } = page;
+		const comesAfterCursor = sort.order === "desc" ? lt : gt;
+		const sortOrder = sql.raw(sort.order);
+
+		// A name can be deleted after its definition was read, and its column given to another name.
+		// A definition's column never changes, so one that still has its name still has that column.
+		const unchangedDefinitionCount = db.$count(
+			attributeDefinition,
+			and(
+				eq(attributeDefinition.namespaceId, namespaceId),
+				eq(attributeDefinition.id, definitionId),
+				eq(attributeDefinition.name, name)
+			)
+		);
+
+		// Limited before the join, so that only the runs of this page are read.
+		const matchingRun = db
+			.select({ id: workflowRunAttribute.workflowRunId })
+			.from(workflowRunAttribute)
+			.where(
+				and(
+					eq(workflowRunAttribute.namespaceId, namespaceId),
+					eq(workflowRunAttribute[getAttributeColumn(type, columnNumber)], value),
+					status ? eq(workflowRunAttribute.terminalWorkflowRunStatus, status) : undefined,
+					eq(unchangedDefinitionCount, 1),
+					cursor ? comesAfterCursor(workflowRunAttribute.workflowRunId, cursor.id) : undefined
+				)
+			)
+			.orderBy(sql`${workflowRunAttribute.workflowRunId} ${sortOrder}`)
+			.limit(limit)
+			.as("matching_run");
+
+		return db
+			.select(listedColumns)
+			.from(matchingRun)
+			.innerJoin(workflowRun, eq(workflowRun.id, matchingRun.id))
+			.innerJoin(workflow, eq(workflowRun.workflowId, workflow.id))
+			.where(eq(workflowRun.namespaceId, namespaceId))
+			.orderBy(sql`${matchingRun.id} ${sortOrder}`);
 	},
 
 	async listDueScheduleRuns(
@@ -913,6 +950,11 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 			});
 
+		const cancelledRunIds = result.map(({ id }) => id);
+		if (isNonEmptyArray(cancelledRunIds)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, cancelledRunIds, "cancelled");
+		}
+
 		return result;
 	},
 
@@ -936,6 +978,11 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				options: workflowRun.options,
 				parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 			});
+
+		const cancelledRunIds = result.map(({ id }) => id);
+		if (isNonEmptyArray(cancelledRunIds)) {
+			await setTerminalWorkflowRunStatusOnAttributes(db, cancelledRunIds, "cancelled");
+		}
 
 		return result;
 	},
@@ -1039,4 +1086,15 @@ function dueTimestampColumn(status: TimedWorkflowRunStatus) {
 		default:
 			return status satisfies never;
 	}
+}
+
+async function setTerminalWorkflowRunStatusOnAttributes(
+	db: PgDb,
+	runIds: NonEmptyArray<string>,
+	status: TerminalWorkflowRunStatus
+): Promise<void> {
+	await db
+		.update(workflowRunAttribute)
+		.set({ terminalWorkflowRunStatus: status })
+		.where(inArray(workflowRunAttribute.workflowRunId, runIds));
 }

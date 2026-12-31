@@ -1502,7 +1502,7 @@ describe("executeWorkflowRun", () => {
 			expect(error.mock.calls).toEqual([
 				[
 					"Cannot get hasher that produced the run's input hash",
-					{ workflowRunId: workflowRun.id, "aiki.inputHash": workflowRun.inputHash, err: keyStoreError },
+					{ "aiki.inputHash": workflowRun.inputHash, err: keyStoreError },
 				],
 			]);
 		}));
@@ -1537,7 +1537,7 @@ describe("executeWorkflowRun", () => {
 			expect(error.mock.calls).toEqual([
 				[
 					"Cannot get hasher that produced the run's input hash",
-					{ workflowRunId: workflowRun.id, "aiki.inputHash": workflowRun.inputHash, err: malformedHashError },
+					{ "aiki.inputHash": workflowRun.inputHash, err: malformedHashError },
 				],
 			]);
 		}));

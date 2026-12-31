@@ -20,12 +20,54 @@ function hideQueryParams(metadata: Record<string, unknown> | undefined): Record<
 
 	let hiddenMetadata: Record<string, unknown> | undefined;
 	for (const [key, value] of Object.entries(metadata)) {
-		if (value instanceof DrizzleQueryError) {
+		if (!(value instanceof Error)) {
+			continue;
+		}
+		const hiddenError = hideQueryParamsInError(value);
+		if (hiddenError !== value) {
 			hiddenMetadata ??= { ...metadata };
-			hiddenMetadata[key] = copyWithoutParams(value);
+			hiddenMetadata[key] = hiddenError;
 		}
 	}
 	return hiddenMetadata ?? metadata;
+}
+
+/** Returns the error itself when its cause chain holds no failed query. A library can wrap a failed query in an error of its own. */
+function hideQueryParamsInError(err: Error): Error {
+	const wrappingErrors = new Set<Error>();
+	let current: unknown = err;
+	while (current instanceof Error && !wrappingErrors.has(current)) {
+		if (current instanceof DrizzleQueryError) {
+			return Array.from(wrappingErrors).reduceRight<Error>(
+				(cause, wrappingError) => copyWithCause(wrappingError, cause),
+				copyWithoutParams(current)
+			);
+		}
+		wrappingErrors.add(current);
+		current = current.cause;
+	}
+	return err;
+}
+
+function copyWithCause(err: Error, cause: Error): Error {
+	const descriptors = Object.getOwnPropertyDescriptors(err);
+	descriptors.cause = {
+		value: cause,
+		writable: true,
+		configurable: true,
+		enumerable: descriptors.cause?.enumerable ?? false,
+	};
+	// In Node, `stack` is an accessor that only reads the error it was made on.
+	if (err.stack !== undefined) {
+		descriptors.stack = {
+			value: err.stack,
+			writable: true,
+			configurable: true,
+			enumerable: descriptors.stack?.enumerable ?? false,
+		};
+	}
+	const copy: Error = Object.create(Object.getPrototypeOf(err), descriptors);
+	return copy;
 }
 
 function copyWithoutParams(queryError: DrizzleQueryError): Error {

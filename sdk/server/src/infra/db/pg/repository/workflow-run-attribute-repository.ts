@@ -1,5 +1,6 @@
 import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { NamespaceId } from "@aikirun/types/namespace";
+import type { TerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { and, eq, getTableColumns, isNotNull } from "drizzle-orm";
 
 import type { NamedAttributeDefinitionRow } from "./attribute-definition-repository";
@@ -13,6 +14,7 @@ export type WorkflowRunAttributeValues = Pick<WorkflowRunAttributeRow, Attribute
 const {
 	workflowRunId: _workflowRunId,
 	namespaceId: _namespaceId,
+	terminalWorkflowRunStatus: _terminalWorkflowRunStatus,
 	...valueColumns
 } = getTableColumns(workflowRunAttribute);
 
@@ -53,13 +55,20 @@ export const createWorkflowRunAttributeRepository = (db: PgDb) => ({
 
 	async upsert(
 		namespaceId: NamespaceId,
-		params: { workflowRunId: string; values: Partial<WorkflowRunAttributeValues> }
+		params: {
+			workflowRunId: string;
+			terminalWorkflowRunStatus?: TerminalWorkflowRunStatus;
+			values: Partial<WorkflowRunAttributeValues>;
+		}
 	): Promise<void> {
-		const { workflowRunId, values } = params;
+		const { workflowRunId, terminalWorkflowRunStatus, values } = params;
 		await db
 			.insert(workflowRunAttribute)
-			.values({ ...values, workflowRunId, namespaceId })
-			.onConflictDoUpdate({ target: workflowRunAttribute.workflowRunId, set: values });
+			.values({ ...values, workflowRunId, namespaceId, terminalWorkflowRunStatus })
+			.onConflictDoUpdate({
+				target: workflowRunAttribute.workflowRunId,
+				set: { ...values, terminalWorkflowRunStatus },
+			});
 	},
 
 	async clearColumns(

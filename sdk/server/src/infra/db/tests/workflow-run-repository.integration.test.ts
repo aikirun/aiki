@@ -17,6 +17,7 @@ import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
 import type { NamespaceRequestContext } from "../../../middleware/context";
+import { createWorkflowRunAttributeService } from "../../../service/workflow-run-attribute-service";
 import { createWorkflowRunService } from "../../../service/workflow-run-service";
 import { END_OF_TIME, withFakeClock } from "../../../testing/clock";
 import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/infra/workflow-run";
@@ -812,6 +813,44 @@ describe("update", () => {
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
 			}));
+
+		const terminalCaseByStatus = {
+			cancelled: { status: "cancelled" },
+			completed: { status: "completed" },
+			failed: { status: "failed" },
+		} satisfies { [Status in TerminalWorkflowRunStatus]: { status: Status } };
+
+		for (const { status } of Object.values(terminalCaseByStatus)) {
+			test(`a run updated to ${status} is found by its attribute and that status, and a running one is not`, () =>
+				withHarness(async ({ context, repos, publisher }) => {
+					const { namespaceId } = context;
+					const deps = { namespaceRequestContext: context, repos, publisher };
+					const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, {
+						name: "customer",
+						type: "string",
+					});
+					const endedRun = await seedClaimedRun(deps);
+					const runningRun = await seedClaimedRun(deps);
+					const attribute = { name: "customer", value: "abc" };
+					const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+					await workflowRunAttributeService.setAttributes(context, { id: endedRun.runId, attributes: [attribute] });
+					await workflowRunAttributeService.setAttributes(context, { id: runningRun.runId, attributes: [attribute] });
+
+					await repos.workflowRun.update({
+						waitForSignal: false,
+						filter: { namespaceId, id: endedRun.runId as WorkflowRunId, revision: endedRun.revisionWhenClaimed },
+						updates: { status, latestStateTransitionId: ulid() },
+					});
+
+					expect(
+						await repos.workflowRun.listByAttribute(
+							{ namespaceId, attribute: { ...attribute, definitionId, type: "string", columnNumber }, status },
+							{ limit: 10 },
+							{ order: "asc" }
+						)
+					).toEqual([expect.objectContaining({ id: endedRun.runId, status })]);
+				}));
+		}
 	});
 });
 
@@ -1487,48 +1526,67 @@ describe("listByFilters", () => {
 			).toEqual([expect.objectContaining({ id: runningRun.runId, status: "running" })]);
 		}));
 
-	test("narrows to the given workflow and, within it, to the given reference", () =>
+	test("pages the runs with the given status from the cursor in the requested order", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const filter = { namespaceId: context.namespaceId, status: "completed" as const };
+			const base = Date.now();
+			const oldestRun = await withFakeClock(base, () => seedCompletedRun(deps));
+			await withFakeClock(base + 1, () => seedCancelledRun(deps));
+			const middleRun = await withFakeClock(base + 2, () => seedCompletedRun(deps));
+			await withFakeClock(base + 3, () => seedFailedRun(deps));
+			const newestRun = await withFakeClock(base + 4, () => seedCompletedRun(deps));
+			const oldestRow = expect.objectContaining({ id: oldestRun.runId });
+			const middleRow = expect.objectContaining({ id: middleRun.runId });
+			const newestRow = expect.objectContaining({ id: newestRun.runId });
+
+			expect(await repos.workflowRun.listByFilters(filter, { limit: 10 }, { order: "asc" })).toEqual([
+				oldestRow,
+				middleRow,
+				newestRow,
+			]);
+			expect(
+				await repos.workflowRun.listByFilters(filter, { limit: 10, cursor: { id: oldestRun.runId } }, { order: "asc" })
+			).toEqual([middleRow, newestRow]);
+			expect(
+				await repos.workflowRun.listByFilters(filter, { limit: 10, cursor: { id: newestRun.runId } }, { order: "desc" })
+			).toEqual([middleRow, oldestRow]);
+		}));
+
+	test("narrows to the given workflow", () =>
 		withHarness(async ({ context, repos }) => {
-			const referencedRun = await seedScheduledRun(
-				{ repos, namespaceRequestContext: context },
-				{ options: { reference: { id: "order-7-ref" } } }
-			);
-			await seedScheduledRun({ repos, namespaceRequestContext: context });
-			const workflowId = await getWorkflowId(repos, context.namespaceId, {
+			const { namespaceId } = context;
+			const { runId } = await seedScheduledRun({ repos, namespaceRequestContext: context });
+			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
+			await seedRunFromSchedule({ repos, namespaceRequestContext: context }, { schedule });
+			const workflowId = await getWorkflowId(repos, namespaceId, {
 				name: "ship-orders",
 				versionId: "v2",
 				source: "user",
 			});
-			const absentWorkflowId = ulid();
 
 			expect(
-				await repos.workflowRun.listByFilters(
-					{ namespaceId: context.namespaceId, workflow: { id: workflowId, referenceId: "order-7-ref" } },
-					{ limit: 10 },
-					{ order: "asc" }
-				)
-			).toEqual([expect.objectContaining({ id: referencedRun.runId, referenceId: "order-7-ref" })]);
-			expect(
-				await repos.workflowRun.listByFilters(
-					{ namespaceId: context.namespaceId, workflow: { id: absentWorkflowId } },
-					{ limit: 10 },
-					{ order: "asc" }
-				)
-			).toEqual([]);
+				await repos.workflowRun.listByFilters({ namespaceId, workflowId }, { limit: 10 }, { order: "asc" })
+			).toEqual([expect.objectContaining({ id: runId, name: "ship-orders" })]);
 		}));
 
-	test("narrows to the given id", () =>
+	test("lists no runs for a schedule or a workflow of another namespace", () =>
 		withHarness(async ({ context, repos }) => {
-			const wantedRun = await seedScheduledRun({ repos, namespaceRequestContext: context });
-			await seedScheduledRun({ repos, namespaceRequestContext: context });
+			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
+			await seedRunFromSchedule({ repos, namespaceRequestContext: context }, { schedule });
+			const workflowId = await getWorkflowId(repos, context.namespaceId, {
+				name: schedule.workflowName,
+				versionId: schedule.workflowVersionId,
+				source: "user",
+			});
+			const { namespaceId } = namespaceRequestContextFactory.build();
 
-			expect(
-				await repos.workflowRun.listByFilters(
-					{ namespaceId: context.namespaceId, id: wantedRun.runId },
-					{ limit: 10 },
-					{ order: "asc" }
-				)
-			).toEqual([expect.objectContaining({ id: wantedRun.runId })]);
+			for (const filter of [
+				{ namespaceId, scheduleId: schedule.id },
+				{ namespaceId, workflowId },
+			]) {
+				expect(await repos.workflowRun.listByFilters(filter, { limit: 10 }, { order: "asc" })).toEqual([]);
+			}
 		}));
 
 	test("narrows to the runs the given schedule created", () =>
@@ -1553,7 +1611,25 @@ describe("listByFilters", () => {
 			]);
 		}));
 
-	test("pages the runs that match an attribute from the cursor in the requested order", () =>
+	test("narrows a schedule's runs to the given status", () =>
+		withHarness(async ({ context, repos }) => {
+			const { namespaceId } = context;
+			const { schedule } = await seedActiveSchedule({ repos, namespaceRequestContext: context });
+			const { runId } = await seedRunFromSchedule({ repos, namespaceRequestContext: context }, { schedule });
+			const listByStatus = (status: WorkflowRunStatus) =>
+				repos.workflowRun.listByFilters(
+					{ namespaceId, scheduleId: schedule.id, status },
+					{ limit: 10 },
+					{ order: "asc" }
+				);
+
+			expect(await listByStatus("queued")).toEqual([expect.objectContaining({ id: runId })]);
+			expect(await listByStatus("failed")).toEqual([]);
+		}));
+});
+
+describe("listByAttribute", () => {
+	test("pages the runs that match the attribute from the cursor in the requested order", () =>
 		withHarness(async ({ context, repos }) => {
 			const { namespaceId } = context;
 			const deps = { namespaceRequestContext: context, repos };
@@ -1568,13 +1644,13 @@ describe("listByFilters", () => {
 			for (const { runId } of [firstRun, secondRun, thirdRun, fourthRun]) {
 				await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
 			}
-			const filter: Parameters<Repositories["workflowRun"]["listByFilters"]>[0] = {
+			const filter: Parameters<Repositories["workflowRun"]["listByAttribute"]>[0] = {
 				namespaceId,
-				attributes: [{ definitionId, name: "customer", type: "string", columnNumber, value: "abc" }],
+				attribute: { definitionId, name: "customer", type: "string", columnNumber, value: "abc" },
 			};
 
 			expect(
-				await repos.workflowRun.listByFilters(filter, { limit: 2, cursor: { id: firstRun.runId } }, { order: "asc" })
+				await repos.workflowRun.listByAttribute(filter, { limit: 2, cursor: { id: firstRun.runId } }, { order: "asc" })
 			).toEqual([
 				expect.objectContaining({
 					id: secondRun.runId,
@@ -1586,7 +1662,11 @@ describe("listByFilters", () => {
 				expect.objectContaining({ id: thirdRun.runId }),
 			]);
 			expect(
-				await repos.workflowRun.listByFilters(filter, { limit: 2, cursor: { id: fourthRun.runId } }, { order: "desc" })
+				await repos.workflowRun.listByAttribute(
+					filter,
+					{ limit: 2, cursor: { id: fourthRun.runId } },
+					{ order: "desc" }
+				)
 			).toEqual([expect.objectContaining({ id: thirdRun.runId }), expect.objectContaining({ id: secondRun.runId })]);
 		}));
 
@@ -1598,18 +1678,16 @@ describe("listByFilters", () => {
 			const { runId } = await seedScheduledRun(deps);
 			await repos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, values: { string1: "abc" } });
 			const listByDefinition = (definition: { id: string; name: string; columnNumber: number }) =>
-				repos.workflowRun.listByFilters(
+				repos.workflowRun.listByAttribute(
 					{
 						namespaceId,
-						attributes: [
-							{
-								definitionId: definition.id,
-								name: definition.name,
-								type: "string",
-								columnNumber: definition.columnNumber,
-								value: "abc",
-							},
-						],
+						attribute: {
+							definitionId: definition.id,
+							name: definition.name,
+							type: "string",
+							columnNumber: definition.columnNumber,
+							value: "abc",
+						},
 					},
 					{ limit: 10 },
 					{ order: "asc" }
@@ -2157,6 +2235,36 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				await cancel(repos, context, runId);
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
+			}));
+
+		test(`a run cancelled by ${variant} is found by its attribute and that status, and a running one is not`, () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { namespaceId } = context;
+				const deps = { namespaceRequestContext: context, repos, publisher };
+				const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, {
+					name: "customer",
+					type: "string",
+				});
+				const endedRun = await seedClaimedRun(deps);
+				const runningRun = await seedClaimedRun(deps);
+				const attribute = { name: "customer", value: "abc" };
+				const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
+				await workflowRunAttributeService.setAttributes(context, { id: endedRun.runId, attributes: [attribute] });
+				await workflowRunAttributeService.setAttributes(context, { id: runningRun.runId, attributes: [attribute] });
+
+				await cancel(repos, context, endedRun.runId);
+
+				expect(
+					await repos.workflowRun.listByAttribute(
+						{
+							namespaceId,
+							attribute: { ...attribute, definitionId, type: "string", columnNumber },
+							status: "cancelled",
+						},
+						{ limit: 10 },
+						{ order: "asc" }
+					)
+				).toEqual([expect.objectContaining({ id: endedRun.runId, status: "cancelled" })]);
 			}));
 
 		for (const [status, seedRun] of Object.entries(terminalSeedByStatus)) {

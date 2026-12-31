@@ -1,5 +1,6 @@
 import { type } from "arktype";
 
+import { attributeEntrySchema } from "./attribute";
 import { durationObjectSchema } from "./duration";
 import { eventInfoSchema, eventWaitTimeoutSchema } from "./event";
 import { opaquePayloadSchema } from "./payload";
@@ -14,6 +15,33 @@ export const workflowRunStatusSchema = type(
 );
 
 export const terminalWorkflowRunStatusSchema = type("'cancelled' | 'failed' | 'completed'");
+
+const listedWorkflowSchema = type({
+	name: "string > 0",
+	source: workflowSourceSchema,
+	versionId: "string > 0",
+});
+
+export const workflowRunListFiltersSchema = type({ id: "string > 0" })
+	.onUndeclaredKey("reject")
+	.or(
+		type({
+			workflow: listedWorkflowSchema.and({ referenceId: "string > 0" }).onUndeclaredKey("reject"),
+		}).onUndeclaredKey("reject")
+	)
+	.or(
+		type({
+			workflow: listedWorkflowSchema.onUndeclaredKey("reject"),
+			"status?": workflowRunStatusSchema,
+		}).onUndeclaredKey("reject")
+	)
+	.or(type({ scheduleId: "string > 0", "status?": workflowRunStatusSchema }).onUndeclaredKey("reject"))
+	.or(type({ attribute: attributeEntrySchema, "status?": terminalWorkflowRunStatusSchema }).onUndeclaredKey("reject"))
+	.or(type({ "status?": workflowRunStatusSchema }).onUndeclaredKey("reject"))
+	.configure({
+		message: () =>
+			"filters must be an id, a workflow with a referenceId, or a status with at most one of workflow, scheduleId and attribute. The status given with an attribute must be completed, failed or cancelled",
+	});
 
 const workflowReferenceSchema = type({
 	id: "string > 0",
@@ -221,8 +249,10 @@ export const listChildRunsResponseSchema = type({
 	}).array(),
 });
 
+const MAX_RUN_IDS_PER_CANCEL_REQUEST = 100;
+
 export const cancelByIdsRequestSchema = type({
-	ids: type("string > 0").array().atLeastLength(1),
+	ids: type("string > 0").array().atLeastLength(1).atMostLength(MAX_RUN_IDS_PER_CANCEL_REQUEST),
 });
 
 export const cancelByIdsResponseSchema = type({

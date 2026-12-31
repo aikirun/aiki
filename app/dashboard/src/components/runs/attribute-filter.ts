@@ -1,60 +1,33 @@
-import type { AttributeEntry, AttributeType, AttributeValue } from "@aikirun/types/attribute";
+import type { AttributeType, AttributeValue } from "@aikirun/types/attribute";
 
 export interface AttributeFilterField {
 	name: string;
 	type: AttributeType;
 	/** Undefined until the user gives one, and the field filters nothing until then. */
 	value: AttributeValue | undefined;
-	/** An off field keeps its value but filters nothing. */
-	isOff: boolean;
 }
 
-export function toAttributeEntries(fields: AttributeFilterField[]): AttributeEntry[] {
-	const entries: AttributeEntry[] = [];
-	for (const { name, value, isOff } of fields) {
-		if (value !== undefined && !isOff) entries.push({ name, value });
-	}
-	return entries;
-}
-
-/** The search parameters keep the fields that are off too, so that a reload or a shared link has them. */
-export function parseAttributeParams(searchParams: URLSearchParams): AttributeFilterField[] {
-	const param = searchParams.get("attributes");
-	if (!param) return [];
+export function parseAttributeParam(param: string | null): AttributeFilterField | undefined {
+	if (!param) return undefined;
 
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(param);
 	} catch {
-		return [];
+		return undefined;
 	}
-	if (typeof parsed !== "object" || parsed === null) return [];
+	if (typeof parsed !== "object" || parsed === null || !("name" in parsed)) return undefined;
 
-	const offNames = new Set(searchParams.get("attributesOff")?.split(","));
-	const fields: AttributeFilterField[] = [];
-	for (const [name, value] of Object.entries(parsed)) {
-		const isOff = offNames.has(name);
-		if (typeof value === "string") {
-			fields.push({ name, type: "string", value, isOff });
-		} else if (typeof value === "boolean") {
-			fields.push({ name, type: "boolean", value, isOff });
-		}
-	}
-	return fields;
+	const { name } = parsed;
+	if (typeof name !== "string") return undefined;
+	if (!("value" in parsed)) return { name, type: "string", value: undefined };
+
+	const { value } = parsed;
+	if (typeof value === "string") return { name, type: "string", value };
+	if (typeof value === "boolean") return { name, type: "boolean", value };
+	return undefined;
 }
 
-export function toAttributeParams(fields: AttributeFilterField[]) {
-	const entries: AttributeEntry[] = [];
-	const offNames: string[] = [];
-	for (const { name, value, isOff } of fields) {
-		if (value === undefined) continue;
-		entries.push({ name, value });
-		if (isOff) offNames.push(name);
-	}
-	return { attributes: toAttributesParam(entries), attributesOff: offNames.join(",") };
-}
-
-export function toAttributesParam(entries: AttributeEntry[]): string {
-	if (entries.length === 0) return "";
-	return JSON.stringify(Object.fromEntries(entries.map(({ name, value }) => [name, value])));
+export function toAttributeParam({ name, value }: Pick<AttributeFilterField, "name" | "value">): string {
+	return JSON.stringify({ name, value });
 }

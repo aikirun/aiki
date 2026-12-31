@@ -246,6 +246,49 @@ describe("WorkflowRunAttributeService setAttributes", () => {
 			)
 	);
 
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"waits for a run that is ending, so that the run is found by the attribute and its final status",
+		() =>
+			withHarness(async ({ context, repos }) =>
+				withRepos(async (secondaryRepos) => {
+					const { namespaceId } = context;
+					const deps = { namespaceRequestContext: context, repos };
+					const { id: definitionId, columnNumber } = await seedActiveAttribute(deps, {
+						name: "customer",
+						type: "string",
+					});
+					const { runId } = await seedScheduledRun(deps);
+
+					const held = holdTransactionsOpen(repos);
+					const cancellation = held.repos.transaction((txRepos) =>
+						txRepos.workflowRun.bulkTransitionToCancelledInNamespace(namespaceId, [runId])
+					);
+					await held.workDone.wait();
+					const setting = createWorkflowRunAttributeService({ repos: secondaryRepos }).setAttributes(context, {
+						id: runId,
+						attributes: [{ name: "customer", value: "abc" }],
+					});
+					const settledBeforeCommit = await settleWithin(setting, 100);
+
+					held.commit.signal();
+					await cancellation;
+					await setting;
+					expect(settledBeforeCommit).toBe(false);
+					expect(
+						await repos.workflowRun.listByAttribute(
+							{
+								namespaceId,
+								attribute: { definitionId, name: "customer", type: "string", columnNumber, value: "abc" },
+								status: "cancelled",
+							},
+							{ limit: 10 },
+							{ order: "asc" }
+						)
+					).toEqual([expect.objectContaining({ id: runId })]);
+				})
+			)
+	);
+
 	test.skipIf(!allowsConcurrentWriteTransactions())("does not wait for an activation of other attributes", () =>
 		withHarness(async ({ context, repos }) =>
 			withRepos(async (secondaryRepos) => {

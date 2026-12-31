@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "b966db57-ab2a-4913-829a-ef4ee91709c5",
+	"id": "8fa79027-c016-4d03-963a-1ccb6f932ae3",
 	"prevId": "2e501300-02bf-4443-9719-7748b4965fca",
 	"tables": {
 		"attribute_definition": {
@@ -658,13 +658,6 @@
 					"notNull": true,
 					"autoincrement": false
 				},
-				"call_ordinal": {
-					"name": "call_ordinal",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
 				"input": {
 					"name": "input",
 					"type": "text",
@@ -718,12 +711,6 @@
 				}
 			},
 			"indexes": {
-				"uqidx_task_workflow_run_call_ordinal": {
-					"name": "uqidx_task_workflow_run_call_ordinal",
-					"columns": ["workflow_run_id", "call_ordinal"],
-					"isUnique": true,
-					"where": "\"task\".\"call_ordinal\" IS NOT NULL AND \"task\".\"status\" <> 'discarded'"
-				},
 				"idx_task_workflow_run_id": {
 					"name": "idx_task_workflow_run_id",
 					"columns": ["workflow_run_id", "id"],
@@ -1155,6 +1142,12 @@
 				"idx_workflow_run_schedule_id": {
 					"name": "idx_workflow_run_schedule_id",
 					"columns": ["schedule_id", "id"],
+					"isUnique": false,
+					"where": "\"workflow_run\".\"schedule_id\" IS NOT NULL"
+				},
+				"idx_workflow_run_schedule_status_id": {
+					"name": "idx_workflow_run_schedule_status_id",
+					"columns": ["schedule_id", "status", "id"],
 					"isUnique": false,
 					"where": "\"workflow_run\".\"schedule_id\" IS NOT NULL"
 				},

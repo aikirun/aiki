@@ -5,6 +5,7 @@ import type {
 	WorkflowRunSetAttributesRequestV1,
 } from "@aikirun/types/api/workflow-run";
 import type { Attribute, AttributeEntry } from "@aikirun/types/attribute";
+import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 
 import { type AttributeRejection, AttributesRejectedError } from "../errors";
 import type { Repositories, TxRepositories } from "../infra/db/types";
@@ -82,11 +83,36 @@ export const createWorkflowRunAttributeService = ({ repos }: WorkflowRunAttribut
 
 export type WorkflowRunAttributeService = ReturnType<typeof createWorkflowRunAttributeService>;
 
-export async function setAttributesOnRunInTx(
+export async function setAttributesOnNewRunInTx(
 	context: NamespaceRequestContext,
 	{ runId, attributes }: { runId: string; attributes: NonEmptyArray<AttributeEntry> },
 	txRepos: TxRepositories
 ): Promise<void> {
+	const values = await getAttributeValuesInTx(context, attributes, txRepos);
+	await txRepos.workflowRunAttribute.upsert(context.namespaceId, { workflowRunId: runId, values });
+}
+
+async function setAttributesOnRunInTx(
+	context: NamespaceRequestContext,
+	{ runId, attributes }: { runId: string; attributes: NonEmptyArray<AttributeEntry> },
+	txRepos: TxRepositories
+): Promise<void> {
+	const { namespaceId } = context;
+	const values = await getAttributeValuesInTx(context, attributes, txRepos);
+	// Without the lock, the run could end after this read, and its attributes would miss the final status.
+	const run = await txRepos.workflowRun.getById({ namespaceId, id: runId }, { lock: "share" });
+	if (!run) {
+		throw new NotFoundError(`Workflow run not found: ${runId}`);
+	}
+	const terminalWorkflowRunStatus = isTerminalWorkflowRunStatus(run.status) ? run.status : undefined;
+	await txRepos.workflowRunAttribute.upsert(namespaceId, { workflowRunId: runId, terminalWorkflowRunStatus, values });
+}
+
+async function getAttributeValuesInTx(
+	context: NamespaceRequestContext,
+	attributes: NonEmptyArray<AttributeEntry>,
+	txRepos: TxRepositories
+): Promise<Partial<WorkflowRunAttributeValues>> {
 	const definedAttributes = await validateAttributes(context, attributes, txRepos, {
 		acceptInactive: false,
 		lock: "key share",
@@ -104,7 +130,7 @@ export async function setAttributesOnRunInTx(
 				return type satisfies never;
 		}
 	}
-	await txRepos.workflowRunAttribute.upsert(context.namespaceId, { workflowRunId: runId, values });
+	return values;
 }
 
 async function removeAttributesFromRunInTx(
