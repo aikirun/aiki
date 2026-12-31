@@ -106,6 +106,7 @@ function createSessionAuthorizer(params: ApiAuthorizerSessionParams, { logger }:
 
 				const authService: AuthService = await createAuthService({
 					db,
+					logger: logger.child({ "aiki.subComponent": "session-auth" }),
 					baseURL: params.baseURL,
 					secret: params.secret,
 					trustedOrigins: params.trustedOrigins,

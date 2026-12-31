@@ -13,6 +13,7 @@ import type {
 	ServerRuntimeConfig,
 	ServerRuntimeConfigOverrides,
 } from "./config";
+import { withoutDbQueryParams } from "./lib/without-db-query-params";
 
 export interface ServerHandlerParams {
 	iam?: Iam;
@@ -45,7 +46,7 @@ export interface Server {
 }
 
 export function server(params: ServerParams): Server {
-	const logger = params.logger ?? consoleLogger();
+	const logger = withoutDbQueryParams(params.logger ?? consoleLogger());
 
 	let handler: Server["handler"] | undefined;
 	let createHandlerPromise: Promise<Server["handler"] | undefined> | undefined;

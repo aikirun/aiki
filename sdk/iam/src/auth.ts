@@ -1,4 +1,5 @@
 import { drizzleSqliteProxyCallback, type SqliteClient } from "@aikirun/lib/db/sqlite";
+import type { Logger } from "@aikirun/lib/logger";
 import type { Database } from "@aikirun/types/infra/db";
 import { INTERNAL } from "@aikirun/types/symbols";
 import { betterAuth } from "better-auth";
@@ -8,6 +9,7 @@ import { organization } from "better-auth/plugins";
 
 import type { PgClient } from "./infra/db/pg/provider";
 import { createRepos } from "./infra/db/repo";
+import { betterAuthLogger } from "./lib/better-auth-logger";
 
 type BetterAuthSchema = Record<
 	| "user"
@@ -69,6 +71,7 @@ async function createDrizzleAdapter(db: Database) {
 
 export interface AuthServiceParams {
 	db: Database;
+	logger: Logger;
 	baseURL: string;
 	secret: string;
 	trustedOrigins: string[];
@@ -95,6 +98,7 @@ export async function createAuthService(params: AuthServiceParams) {
 
 	return betterAuth({
 		database: await createDrizzleAdapter(params.db),
+		logger: betterAuthLogger(params.logger),
 		baseURL: params.baseURL,
 		basePath: "/auth",
 		secret: params.secret,
