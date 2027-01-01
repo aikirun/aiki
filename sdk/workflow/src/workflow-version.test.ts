@@ -41,6 +41,7 @@ import type { WorkflowRun } from "./run";
 import type { WorkflowDefinitionCodec } from "./run/codec";
 import type { ControlFlowError } from "./run/execution/control-flow-error";
 import { createReplayManifest } from "./run/execution/replay/manifest";
+import { createTaskCallOrderTracker } from "./run/execution/task-call-order";
 import { taskExecutionTracker } from "./run/execution/task-execution-tracker";
 import { workflowRunHandle } from "./run/handle/workflow-run";
 import { task } from "./task";
@@ -66,6 +67,7 @@ function createTestWorkflowRun(
 		[INTERNAL]: {
 			handle,
 			replayManifest: createReplayManifest(record),
+			claimTaskCallOrder: createTaskCallOrderTracker(record.nextTaskCallOrdinal),
 			createTaskExecutionTracker: taskExecutionTracker(handle, client.logger).create,
 			configProvider: asConfigProvider(() => ({ claimRefreshIntervalMs: 30_000, maxInlineWaitMs: 10 })),
 			hasher: hashInput,
@@ -655,6 +657,7 @@ describe("workflow version execution", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }
@@ -731,6 +734,7 @@ describe("workflow version execution", () => {
 							options: {},
 							workflowRunId: runRecord.id,
 							expectedWorkflowRunRevision: runRecord.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: runningTaskInfo }

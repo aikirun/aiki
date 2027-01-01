@@ -40,6 +40,12 @@ export interface TransitionTaskStateToRunningCreate extends TransitionTaskStateB
 	options?: TaskStartOptions;
 	input?: OpaquePayload;
 	inputHash: string;
+	/**
+	 * Monotonic call order of `Task.start` within the workflow run, used to replay repeated
+	 * same-name, same-input tasks in invocation order. Optional for backwards compatibility with
+	 * older workers.
+	 */
+	callOrdinal?: number;
 }
 
 export interface TransitionTaskStateToRunningRetry extends TransitionTaskStateBase {

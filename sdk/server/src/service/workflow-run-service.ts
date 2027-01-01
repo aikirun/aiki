@@ -568,6 +568,7 @@ async function getWorkflowRun(
 			repos.workflowRun.getChildRunsWithWorkflow({ namespaceId, id: run.id }),
 			repos.terminalChildRunSignalOrWaitTimeout.listByParentRunIdWithChildState(run.id),
 		]);
+	const lastTaskCallOrdinal = taskRows.at(-1)?.callOrdinal ?? null;
 
 	return {
 		id: run.id,
@@ -588,6 +589,7 @@ async function getWorkflowRun(
 		attempts: run.attempts,
 		state,
 		tasks: buildTasksByAddress(taskRows),
+		nextTaskCallOrdinal: lastTaskCallOrdinal === null ? 0 : lastTaskCallOrdinal + 1,
 		sleeps: buildSleepsByDuration(sleepRows),
 		eventsOrWaitTimeouts: buildEventsOrWaitTimeoutsByName(eventOrWaitTimeoutRows),
 		childWorkflowRuns: buildChildWorkflowRunsByAddress(childRunRows),

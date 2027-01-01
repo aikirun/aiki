@@ -77,7 +77,13 @@ async function transitionStateInTx(
 	txRepos: TxRepositories
 ): Promise<TaskInfo> {
 	const runId = request.workflowRunId as WorkflowRunId;
-	const run = await txRepos.workflowRun.getById({ namespaceId, id: runId }, { lock: "share" });
+	const isCreateWithoutCallOrdinal =
+		"type" in request && request.type === "create" && request.callOrdinal === undefined;
+	// Serialize omitted-callOrdinal creates on the run so fallback ordinal assignment cannot collide under concurrency.
+	const run = await txRepos.workflowRun.getById(
+		{ namespaceId, id: runId },
+		{ lock: isCreateWithoutCallOrdinal ? "no key update" : "share" }
+	);
 	if (!run) {
 		throw new NotFoundError(`Workflow run not found: ${runId}`);
 	}
@@ -108,12 +114,22 @@ async function transitionStateInTx(
 
 		assertIsValidTaskStateTransition(runId, taskName, taskId, undefined, taskState.status);
 
+		let callOrdinal: number | null | undefined = request.callOrdinal;
+		if (callOrdinal === undefined) {
+			// Tasks are ordered by call_ordinal ASC NULLS FIRST, id ASC. If a newer SDK already recorded a numbered
+			// task on this run and an older SDK later creates one without callOrdinal (mixed-version fleet or rollback),
+			// storing NULL would sort it ahead of the numbered tasks and scramble replay order.
+			const maxCallOrdinal = await txRepos.task.getMaxCallOrdinal(runId);
+			callOrdinal = maxCallOrdinal === null ? null : maxCallOrdinal + 1;
+		}
+
 		await txRepos.task.create({
 			id: taskId,
 			name: taskName,
 			workflowRunId: runId,
 			status: taskState.status,
 			attempts,
+			callOrdinal,
 			input: request.input,
 			inputHash,
 			options: request.options,

@@ -1,0 +1,2 @@
+ALTER TABLE `task` ADD `call_ordinal` integer;--> statement-breakpoint
+CREATE UNIQUE INDEX `uqidx_task_workflow_run_call_ordinal` ON `task` (`workflow_run_id`,`call_ordinal`) WHERE "task"."call_ordinal" IS NOT NULL AND "task"."status" <> 'discarded';

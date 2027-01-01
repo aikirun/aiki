@@ -3,9 +3,12 @@ import type { TaskState } from "@aikirun/types/workflow/task";
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
+import { discardStaleTasks } from "../../../service/discard-stale-tasks";
 import { createTaskStateMachine } from "../../../service/state-machine/task-state-machine";
+import { withFakeClock } from "../../../testing/clock";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness } from "../../../testing/harness";
+import { seedClaimedRun } from "../../../testing/seed/run";
 import {
 	seedAwaitingRetryTask,
 	seedCompletedTask,
@@ -280,6 +283,124 @@ describe("task repository listByWorkflowRunIdWithState", () => {
 
 			expect(await repos.task.listByWorkflowRunIdWithState(runId)).toEqual([]);
 		}));
+
+	test("orders tasks with null callOrdinal first by id, then numbered tasks by callOrdinal", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const run = await seedClaimedRun(deps);
+
+			// Mint the null-ordinal tasks with later ULIDs so id order alone would put them last,
+			// and mint the higher callOrdinal at an earlier timestamp so its ULID sorts before the lower callOrdinal.
+			const earlierNullTask = await withFakeClock(3_000_000, () =>
+				seedRunningTaskOnRun(deps, run, { taskName: "fetch-quote", input: "SKU-1" })
+			);
+			const laterNullTask = await withFakeClock(4_000_000, () =>
+				seedRunningTaskOnRun(
+					deps,
+					{ ...run, latestSequence: earlierNullTask.latestSequence },
+					{ taskName: "fetch-quote", input: "SKU-1" }
+				)
+			);
+			const secondOrdinalTask = await withFakeClock(1_000_000, () =>
+				seedRunningTaskOnRun(
+					deps,
+					{ ...run, latestSequence: laterNullTask.latestSequence },
+					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 2 }
+				)
+			);
+			const firstOrdinalTask = await withFakeClock(2_000_000, () =>
+				seedRunningTaskOnRun(
+					deps,
+					{ ...run, latestSequence: secondOrdinalTask.latestSequence },
+					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 1 }
+				)
+			);
+
+			const listedTasks = await repos.task.listByWorkflowRunIdWithState(run.runId);
+			expect(listedTasks).toEqual([
+				expect.objectContaining({ id: earlierNullTask.taskInfo.id, callOrdinal: null }),
+				expect.objectContaining({ id: laterNullTask.taskInfo.id, callOrdinal: null }),
+				expect.objectContaining({ id: firstOrdinalTask.taskInfo.id, callOrdinal: 1 }),
+				expect.objectContaining({ id: secondOrdinalTask.taskInfo.id, callOrdinal: 2 }),
+			]);
+		}));
+
+	test("rejects a duplicate callOrdinal on live tasks for one run", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const run = await seedClaimedRun(deps);
+
+			const originalTask = await seedRunningTaskOnRun(deps, run, {
+				taskName: "fetch-quote",
+				input: "SKU-1",
+				callOrdinal: 0,
+			});
+
+			await expect(
+				seedRunningTaskOnRun(
+					deps,
+					{ ...run, latestSequence: originalTask.latestSequence },
+					{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 0 }
+				)
+			).rejects.toThrow();
+		}));
+
+	test("allows reusing a discarded task's callOrdinal on the same run", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const run = await seedClaimedRun(deps);
+			const taskStateMachine = createTaskStateMachine({ repos });
+
+			const firstTask = await seedRunningTaskOnRun(deps, run, {
+				taskName: "fetch-quote",
+				input: "SKU-1",
+				callOrdinal: 0,
+			});
+			const taskToDiscard = await seedRunningTaskOnRun(
+				deps,
+				{ ...run, latestSequence: firstTask.latestSequence },
+				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 1 }
+			);
+			const thirdTask = await seedRunningTaskOnRun(
+				deps,
+				{ ...run, latestSequence: taskToDiscard.latestSequence },
+				{ taskName: "fetch-quote", input: "SKU-3", callOrdinal: 2 }
+			);
+
+			await taskStateMachine.transitionState(context, {
+				id: firstTask.taskInfo.id,
+				workflowRunId: run.runId,
+				expectedWorkflowRunRevision: run.revisionWhenClaimed,
+				sequence: thirdTask.latestSequence + 1,
+				attempts: 1,
+				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
+			});
+			await taskStateMachine.transitionState(context, {
+				id: thirdTask.taskInfo.id,
+				workflowRunId: run.runId,
+				expectedWorkflowRunRevision: run.revisionWhenClaimed,
+				sequence: thirdTask.latestSequence + 2,
+				attempts: 1,
+				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
+			});
+
+			await repos.transaction((txRepos) =>
+				discardStaleTasks([{ id: run.runId, revision: run.revisionWhenClaimed }], ["running"], txRepos)
+			);
+
+			const replacementTask = await seedRunningTaskOnRun(
+				deps,
+				{ ...run, latestSequence: thirdTask.latestSequence + 2 },
+				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 1 }
+			);
+
+			const listedTasks = await repos.task.listByWorkflowRunIdWithState(run.runId);
+			expect(listedTasks).toEqual([
+				expect.objectContaining({ id: firstTask.taskInfo.id, callOrdinal: 0 }),
+				expect.objectContaining({ id: replacementTask.taskInfo.id, callOrdinal: 1 }),
+				expect.objectContaining({ id: thirdTask.taskInfo.id, callOrdinal: 2 }),
+			]);
+		}));
 });
 
 describe("task repository getEarliestNextAttemptAt", () => {
@@ -349,5 +470,48 @@ describe("task repository listByWorkflowRunIdsAndStatuses", () => {
 					{ id: secondRun.taskInfo.id, workflowRunId: secondRun.runId, attempts: 1, status: "running" as const },
 				].sort(orderById)
 			);
+		}));
+});
+describe("task repository getMaxCallOrdinal", () => {
+	test("returns null when a run has no numbered live tasks, and returns the highest live callOrdinal otherwise", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const run = await seedClaimedRun(deps);
+
+			expect(await repos.task.getMaxCallOrdinal(run.runId)).toBeNull();
+
+			const unnumberedTask = await seedRunningTaskOnRun(deps, run, {
+				taskName: "fetch-quote",
+				input: "SKU-1",
+			});
+			expect(await repos.task.getMaxCallOrdinal(run.runId)).toBeNull();
+
+			const firstNumberedTask = await seedRunningTaskOnRun(
+				deps,
+				{ ...run, latestSequence: unnumberedTask.latestSequence },
+				{ taskName: "fetch-quote", input: "SKU-2", callOrdinal: 0 }
+			);
+			const secondNumberedTask = await seedRunningTaskOnRun(
+				deps,
+				{ ...run, latestSequence: firstNumberedTask.latestSequence },
+				{ taskName: "fetch-quote", input: "SKU-3", callOrdinal: 2 }
+			);
+			expect(await repos.task.getMaxCallOrdinal(run.runId)).toBe(2);
+
+			// Complete ordinal 0 and discard ordinal 2: discarded tasks are ignored.
+			const taskStateMachine = createTaskStateMachine({ repos });
+			await taskStateMachine.transitionState(context, {
+				id: firstNumberedTask.taskInfo.id,
+				workflowRunId: run.runId,
+				expectedWorkflowRunRevision: run.revisionWhenClaimed,
+				sequence: secondNumberedTask.latestSequence + 1,
+				attempts: 1,
+				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
+			});
+			await repos.transaction((txRepos) =>
+				discardStaleTasks([{ id: run.runId, revision: run.revisionWhenClaimed }], ["running"], txRepos)
+			);
+
+			expect(await repos.task.getMaxCallOrdinal(run.runId)).toBe(0);
 		}));
 });

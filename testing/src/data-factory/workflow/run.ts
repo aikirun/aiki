@@ -67,6 +67,7 @@ const baseWorkflowRunRecord = (sequence: number): Omit<WorkflowRunRecord, "state
 	definitionInputCodecApplied: false,
 	attempts: 1,
 	tasks: {},
+	nextTaskCallOrdinal: 0,
 	sleeps: {},
 	eventsOrWaitTimeouts: {},
 	childWorkflowRuns: {},

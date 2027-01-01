@@ -43,6 +43,7 @@ const transitionStateV1: ContractProcedure<TaskTransitionStateRequestV1, TaskTra
 			"options?": taskOptionsSchema.onDeepUndeclaredKey("reject"),
 			"input?": opaquePayloadSchema,
 			inputHash: "string > 0",
+			"callOrdinal?": "0 <= number.integer <= 2147483647",
 			expectedWorkflowRunRevision: "number.integer >= 0",
 			sequence: "number.integer > 0",
 		})

@@ -2,7 +2,7 @@ import type { NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { DiscardableTaskStatus, TaskStatus } from "@aikirun/types/workflow/task";
-import { and, eq, inArray, min, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, max, min, ne, sql } from "drizzle-orm";
 
 import { toTaskState } from "../../lib/state-transition-row";
 import type { PgDb } from "../provider";
@@ -84,6 +84,7 @@ export const createTaskRepository = (db: PgDb) => ({
 				inputHash: task.inputHash,
 				options: task.options,
 				attempts: task.attempts,
+				callOrdinal: task.callOrdinal,
 				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(task)
@@ -92,10 +93,18 @@ export const createTaskRepository = (db: PgDb) => ({
 				eq(task.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
 			)
 			.where(and(eq(task.workflowRunId, workflowRunId), ne(task.status, "discarded")))
-			.orderBy(task.id)
+			.orderBy(sql`${task.callOrdinal} ASC NULLS FIRST`, task.id)
 			.limit(10_000);
 
 		return rows.map((row) => ({ ...row, state: toTaskState(row.state) }));
+	},
+
+	async getMaxCallOrdinal(workflowRunId: string): Promise<number | null> {
+		const result = await db
+			.select({ callOrdinal: max(task.callOrdinal) })
+			.from(task)
+			.where(and(eq(task.workflowRunId, workflowRunId), isNotNull(task.callOrdinal), ne(task.status, "discarded")));
+		return result[0]?.callOrdinal ?? null;
 	},
 
 	async getEarliestNextAttemptAt(workflowRunId: string): Promise<TimestampMs | null> {

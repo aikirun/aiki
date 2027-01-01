@@ -337,6 +337,12 @@ export interface WorkflowRunRecord {
 	// Instead we might explore on-demand loading.
 	// A hybrid approach is also possible, where we pre-fetch a chunk and load other chunks on demand
 	tasks: Record<string, TaskInfo[]>;
+	/**
+	 * Starting value for the next `callOrdinal` assigned by a worker executing this run
+	 * (`max(call_ordinal) + 1` across all tasks, including discarded ones, or `0` when none have an ordinal).
+	 * Optional for backwards compatibility with older servers.
+	 */
+	nextTaskCallOrdinal?: number;
 	sleeps: Record<string, Sleep[]>;
 	eventsOrWaitTimeouts: Record<string, (EventInfo | EventWaitTimeout)[]>;
 	childWorkflowRuns: Record<string, ChildWorkflowRunInfo[]>;

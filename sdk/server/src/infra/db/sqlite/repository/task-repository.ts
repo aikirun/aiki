@@ -1,5 +1,5 @@
 import { asNonEmptyArray } from "@aikirun/lib/collection/array";
-import { and, eq, inArray, min, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, max, min, ne, sql } from "drizzle-orm";
 
 import { valuesTable } from "./lib/values-table";
 import { toTaskState } from "../../lib/state-transition-row";
@@ -76,6 +76,7 @@ export const createTaskRepository = (db: SqliteDb): TaskRepository => ({
 				inputHash: task.inputHash,
 				options: task.options,
 				attempts: task.attempts,
+				callOrdinal: task.callOrdinal,
 				state: workflowRunOrTaskStateTransition.state,
 			})
 			.from(task)
@@ -84,10 +85,18 @@ export const createTaskRepository = (db: SqliteDb): TaskRepository => ({
 				eq(task.latestStateTransitionId, workflowRunOrTaskStateTransition.id)
 			)
 			.where(and(eq(task.workflowRunId, workflowRunId), ne(task.status, "discarded")))
-			.orderBy(task.id)
+			.orderBy(sql`${task.callOrdinal} ASC NULLS FIRST`, task.id)
 			.limit(10_000);
 
 		return rows.map((row) => ({ ...row, state: toTaskState(row.state) }));
+	},
+
+	async getMaxCallOrdinal(workflowRunId) {
+		const result = await db
+			.select({ callOrdinal: max(task.callOrdinal) })
+			.from(task)
+			.where(and(eq(task.workflowRunId, workflowRunId), isNotNull(task.callOrdinal), ne(task.status, "discarded")));
+		return result[0]?.callOrdinal ?? null;
 	},
 
 	async getEarliestNextAttemptAt(workflowRunId) {

@@ -403,6 +403,7 @@ describe("executeWorkflowRun", () => {
 							options: {},
 							workflowRunId: workflowRun.id,
 							expectedWorkflowRunRevision: workflowRun.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: chargeCardTaskInfo }
@@ -486,6 +487,7 @@ describe("executeWorkflowRun", () => {
 							options: { retry },
 							workflowRunId: workflowRun.id,
 							expectedWorkflowRunRevision: workflowRun.revision,
+							callOrdinal: 0,
 							sequence: 1,
 						},
 						{ taskInfo: chargeCardTaskInfo }
