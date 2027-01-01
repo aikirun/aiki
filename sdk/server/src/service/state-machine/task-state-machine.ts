@@ -114,10 +114,8 @@ async function transitionStateInTx(
 
 		assertIsValidTaskStateTransition(runId, taskName, taskId, undefined, taskState.status);
 
-		let callOrdinal: number | null;
-		if (request.callOrdinal !== undefined) {
-			callOrdinal = request.callOrdinal;
-		} else {
+		let callOrdinal: number | null | undefined = request.callOrdinal;
+		if (callOrdinal === undefined) {
 			// Tasks are ordered by call_ordinal ASC NULLS FIRST, id ASC. If a newer SDK already recorded a numbered
 			// task on this run and an older SDK later creates one without callOrdinal (mixed-version fleet or rollback),
 			// storing NULL would sort it ahead of the numbered tasks and scramble replay order.
