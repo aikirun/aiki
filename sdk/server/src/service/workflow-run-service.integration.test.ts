@@ -332,15 +332,11 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			]);
 		}));
 
-	test("returns tasks at the same address in callOrdinal order and computes nextTaskCallOrdinal from live tasks", () =>
+	test("returns tasks at the same address in callOrdinal order", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const deps = { namespaceRequestContext: context, repos, publisher };
 			const claimedRun = await seedClaimedRun(deps);
 			const { service } = createService(repos);
-			const taskStateMachine = createTaskStateMachine({ repos });
-
-			const emptyRun = await service.getWorkflowRunById(context, claimedRun.runId, undefined);
-			expect(emptyRun.nextTaskCallOrdinal).toBe(0);
 
 			// Mint callOrdinal 1 before callOrdinal 0 so its ULID sorts first.
 			const secondCall = await withFakeClock(1_000_000, () =>
@@ -355,18 +351,41 @@ describe("WorkflowRunService getWorkflowRunById", () => {
 			);
 
 			const run = await service.getWorkflowRunById(context, claimedRun.runId, undefined);
-			expect(run.nextTaskCallOrdinal).toBe(2);
 			expect(Object.values(run.tasks).flat()).toEqual([
 				expect.objectContaining({ id: firstCall.taskInfo.id }),
 				expect.objectContaining({ id: secondCall.taskInfo.id }),
 			]);
+		}));
 
-			// Complete call 0 and discard call 1: nextTaskCallOrdinal derives from live tasks so call 1 can be reused.
+	test("computes nextTaskCallOrdinal from live tasks, excluding discarded tasks", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const deps = { namespaceRequestContext: context, repos, publisher };
+			const claimedRun = await seedClaimedRun(deps);
+			const { service } = createService(repos);
+			const taskStateMachine = createTaskStateMachine({ repos });
+
+			const emptyRun = await service.getWorkflowRunById(context, claimedRun.runId, undefined);
+			expect(emptyRun.nextTaskCallOrdinal).toBe(0);
+
+			const firstCall = await seedRunningTaskOnRun(deps, claimedRun, {
+				taskName: "fetch-quote",
+				input: "SKU-1",
+				callOrdinal: 0,
+			});
+			const secondCall = await seedRunningTaskOnRun(
+				deps,
+				{ ...claimedRun, latestSequence: firstCall.latestSequence },
+				{ taskName: "fetch-quote", input: "SKU-1", callOrdinal: 1 }
+			);
+
+			const run = await service.getWorkflowRunById(context, claimedRun.runId, undefined);
+			expect(run.nextTaskCallOrdinal).toBe(2);
+
 			await taskStateMachine.transitionState(context, {
 				id: firstCall.taskInfo.id,
 				workflowRunId: claimedRun.runId,
 				expectedWorkflowRunRevision: claimedRun.revisionWhenClaimed,
-				sequence: firstCall.latestSequence + 1,
+				sequence: secondCall.latestSequence + 1,
 				attempts: 1,
 				state: { status: "completed", output: undefined, definitionOutputCodecApplied: false },
 			});
