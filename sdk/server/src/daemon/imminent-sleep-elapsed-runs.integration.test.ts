@@ -1,3 +1,4 @@
+import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
 import { noopLogger } from "@aikirun/lib/logger";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
@@ -6,13 +7,15 @@ import { describe, expect, test } from "vitest";
 
 import { processImminentSleepElapsedRuns, queueSleepElapsedRuns } from "./imminent-sleep-elapsed-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
+import type { Repositories } from "../infra/db/types";
 import { computeRank } from "../lib/rank";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { END_OF_TIME, withFakeClock } from "../testing/clock";
 import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
-import { createDaemonHarness } from "../testing/harness";
-import { seedSleepingRun } from "../testing/seed/run";
+import { createDaemonHarness, withRepos } from "../testing/harness";
+import { allowsConcurrentWriteTransactions } from "../testing/infra/db/transaction";
+import { seedClaimedRun, seedSleepingRun } from "../testing/seed/run";
 
 const withHarness = createDaemonHarness();
 
@@ -352,6 +355,99 @@ describe("processImminentSleepElapsedRuns", () => {
 				).toEqual(expect.objectContaining({ run: expect.objectContaining({ id: runId, status: "queued" }) }));
 			}
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"queues a run while its child, whose sleep is also over, is being cancelled",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos, publisher }) =>
+				withRepos(async (secondaryRepos) => {
+					const { namespaceId } = namespaceRequestContext;
+					const seedDeps = { daemonContext: context, namespaceRequestContext, repos: primaryRepos, publisher };
+					const parentRun = await withFakeClock(1_000_000, () => seedClaimedRun(seedDeps));
+					const childRun = await withFakeClock(2_000_000, () =>
+						seedSleepingRun(
+							seedDeps,
+							{ durationMs: 1 },
+							{
+								parent: {
+									workflowRunId: parentRun.runId,
+									expectedRevision: parentRun.revisionWhenClaimed,
+									sequence: 1,
+								},
+							}
+						)
+					);
+					const parentRunAsleep = await withFakeClock(2_000_000, () =>
+						createWorkflowRunStateMachine({
+							repos: primaryRepos,
+							configProvider: handlerConfigProvider,
+						}).transitionState(namespaceRequestContext, {
+							type: "optimistic",
+							id: parentRun.runId,
+							state: { status: "sleeping", durationMs: 1 },
+							expectedRevision: parentRun.revisionWhenClaimed,
+						})
+					);
+
+					const childRunLocked = createBinaryLatch();
+					const lockParentRun = createBinaryLatch();
+					const pausedCancelRepos: Repositories = {
+						...primaryRepos,
+						transaction: (fn) =>
+							primaryRepos.transaction((txRepos) =>
+								fn({
+									...txRepos,
+									workflowRun: {
+										...txRepos.workflowRun,
+										bulkIncrementSignalSequence: async (runs) => {
+											childRunLocked.signal();
+											await lockParentRun.wait();
+											return txRepos.workflowRun.bulkIncrementSignalSequence(runs);
+										},
+									},
+								})
+							),
+					};
+					const cancelPromise = createWorkflowRunStateMachine({
+						repos: pausedCancelRepos,
+						configProvider: handlerConfigProvider,
+					}).transitionState(namespaceRequestContext, {
+						type: "pessimistic",
+						id: childRun.runId,
+						state: { status: "cancelled" },
+					});
+					await childRunLocked.wait();
+
+					const processPromise = processImminentSleepElapsedRuns(
+						context,
+						{ repos: secondaryRepos },
+						{
+							pageSize: 100,
+							lookaheadWindowMs: 0,
+							overshootMs: 0,
+							republishBackoff,
+							chunk: { size: 100, maxConcurrency: 10 },
+						}
+					);
+					// Gives the daemon time to reach the database while the child is held.
+					expect(await settleWithin(processPromise, 100)).toBe(false);
+
+					lockParentRun.signal();
+					await Promise.all([cancelPromise, processPromise]);
+
+					expect(await primaryRepos.workflowRun.getById({ namespaceId, id: parentRun.runId })).toEqual({
+						id: parentRun.runId,
+						status: "queued",
+						revision: parentRunAsleep.revision + 1,
+					});
+					expect(await primaryRepos.workflowRun.getById({ namespaceId, id: childRun.runId })).toEqual({
+						id: childRun.runId,
+						status: "cancelled",
+						revision: childRun.revisionWhenAsleep + 1,
+					});
+				})
+			)
+	);
 });
 
 describe("queueSleepElapsedRuns", () => {

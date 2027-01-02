@@ -13,7 +13,7 @@ import { createServiceHarness, withRepos } from "../../../testing/harness";
 import { analyzeTable } from "../../../testing/infra/db/analyze";
 import {
 	allowsConcurrentWriteTransactions,
-	writeDuringIdOrderTransaction,
+	writeDuringOrderedTransaction,
 } from "../../../testing/infra/db/transaction";
 import {
 	type SeedScheduleDeps,
@@ -166,10 +166,10 @@ describe("schedule repository bulkUpdateOccurrence", () => {
 						filter: { id, nextRunAt },
 						update: { nextRunAt },
 					});
-					await writeDuringIdOrderTransaction(
+					await writeDuringOrderedTransaction(
 						primaryRepos,
 						{
-							takeLowestIdRow: (txRepos) =>
+							takeFirstRow: (txRepos) =>
 								txRepos.schedule.bulkUpdateOccurrence(
 									daemonContext,
 									asNonEmptyArray(batch.slice(-1).map(keepNextRunAt))

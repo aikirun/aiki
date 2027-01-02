@@ -28,7 +28,7 @@ import { createServiceHarness, withRepos } from "../../../testing/harness";
 import { analyzeTable } from "../../../testing/infra/db/analyze";
 import {
 	allowsConcurrentWriteTransactions,
-	writeDuringIdOrderTransaction,
+	writeDuringOrderedTransaction,
 } from "../../../testing/infra/db/transaction";
 import {
 	clearSleepingStateDuration,
@@ -116,9 +116,9 @@ async function getWorkflowId(
 	return row.id;
 }
 
-// Returns the ids of a batch of runs, highest first. The runs are created from the highest id to the
-// lowest, so a write that locks them in table order reaches the lowest id last.
-async function seedRunBatchInReverseIdOrder(
+// Returns the ids of a batch of runs, lowest first. The runs are created from the lowest id to the
+// highest, so a write that locks them in table order reaches the highest id last.
+async function seedRunBatchInIdOrder(
 	db: Database,
 	seedRun: () => Promise<{ runId: string }>
 ): Promise<NonEmptyArray<WorkflowRunId>> {
@@ -126,17 +126,17 @@ async function seedRunBatchInReverseIdOrder(
 	const batchSize = 40;
 	const runIds: WorkflowRunId[] = [];
 	for (let index = 0; index < runCount; index++) {
-		const { runId } = await withFakeClock(1_000_000 - index, seedRun);
+		const { runId } = await withFakeClock(1_000_000 + index, seedRun);
 		runIds.push(runId as WorkflowRunId);
 	}
 	await analyzeTable(db, "workflow_run");
 	return asNonEmptyArray(runIds.slice(-batchSize));
 }
 
-function lockRunsInIdOrder(runIds: NonEmptyArray<WorkflowRunId>) {
+function lockRunsInDescendingIdOrder(runIds: NonEmptyArray<WorkflowRunId>) {
 	const daemonContext = daemonContextFactory.build();
 	return {
-		takeLowestIdRow: (txRepos: TxRepositories) =>
+		takeFirstRow: (txRepos: TxRepositories) =>
 			txRepos.workflowRun.bulkLock(daemonContext, asNonEmptyArray(runIds.slice(-1))),
 		takeOtherRows: (txRepos: TxRepositories) =>
 			txRepos.workflowRun.bulkLock(daemonContext, asNonEmptyArray(runIds.slice(0, -1))),
@@ -1126,20 +1126,20 @@ describe("bulkIncrementSignalSequence", () => {
 		}));
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
-		"counts its own increment on top of one that another transaction is making in id order, without a deadlock",
+		"counts its own increment on top of one that another transaction is making from the highest id down, without a deadlock",
 		() =>
 			withHarness(async ({ context, db, repos: primaryRepos }) =>
 				withRepos(async (secondaryRepos) => {
 					const { namespaceId } = context;
-					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+					const runIds = await seedRunBatchInIdOrder(db, () =>
 						seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
 					);
 					const toRun = (id: WorkflowRunId) => ({ namespaceId, id });
 
-					const incrementedRuns = await writeDuringIdOrderTransaction(
+					const incrementedRuns = await writeDuringOrderedTransaction(
 						primaryRepos,
 						{
-							takeLowestIdRow: (txRepos) =>
+							takeFirstRow: (txRepos) =>
 								txRepos.workflowRun.bulkIncrementSignalSequence(asNonEmptyArray(runIds.slice(-1).map(toRun))),
 							takeOtherRows: (txRepos) =>
 								txRepos.workflowRun.bulkIncrementSignalSequence(asNonEmptyArray(runIds.slice(0, -1).map(toRun))),
@@ -1148,7 +1148,7 @@ describe("bulkIncrementSignalSequence", () => {
 					);
 
 					expect([...incrementedRuns].sort(orderById)).toEqual(
-						runIds.map((id) => expect.objectContaining({ id, signalSequence: 2 })).reverse()
+						runIds.map((id) => expect.objectContaining({ id, signalSequence: 2 }))
 					);
 				})
 			)
@@ -2160,25 +2160,28 @@ describe("bulkTransitionToQueued", () => {
 	}
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
-		"queues runs that another transaction is locking in id order, without a deadlock",
+		"queues runs that another transaction is locking from the highest id down, without a deadlock",
 		() =>
 			withHarness(async ({ context, db, repos: primaryRepos }) =>
 				withRepos(async (secondaryRepos) => {
-					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+					const runIds = await seedRunBatchInIdOrder(db, () =>
 						seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
 					);
 
-					const queuedRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
-						secondaryRepos.workflowRun.bulkTransitionToQueued(
-							daemonContextFactory.build(),
-							"scheduled",
-							asNonEmptyArray(
-								runIds.map((id) => ({ filter: { id, revision: 0 }, update: { stateTransitionId: ulid() } }))
+					const queuedRuns = await writeDuringOrderedTransaction(
+						primaryRepos,
+						lockRunsInDescendingIdOrder(runIds),
+						() =>
+							secondaryRepos.workflowRun.bulkTransitionToQueued(
+								daemonContextFactory.build(),
+								"scheduled",
+								asNonEmptyArray(
+									runIds.map((id) => ({ filter: { id, revision: 0 }, update: { stateTransitionId: ulid() } }))
+								)
 							)
-						)
 					);
 
-					expect([...queuedRuns].sort(orderById)).toEqual(runIds.map((id) => ({ id, revision: 1 })).reverse());
+					expect([...queuedRuns].sort(orderById)).toEqual(runIds.map((id) => ({ id, revision: 1 })));
 				})
 			)
 	);
@@ -2567,20 +2570,22 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 			}));
 
 		test.skipIf(!allowsConcurrentWriteTransactions())(
-			`${variant} cancels runs that another transaction is locking in id order, without a deadlock`,
+			`${variant} cancels runs that another transaction is locking from the highest id down, without a deadlock`,
 			() =>
 				withHarness(async ({ context, db, repos: primaryRepos }) =>
 					withRepos(async (secondaryRepos) => {
-						const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+						const runIds = await seedRunBatchInIdOrder(db, () =>
 							seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
 						);
 
-						const cancelledRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
-							cancel(secondaryRepos, context, runIds)
+						const cancelledRuns = await writeDuringOrderedTransaction(
+							primaryRepos,
+							lockRunsInDescendingIdOrder(runIds),
+							() => cancel(secondaryRepos, context, runIds)
 						);
 
 						expect(cancelledRuns.map((run) => ({ id: run.id, revision: run.revision })).sort(orderById)).toEqual(
-							runIds.map((id) => ({ id, revision: 1 })).reverse()
+							runIds.map((id) => ({ id, revision: 1 }))
 						);
 					})
 				)
@@ -2706,20 +2711,22 @@ describe("bulkTransitionToStalled", () => {
 	}
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
-		"stalls runs that another transaction is locking in id order, without a deadlock",
+		"stalls runs that another transaction is locking from the highest id down, without a deadlock",
 		() =>
 			withHarness(async ({ context, db, repos: primaryRepos }) =>
 				withRepos(async (secondaryRepos) => {
-					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+					const runIds = await seedRunBatchInIdOrder(db, () =>
 						seedQueuedRun({ namespaceRequestContext: context, repos: primaryRepos })
 					);
 
-					const stalledRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
-						secondaryRepos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], runIds)
+					const stalledRuns = await writeDuringOrderedTransaction(
+						primaryRepos,
+						lockRunsInDescendingIdOrder(runIds),
+						() => secondaryRepos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], runIds)
 					);
 
 					expect([...stalledRuns].sort(orderById)).toEqual(
-						runIds.map((id) => expect.objectContaining({ id, revision: 2 })).reverse()
+						runIds.map((id) => expect.objectContaining({ id, revision: 2 }))
 					);
 				})
 			)
@@ -2774,36 +2781,36 @@ describe("bulkLock", () => {
 	);
 
 	test.skipIf(!allowsConcurrentWriteTransactions())(
-		"locks in id order, so two transactions locking the same runs in opposite orders both commit",
+		"locks from the highest id down, so two transactions locking the same runs in opposite orders both commit",
 		() =>
 			withHarness(async ({ context, repos: primaryRepos, publisher }) =>
 				withRepos(async (secondaryRepos) => {
 					const daemonContext = daemonContextFactory.build();
-					// The higher-id run is inserted first, so a read in table order meets it before the lower-id one.
-					const { runId: higherIdRunId } = await withFakeClock(2_000_000 as TimestampMs, () =>
-						seedClaimedRun({ namespaceRequestContext: context, repos: primaryRepos, publisher })
-					);
+					// The lower-id run is inserted first, so a read in table order meets it before the higher-id one.
 					const { runId: lowerIdRunId } = await withFakeClock(1_000_000 as TimestampMs, () =>
 						seedClaimedRun({ namespaceRequestContext: context, repos: primaryRepos, publisher })
 					);
+					const { runId: higherIdRunId } = await withFakeClock(2_000_000 as TimestampMs, () =>
+						seedClaimedRun({ namespaceRequestContext: context, repos: primaryRepos, publisher })
+					);
 
-					const lowerIdRunLocked = createBinaryLatch();
-					const lockHigherIdRun = createBinaryLatch();
+					const higherIdRunLocked = createBinaryLatch();
+					const lockLowerIdRun = createBinaryLatch();
 					const primaryPromise = primaryRepos.transaction(async (txRepos) => {
-						await txRepos.workflowRun.bulkLock(daemonContext, [lowerIdRunId]);
-						lowerIdRunLocked.signal();
-						await lockHigherIdRun.wait();
 						await txRepos.workflowRun.bulkLock(daemonContext, [higherIdRunId]);
+						higherIdRunLocked.signal();
+						await lockLowerIdRun.wait();
+						await txRepos.workflowRun.bulkLock(daemonContext, [lowerIdRunId]);
 					});
-					await lowerIdRunLocked.wait();
+					await higherIdRunLocked.wait();
 
 					const secondaryPromise = secondaryRepos.transaction((txRepos) =>
-						txRepos.workflowRun.bulkLock(daemonContext, [higherIdRunId, lowerIdRunId])
+						txRepos.workflowRun.bulkLock(daemonContext, [lowerIdRunId, higherIdRunId])
 					);
-					// Gives the second lock time to reach the database while the lower-id run is held.
+					// Gives the second lock time to reach the database while the higher-id run is held.
 					expect(await settleWithin(secondaryPromise, 100)).toBe(false);
 
-					lockHigherIdRun.signal();
+					lockLowerIdRun.signal();
 					await expect(primaryPromise).resolves.toBeUndefined();
 					await expect(secondaryPromise).resolves.toBeUndefined();
 				})

@@ -14,7 +14,7 @@ import { createDaemonHarness, withRepos } from "../../../testing/harness";
 import { analyzeTable } from "../../../testing/infra/db/analyze";
 import {
 	allowsConcurrentWriteTransactions,
-	writeDuringIdOrderTransaction,
+	writeDuringOrderedTransaction,
 } from "../../../testing/infra/db/transaction";
 import { seedQueuedRun } from "../../../testing/seed/run";
 import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
@@ -110,7 +110,7 @@ async function seedRowsInReverseIdOrder(context: DaemonContext, db: Database, re
 // Writes back the rank each row already has, so the rows stay pending and due.
 function writeRanksInIdOrder(context: DaemonContext, rows: WorkflowRunOutboxRowInsertPending[]) {
 	return {
-		takeLowestIdRow: (txRepos: TxRepositories) =>
+		takeFirstRow: (txRepos: TxRepositories) =>
 			txRepos.workflowRunOutbox.setNextPublishAttemptRank(context, asNonEmptyArray(rows.slice(-1))),
 		takeOtherRows: (txRepos: TxRepositories) =>
 			txRepos.workflowRunOutbox.setNextPublishAttemptRank(context, asNonEmptyArray(rows.slice(0, -1))),
@@ -248,7 +248,7 @@ describe("leaseDuePending", () => {
 					withFakeClock(1_000_000, async () => {
 						const rows = await seedRowsInReverseIdOrder(context, db, primaryRepos);
 
-						const leasedRows = await writeDuringIdOrderTransaction(
+						const leasedRows = await writeDuringOrderedTransaction(
 							primaryRepos,
 							writeRanksInIdOrder(context, rows),
 							() =>
@@ -685,7 +685,7 @@ describe("setNextPublishAttemptRank", () => {
 						rowsToWrite.map((row) => ({ id: row.id, nextPublishAttemptRank: row.nextPublishAttemptRank + 1_000 }))
 					);
 
-					await writeDuringIdOrderTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToWrite), () =>
+					await writeDuringOrderedTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToWrite), () =>
 						secondaryRepos.workflowRunOutbox.setNextPublishAttemptRank(context, entries)
 					);
 
@@ -768,7 +768,7 @@ describe("markPublished", () => {
 							rowsToPublish.map((row) => ({ id: row.id, nextPublishAttemptRank: row.nextPublishAttemptRank + 1_000 }))
 						);
 
-						await writeDuringIdOrderTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToPublish), () =>
+						await writeDuringOrderedTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToPublish), () =>
 							secondaryRepos.workflowRunOutbox.markPublished(context, entries)
 						);
 
