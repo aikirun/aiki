@@ -39,7 +39,8 @@ export function createSqliteClient(config: SqliteDatabaseConfig): SqliteClient {
 	return {
 		execute: (sql, params) => mutex.runExclusive(() => withClient((openedClient) => openedClient.execute(sql, params))),
 		async transaction(): Promise<SqliteTransaction> {
-			const releaseMutex = await mutex.acquire();
+			const acquireResult = mutex.acquire();
+			const releaseMutex = acquireResult instanceof Promise ? await acquireResult : acquireResult;
 			try {
 				const transaction = await withClient((openedClient) => openedClient.transaction());
 				return createSqliteTransaction(transaction, releaseMutex);

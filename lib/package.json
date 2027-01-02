@@ -29,6 +29,10 @@
 			"types": "./dist/collection/map/index.d.ts",
 			"import": "./dist/collection/map/index.js"
 		},
+		"./collection/queue": {
+			"types": "./dist/collection/queue/index.d.ts",
+			"import": "./dist/collection/queue/index.js"
+		},
 		"./config": {
 			"types": "./dist/config/index.d.ts",
 			"import": "./dist/config/index.js"

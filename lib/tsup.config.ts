@@ -8,6 +8,7 @@ export default defineConfig({
 		"collection/array/index": "src/collection/array/index.ts",
 		"collection/heap/index": "src/collection/heap/index.ts",
 		"collection/map/index": "src/collection/map/index.ts",
+		"collection/queue/index": "src/collection/queue/index.ts",
 		"config/index": "src/config/index.ts",
 		"context/index": "src/context/index.ts",
 		"crypto/index": "src/crypto/index.ts",
