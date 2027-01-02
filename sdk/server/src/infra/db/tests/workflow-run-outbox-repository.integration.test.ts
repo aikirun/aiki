@@ -1,6 +1,7 @@
 import { createBinaryLatch } from "@aikirun/lib/async";
-import type { NonEmptyArray } from "@aikirun/lib/collection/array";
+import { asNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
+import type { Database } from "@aikirun/types/infra/db";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
 import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
@@ -10,10 +11,14 @@ import { withFakeClock } from "../../../testing/clock";
 import { pendingWorkflowRunOutboxRowFactory } from "../../../testing/data-factory/infra/workflow-run-outbox";
 import { namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../../../testing/harness";
-import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
+import { analyzeTable } from "../../../testing/infra/db/analyze";
+import {
+	allowsConcurrentWriteTransactions,
+	writeDuringIdOrderTransaction,
+} from "../../../testing/infra/db/transaction";
 import { seedQueuedRun } from "../../../testing/seed/run";
 import { WORKFLOW_RUN_OUTBOX_STATUSES, type WorkflowRunOutboxStatus } from "../constants/workflow-run-outbox";
-import type { Repositories } from "../types";
+import type { Repositories, TxRepositories } from "../types";
 import type {
 	WorkflowRunOutboxRow,
 	WorkflowRunOutboxRowInsert,
@@ -88,6 +93,29 @@ const seedOutboxRowByStatus = {
 		};
 	},
 } satisfies Record<WorkflowRunOutboxStatus, SeedOutboxRow>;
+
+// The rows are inserted, and fall due, from the highest id to the lowest, so a write that locks
+// them in table order or in due order reaches the lowest id last.
+async function seedRowsInReverseIdOrder(context: DaemonContext, db: Database, repos: Repositories) {
+	const rowCount = 1_000;
+	const rows: WorkflowRunOutboxRowInsertPending[] = [];
+	for (let rank = 1; rank <= rowCount; rank++) {
+		rows.push(pendingWorkflowRunOutboxRowFactory.build({ id: ulid(1_000_000 - rank), nextPublishAttemptRank: rank }));
+	}
+	await repos.workflowRunOutbox.createBatch(context, asNonEmptyArray(rows));
+	await analyzeTable(db, "workflow_run_outbox");
+	return rows;
+}
+
+// Writes back the rank each row already has, so the rows stay pending and due.
+function writeRanksInIdOrder(context: DaemonContext, rows: WorkflowRunOutboxRowInsertPending[]) {
+	return {
+		takeLowestIdRow: (txRepos: TxRepositories) =>
+			txRepos.workflowRunOutbox.setNextPublishAttemptRank(context, asNonEmptyArray(rows.slice(-1))),
+		takeOtherRows: (txRepos: TxRepositories) =>
+			txRepos.workflowRunOutbox.setNextPublishAttemptRank(context, asNonEmptyArray(rows.slice(0, -1))),
+	};
+}
 
 describe("leaseDuePending", () => {
 	test("selects the most-due rows when more are due than the limit", () =>
@@ -211,6 +239,30 @@ describe("leaseDuePending", () => {
 				});
 			})
 		));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"leases rows that another transaction is writing in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) =>
+					withFakeClock(1_000_000, async () => {
+						const rows = await seedRowsInReverseIdOrder(context, db, primaryRepos);
+
+						const leasedRows = await writeDuringIdOrderTransaction(
+							primaryRepos,
+							writeRanksInIdOrder(context, rows),
+							() =>
+								secondaryRepos.workflowRunOutbox.leaseDuePending(context, {
+									leaseDurationMs: 5_000,
+									limit: rows.length,
+								})
+						);
+
+						expect(leasedRows.map((row) => row.id).sort()).toEqual(rows.map((row) => row.id).sort());
+					})
+				)
+			)
+	);
 });
 
 describe("claimPending", () => {
@@ -620,6 +672,30 @@ describe("setNextPublishAttemptRank", () => {
 				);
 			});
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"sets the rank of rows that another transaction is writing in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const rows = await seedRowsInReverseIdOrder(context, db, primaryRepos);
+					const otherRows = rows.slice(0, -100);
+					const rowsToWrite = rows.slice(-100);
+					const entries = asNonEmptyArray(
+						rowsToWrite.map((row) => ({ id: row.id, nextPublishAttemptRank: row.nextPublishAttemptRank + 1_000 }))
+					);
+
+					await writeDuringIdOrderTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToWrite), () =>
+						secondaryRepos.workflowRunOutbox.setNextPublishAttemptRank(context, entries)
+					);
+
+					expect(await primaryRepos.workflowRunOutbox.listPending(context, rows.length)).toEqual([
+						...otherRows.map((row) => expect.objectContaining(row)),
+						...entries.map((entry) => expect.objectContaining(entry)),
+					]);
+				})
+			)
+	);
 });
 
 describe("markPublished", () => {
@@ -678,6 +754,31 @@ describe("markPublished", () => {
 				})
 			);
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"publishes rows that another transaction is writing in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) =>
+					withFakeClock(1_000_000, async () => {
+						const rows = await seedRowsInReverseIdOrder(context, db, primaryRepos);
+						const rowsToPublish = rows.slice(-100);
+						// Still due at the pinned clock, so the read below lists every published row.
+						const entries = asNonEmptyArray(
+							rowsToPublish.map((row) => ({ id: row.id, nextPublishAttemptRank: row.nextPublishAttemptRank + 1_000 }))
+						);
+
+						await writeDuringIdOrderTransaction(primaryRepos, writeRanksInIdOrder(context, rowsToPublish), () =>
+							secondaryRepos.workflowRunOutbox.markPublished(context, entries)
+						);
+
+						expect(await primaryRepos.workflowRunOutbox.listDueForRepublish(context, { limit: rows.length })).toEqual(
+							entries.map((entry) => expect.objectContaining({ ...entry, status: "published" }))
+						);
+					})
+				)
+			)
+	);
 
 	describe("pending-only guard", () => {
 		const seedRowByOtherStatus = {

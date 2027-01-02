@@ -1,4 +1,5 @@
 import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
+import { asNonEmptyArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { Schedule, ScheduleSpec, ScheduleStatus } from "@aikirun/types/schedule";
@@ -6,8 +7,14 @@ import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
 import { END_OF_TIME, withFakeClock } from "../../../testing/clock";
+import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/infra/workflow-run";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../../../testing/harness";
+import { analyzeTable } from "../../../testing/infra/db/analyze";
+import {
+	allowsConcurrentWriteTransactions,
+	writeDuringIdOrderTransaction,
+} from "../../../testing/infra/db/transaction";
 import {
 	type SeedScheduleDeps,
 	seedActiveSchedule,
@@ -20,6 +27,10 @@ const withHarness = createServiceHarness();
 
 const ONE_MINUTE = 60_000;
 const everyMinute: ScheduleSpec = { type: "interval", everyMs: ONE_MINUTE };
+
+function orderById(a: { id: string }, b: { id: string }): number {
+	return a.id < b.id ? -1 : 1;
+}
 
 async function getScheduleRow(repos: Repositories, namespaceId: NamespaceId, id: string) {
 	const schedule = await repos.schedule.get(namespaceId, { id });
@@ -127,6 +138,108 @@ describe("schedule repository bulkUpdateOccurrence", () => {
 				})
 			);
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"advances schedules that another transaction is writing in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const daemonContext = daemonContextFactory.build();
+					// Created from the highest id to the lowest, so a write that locks the schedules in table
+					// order reaches the lowest id last.
+					const scheduleCount = 120;
+					const schedules: { id: string; nextRunAt: TimestampMs }[] = [];
+					for (let index = 0; index < scheduleCount; index++) {
+						const { schedule } = await withFakeClock(1_000_000 - index, () =>
+							seedActiveSchedule(
+								{ namespaceRequestContext: context, repos: primaryRepos },
+								{ workflowName: `send-invoices-${index}` }
+							)
+						);
+						schedules.push({ id: schedule.id, nextRunAt: schedule.nextRunAt as TimestampMs });
+					}
+					await analyzeTable(db, "schedule");
+
+					const batch = schedules.slice(-40);
+					// Writes back the time each schedule already has, so the schedules still match.
+					const keepNextRunAt = ({ id, nextRunAt }: { id: string; nextRunAt: TimestampMs }) => ({
+						filter: { id, nextRunAt },
+						update: { nextRunAt },
+					});
+					await writeDuringIdOrderTransaction(
+						primaryRepos,
+						{
+							takeLowestIdRow: (txRepos) =>
+								txRepos.schedule.bulkUpdateOccurrence(
+									daemonContext,
+									asNonEmptyArray(batch.slice(-1).map(keepNextRunAt))
+								),
+							takeOtherRows: (txRepos) =>
+								txRepos.schedule.bulkUpdateOccurrence(
+									daemonContext,
+									asNonEmptyArray(batch.slice(0, -1).map(keepNextRunAt))
+								),
+						},
+						() =>
+							secondaryRepos.schedule.bulkUpdateOccurrence(
+								daemonContext,
+								asNonEmptyArray(
+									batch.map(({ id, nextRunAt }) => ({
+										filter: { id, nextRunAt },
+										update: { nextRunAt: (nextRunAt + ONE_MINUTE) as TimestampMs },
+									}))
+								)
+							)
+					);
+
+					const rows = await primaryRepos.schedule.listActiveByIds(
+						daemonContext,
+						asNonEmptyArray(batch.map(({ id }) => id))
+					);
+					expect(
+						rows.map(({ schedule }) => ({ id: schedule.id, nextRunAt: schedule.nextRunAt })).sort(orderById)
+					).toEqual(batch.map(({ id, nextRunAt }) => ({ id, nextRunAt: nextRunAt + ONE_MINUTE })).sort(orderById));
+				})
+			)
+	);
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"advances a schedule while another transaction is creating a run for it",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const { schedule } = await seedActiveSchedule({ namespaceRequestContext: context, repos: primaryRepos });
+					const row = await getScheduleRow(primaryRepos, context.namespaceId, schedule.id);
+					const nextRunAt = (row.nextRunAt + ONE_MINUTE) as TimestampMs;
+
+					const runCreated = createBinaryLatch();
+					const commitPrimaryTx = createBinaryLatch();
+					const primaryPromise = primaryRepos.transaction(async (txRepos) => {
+						await txRepos.workflowRun.insert(
+							referencedWorkflowRunRowFactory.build({
+								namespaceId: context.namespaceId,
+								workflowId: row.workflowId,
+								scheduleId: schedule.id,
+							})
+						);
+						runCreated.signal();
+						await commitPrimaryTx.wait();
+					});
+					await runCreated.wait();
+
+					// Awaited before the primary commits, so a write that waits for the primary never returns.
+					await secondaryRepos.schedule.bulkUpdateOccurrence(daemonContextFactory.build(), [
+						{ filter: { id: schedule.id, nextRunAt: row.nextRunAt }, update: { nextRunAt } },
+					]);
+					commitPrimaryTx.signal();
+					await primaryPromise;
+
+					expect(await getScheduleRow(primaryRepos, context.namespaceId, schedule.id)).toEqual(
+						expect.objectContaining({ nextRunAt })
+					);
+				})
+			)
+	);
 });
 
 describe("schedule repository createIfMissing", () => {
@@ -333,10 +446,6 @@ describe("schedule repository update", () => {
 });
 
 describe("schedule repository listByDefinitionHashes", () => {
-	function orderById(a: { id: string }, b: { id: string }): number {
-		return a.id < b.id ? -1 : 1;
-	}
-
 	test("lists every schedule stored under one of the definition hashes", () =>
 		withHarness(async ({ context, repos }) => {
 			const deps = { namespaceRequestContext: context, repos };

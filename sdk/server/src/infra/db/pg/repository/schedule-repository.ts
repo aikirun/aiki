@@ -70,9 +70,23 @@ export const createScheduleRepository = (db: PgDb) => ({
 	},
 
 	async bulkUpdateOccurrence(_context: DaemonContext, entries: NonEmptyArray<ScheduleOccurrenceUpdate>): Promise<void> {
-		// Locked in id order so concurrent bulk promoters acquire the same rows the same way.
-		const sortedEntries = [...entries].sort((a, b) => (a.filter.id < b.filter.id ? -1 : 1));
-		const valueRows = sortedEntries.map(({ filter, update }, index) => {
+		// An update locks rows in whatever order Postgres reads them, whatever order they are listed in,
+		// so two updates of the same schedules can deadlock. Locking them in id order first prevents that.
+		const lockedSchedules = db.$with("locked_schedule").as(
+			db
+				.select({ id: schedule.id })
+				.from(schedule)
+				.where(
+					inArray(
+						schedule.id,
+						entries.map(({ filter }) => filter.id)
+					)
+				)
+				.orderBy(schedule.id)
+				// The lock an update takes. "update" would also block inserts of runs created for the schedule.
+				.for("no key update")
+		);
+		const valueRows = entries.map(({ filter, update }, index) => {
 			const expectedNextRunAtIso = new Date(filter.nextRunAt).toISOString();
 			const lastOccurrenceIso = update.lastOccurrence ? new Date(update.lastOccurrence).toISOString() : null;
 			const nextRunAtIso = new Date(update.nextRunAt).toISOString();
@@ -86,13 +100,20 @@ export const createScheduleRepository = (db: PgDb) => ({
 		// Every occurrence advance changes nextRunAt, so an update built from an outdated
 		// read matches nothing.
 		await db
+			.with(lockedSchedules)
 			.update(schedule)
 			.set({
 				nextRunAt: sql`v.next_run_at`,
 				lastOccurrence: sql`COALESCE(v.last_occurrence, ${schedule.lastOccurrence})`,
 			})
 			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(id, expected_next_run_at, last_occurrence, next_run_at)`)
-			.where(sql`${schedule.id} = v.id AND ${schedule.nextRunAt} = v.expected_next_run_at`);
+			.where(
+				and(
+					sql`${schedule.id} = v.id`,
+					sql`${schedule.nextRunAt} = v.expected_next_run_at`,
+					inArray(schedule.id, db.select({ id: lockedSchedules.id }).from(lockedSchedules))
+				)
+			);
 	},
 
 	async get(
