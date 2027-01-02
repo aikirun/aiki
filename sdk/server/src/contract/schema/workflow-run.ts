@@ -72,7 +72,7 @@ export const workflowRunStateScheduledSchema = type({
 	.or({ status: "'scheduled'", reason: "'redelivery'", scheduledAt: "number > 0" });
 
 const workflowRunQueuedReasonSchema = type(
-	"'new' | 'retry' | 'task_retry' | 'wakeup' | 'wakeup_early' | 'resumption' | 'event' | 'event_wait_timeout' | 'child_workflow' | 'child_workflow_wait_timeout' | 'recovery' | 'redelivery'"
+	"'new' | 'retry' | 'task_retry' | 'wakeup' | 'wakeup_early' | 'resumption' | 'event' | 'event_wait_timeout' | 'child_workflow' | 'child_workflow_wait_timeout' | 'recovery' | 'redelivery' | 'recheck'"
 );
 
 export const workflowRunStateQueuedSchema = type({
@@ -139,6 +139,10 @@ export const workflowRunStateAwaitingFixSchema = type({
 export const workflowRunStateStalledSchema = type({
 	status: "'stalled'",
 	reason: "'aged_out'",
+}).or({
+	status: "'stalled'",
+	reason: "'awaiting_fix_aged_out'",
+	error: serializedErrorSchema,
 });
 
 export const workflowRunStateCancelledSchema = type({

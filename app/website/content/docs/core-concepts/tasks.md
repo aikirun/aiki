@@ -171,7 +171,9 @@ A task's attempts are its own, separate from the run's, so a task backing off do
 
 A task whose output fails its [output schema](#schema-validation), or cannot be stored as JSON, is not retried: it goes `failed` at once, and the run goes `failed` with cause `task` without a workflow retry.
 
-Only unfinished tasks are ever discarded. Cancelling or stalling a run discards the tasks it left `running` or `awaiting_retry`, since nothing will finish them. Retrying a workflow attempt discards those too, along with any `failed` task, so the new attempt runs them again from their first attempt. A `completed` task is never discarded - its output is kept and replayed, so a retry resumes rather than repeating work that already succeeded.
+Only unfinished tasks are ever discarded. Cancelling a run discards the tasks it left `running` or `awaiting_retry`, since nothing will finish them. Retrying a workflow attempt discards those too, along with any `failed` task, so the new attempt runs them again from their first attempt. A `completed` task is never discarded - its output is kept and replayed, so a retry resumes rather than repeating work that already succeeded.
+
+A run that [stalls](../architecture/stalled-runs.md) keeps its tasks. Once you requeue it, a task that was `running` runs again as the same attempt, and a task in `awaiting_retry` runs its next attempt when it is due.
 
 ## Schema Validation
 

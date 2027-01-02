@@ -72,7 +72,10 @@ export async function queueRetryableRuns(
 			try {
 				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, workflowById);
 			} catch (err) {
-				spanCtx.logger.warn("Failed to process chunk, will retry next tick", { err, "aiki.chunkSize": chunk.length });
+				spanCtx.logger.warn("Failed to queue runs for a retry, will retry", {
+					err,
+					"aiki.chunkSize": chunk.length,
+				});
 			}
 		},
 		maxConcurrency ? { concurrency: maxConcurrency } : undefined

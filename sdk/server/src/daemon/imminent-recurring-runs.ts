@@ -213,7 +213,7 @@ async function processChunk(
 
 	for (const result of results) {
 		if (result.status === "rejected") {
-			context.logger.warn("Failed to process recurring schedules batch, will retry next tick", { err: result.reason });
+			context.logger.warn("Failed to process recurring schedules batch, will retry", { err: result.reason });
 		}
 	}
 }

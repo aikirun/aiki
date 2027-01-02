@@ -8,6 +8,7 @@ import type { TimerPriorityQueue } from "@aikirun/types/infra/timer";
 import { startDueTimersConsumer } from "./due-timers-consumer";
 import { processImminentChildRunWaitTimedOutRuns } from "./imminent-child-run-wait-timed-out-runs";
 import { processImminentEventWaitTimedOutRuns } from "./imminent-event-wait-timed-out-runs";
+import { processImminentFixableRuns } from "./imminent-fixable-runs";
 import { processImminentRecurringRuns } from "./imminent-recurring-runs";
 import { processImminentRetryableRuns } from "./imminent-retryable-runs";
 import { processImminentScheduledRuns } from "./imminent-scheduled-runs";
@@ -134,6 +135,16 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 			})
 		),
 		startPollingDaemon(
+			processImminentFixableRuns,
+			"process-imminent-fixable-runs",
+			{ repos, publisher, timerPriorityQueue },
+			(config) => ({
+				...config.imminentFixableRuns,
+				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
+				overshootMs: config.dueTimersConsumer.overshootMs,
+			})
+		),
+		startPollingDaemon(
 			processImminentEventWaitTimedOutRuns,
 			"process-imminent-event-wait-timed-out-runs",
 			{ repos, publisher, timerPriorityQueue },
@@ -196,11 +207,13 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 						maxOccurrencesCaughtUpPerSchedulePerPass:
 							config.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 						lookaheadWindowMs: config.imminentRecurringRuns.lookaheadWindowMs,
+						awaitingFixMaxAgeMs: config.imminentFixableRuns.maxAgeMs,
 						chunkByTimerType: {
 							scheduled: config.imminentScheduledRuns.chunk,
 							sleep: config.imminentSleepElapsedRuns.chunk,
 							retry: config.imminentRetryableRuns.chunk,
 							task_retry: config.imminentTaskRetryableRuns.chunk,
+							recheck: config.imminentFixableRuns.chunk,
 							event_wait_timeout: config.imminentEventWaitTimedOutRuns.chunk,
 							child_wait_timeout: config.imminentChildRunWaitTimedOutRuns.chunk,
 							recurring: config.imminentRecurringRuns.chunk,

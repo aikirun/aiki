@@ -1193,6 +1193,22 @@ describe("listDueByIdsAndStatus", () => {
 			);
 		}));
 
+	test("returns when a run started awaiting a fix", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, nextAttemptAt } = await seedAwaitingFixRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+
+			expect(
+				await repos.workflowRun.listDueByIdsAndStatus(daemonContextFactory.build(), {
+					ids: [runId],
+					status: "awaiting_fix",
+					dueBy: nextAttemptAt,
+				})
+			).toEqual([expect.objectContaining({ id: runId, startedAwaitingFixAt })]);
+		}));
+
 	describe("due time", () => {
 		const suspendedAt = 1_000 as TimestampMs;
 		const dueAt = 4_000_000 as TimestampMs;
@@ -1280,6 +1296,41 @@ describe("listDueByIdsAndStatus", () => {
 				}));
 		}
 	});
+});
+
+describe("listFixableRuns", () => {
+	test("lists a run due at the cutoff and leaves it out a millisecond earlier", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const seedDeps = { namespaceRequestContext: context, repos, publisher };
+			const { runId, nextAttemptAt, revisionWhenSuspended, attemptsWhenClaimed } = await seedAwaitingFixRun(seedDeps, {
+				startedAwaitingFixAt,
+			});
+			const daemonContext = daemonContextFactory.build();
+
+			expect(await repos.workflowRun.listFixableRuns(daemonContext, nextAttemptAt, 10)).toEqual([
+				expect.objectContaining({
+					id: runId,
+					namespaceId: context.namespaceId,
+					revision: revisionWhenSuspended,
+					attempts: attemptsWhenClaimed,
+					dueAt: nextAttemptAt,
+					startedAwaitingFixAt,
+				}),
+			]);
+			expect(await repos.workflowRun.listFixableRuns(daemonContext, (nextAttemptAt - 1) as TimestampMs, 10)).toEqual(
+				[]
+			);
+		}));
+
+	test("leaves out runs whose next attempt is a retry or a task retry", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const seedDeps = { namespaceRequestContext: context, repos, publisher };
+			const nextAttemptAt = 4_000_000 as TimestampMs;
+			await seedAwaitingRetryRun(seedDeps, { nextAttemptAt });
+			await seedAwaitingTaskRetryRun(seedDeps, { nextAttemptAt });
+
+			expect(await repos.workflowRun.listFixableRuns(daemonContextFactory.build(), nextAttemptAt, 10)).toEqual([]);
+		}));
 });
 
 describe("getChildRuns", () => {
@@ -2727,6 +2778,106 @@ describe("bulkTransitionToStalled", () => {
 
 					expect([...stalledRuns].sort(orderById)).toEqual(
 						runIds.map((id) => expect.objectContaining({ id, revision: 2 }))
+					);
+				})
+			)
+	);
+});
+
+describe("bulkTransitionAwaitingFixToStalled", () => {
+	test("stalls runs awaiting a fix and returns each run's namespace, revision and attempts", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, nextAttemptAt, revisionWhenSuspended, attemptsWhenClaimed } = await seedAwaitingFixRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+			expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, nextAttemptAt });
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+
+			expect(
+				await repos.workflowRun.bulkTransitionAwaitingFixToStalled(daemonContextFactory.build(), [
+					{ id: runId, revision: revisionWhenSuspended },
+				])
+			).toEqual([
+				{
+					id: runId,
+					namespaceId: context.namespaceId,
+					revision: revisionWhenSuspended + 1,
+					attempts: attemptsWhenClaimed,
+				},
+			]);
+
+			expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBeNull();
+			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
+				id: runId,
+				revision: revisionWhenSuspended + 1,
+				status: "stalled",
+			});
+		}));
+
+	test("leaves a run at another revision alone and stalls the others", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const seedDeps = { namespaceRequestContext: context, repos, publisher };
+			const staleRevisionRun = await seedAwaitingFixRun(seedDeps, { startedAwaitingFixAt });
+			const currentRevisionRun = await seedAwaitingFixRun(seedDeps, { startedAwaitingFixAt });
+
+			expect(
+				await repos.workflowRun.bulkTransitionAwaitingFixToStalled(daemonContextFactory.build(), [
+					{ id: staleRevisionRun.runId, revision: staleRevisionRun.revisionWhenSuspended - 1 },
+					{ id: currentRevisionRun.runId, revision: currentRevisionRun.revisionWhenSuspended },
+				])
+			).toEqual([expect.objectContaining({ id: currentRevisionRun.runId })]);
+			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: staleRevisionRun.runId })).toEqual(
+				{
+					id: staleRevisionRun.runId,
+					revision: staleRevisionRun.revisionWhenSuspended,
+					status: "awaiting_fix",
+				}
+			);
+		}));
+
+	for (const [status, seedRun] of runSeedsForStatusesOtherThan("awaiting_fix")) {
+		test(`leaves a ${status} run alone`, () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { runId } = await seedRun({ repos, namespaceRequestContext: context, publisher });
+				const rowBefore = await getRunRow(repos, context.namespaceId, runId);
+				expect(rowBefore).toEqual(expect.objectContaining({ status }));
+
+				expect(
+					await repos.workflowRun.bulkTransitionAwaitingFixToStalled(daemonContextFactory.build(), [
+						{ id: runId, revision: rowBefore.revision },
+					])
+				).toEqual([]);
+				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
+			}));
+	}
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"stalls runs that another transaction is locking from the highest id down, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos, publisher }) =>
+				withRepos(async (secondaryRepos) => {
+					const runIds = await seedRunBatchInIdOrder(db, () =>
+						seedAwaitingFixRun(
+							{ namespaceRequestContext: context, repos: primaryRepos, publisher },
+							{ startedAwaitingFixAt }
+						)
+					);
+					const runs = await Promise.all(runIds.map((runId) => getRunRow(primaryRepos, context.namespaceId, runId)));
+
+					const stalledRuns = await writeDuringOrderedTransaction(
+						primaryRepos,
+						lockRunsInDescendingIdOrder(runIds),
+						() =>
+							secondaryRepos.workflowRun.bulkTransitionAwaitingFixToStalled(
+								daemonContextFactory.build(),
+								asNonEmptyArray(runs.map(({ id, revision }) => ({ id, revision })))
+							)
+					);
+
+					expect([...stalledRuns].sort(orderById)).toEqual(
+						runs.map(({ id, revision }) => expect.objectContaining({ id, revision: revision + 1 }))
 					);
 				})
 			)

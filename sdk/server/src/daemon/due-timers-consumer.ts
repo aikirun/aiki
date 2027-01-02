@@ -11,6 +11,7 @@ import type { TimedWorkflowRunStatus } from "@aikirun/types/workflow/run";
 
 import { queueChildRunWaitTimedOutRuns } from "./imminent-child-run-wait-timed-out-runs";
 import { queueEventWaitTimedOutRuns } from "./imminent-event-wait-timed-out-runs";
+import { recheckOrStallRuns } from "./imminent-fixable-runs";
 import { type DueSchedule, queueRecurringRuns } from "./imminent-recurring-runs";
 import { queueRetryableRuns } from "./imminent-retryable-runs";
 import { queueScheduledRuns } from "./imminent-scheduled-runs";
@@ -19,7 +20,6 @@ import { queueTaskRetryableRuns } from "./imminent-task-retryable-runs";
 import type { RepublishBackoff } from "./publish-pending-outbox-entries";
 import type { PageProcessingConfig } from "../config/runtime";
 import type { Repositories } from "../infra/db/types";
-import type { WorkflowRunMeta } from "../infra/db/types/workflow-run";
 import { computeMaxRank, extractRankDueAtMs, type Ranked } from "../lib/rank";
 import type { DaemonContext } from "../middleware/context";
 import { createDaemonContext } from "../middleware/context";
@@ -31,6 +31,7 @@ interface DueTimerConsumerConfig {
 	republishBackoff: RepublishBackoff;
 	maxOccurrencesCaughtUpPerSchedulePerPass: number;
 	lookaheadWindowMs: number;
+	awaitingFixMaxAgeMs: number;
 	chunkByTimerType: Record<TimerType, PageProcessingConfig["chunk"]>;
 }
 
@@ -187,13 +188,13 @@ export async function processDueTimers(
 			const runStatus = timerTypeToWorkflowRunStatus[timerType];
 			// The queue never drops a timer, so one can pop for a run that has since been suspended on a
 			// later due time. The run's own due time decides.
-			const runs: WorkflowRunMeta[] = await repos.workflowRun.listDueByIdsAndStatus(context, {
+			const runs = await repos.workflowRun.listDueByIdsAndStatus(context, {
 				ids: Array.from(rankById.keys()) as NonEmptyArray<string>,
 				status: runStatus,
 				dueBy: Date.now() as TimestampMs,
 			});
 
-			const rankedRuns: Ranked<WorkflowRunMeta>[] = [];
+			const rankedRuns: Ranked<(typeof runs)[number]>[] = [];
 			for (const run of runs) {
 				const rank = rankById.get(run.id);
 				if (rank !== undefined) {
@@ -224,6 +225,15 @@ export async function processDueTimers(
 				case "task_retry": {
 					promises.push(
 						queueTaskRetryableRuns(context, repos, publisher, configProvider.config.republishBackoff, rankedRuns, {
+							chunk: chunkConfig,
+						})
+					);
+					break;
+				}
+				case "recheck": {
+					promises.push(
+						recheckOrStallRuns(context, repos, publisher, configProvider.config.republishBackoff, rankedRuns, {
+							maxAgeMs: configProvider.config.awaitingFixMaxAgeMs,
 							chunk: chunkConfig,
 						})
 					);
@@ -272,6 +282,7 @@ const timerTypeToWorkflowRunStatus: Record<Exclude<TimerType, "recurring">, Time
 	sleep: "sleeping",
 	retry: "awaiting_retry",
 	task_retry: "awaiting_task_retry",
+	recheck: "awaiting_fix",
 	event_wait_timeout: "awaiting_event",
 	child_wait_timeout: "awaiting_child_workflow",
 	scheduled: "scheduled",

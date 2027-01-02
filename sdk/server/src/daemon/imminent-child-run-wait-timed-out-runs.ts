@@ -83,7 +83,10 @@ export async function queueChildRunWaitTimedOutRuns(
 			try {
 				await processChunk(spanCtx, repos, publisher, republishBackoff, chunk, stateTransitionById, workflowById);
 			} catch (err) {
-				spanCtx.logger.warn("Failed to process chunk, will retry next tick", { err, "aiki.chunkSize": chunk.length });
+				spanCtx.logger.warn("Failed to queue runs whose child run wait timed out, will retry", {
+					err,
+					"aiki.chunkSize": chunk.length,
+				});
 			}
 		},
 		maxConcurrency ? { concurrency: maxConcurrency } : undefined

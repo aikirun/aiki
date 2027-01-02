@@ -643,7 +643,7 @@ describe("recoverOverdueOutboxEntries", () => {
 				).toBeNull();
 			}));
 
-		test("discards running and awaiting_retry tasks on the stalled run and keeps completed and failed ones", () =>
+		test("leaves the tasks of a run it stalls in the status they were in", () =>
 			withHarness(async (deps) => {
 				const { context, repos, publisher } = deps;
 				const seeded = await withFakeClock(EPOCH_MS, () =>
@@ -662,16 +662,20 @@ describe("recoverOverdueOutboxEntries", () => {
 					}
 				);
 
-				const discardedTasks = await repos.task.listByWorkflowRunIdsAndStatuses(seeded.runId, ["discarded"]);
-				expect(discardedTasks.map((task) => task.id).sort()).toEqual(
-					[taskIdByStatus.running, taskIdByStatus.awaiting_retry].sort()
-				);
-				expect(await repos.task.listByWorkflowRunIdsAndStatuses(seeded.runId, ["completed"])).toEqual([
-					expect.objectContaining({ id: taskIdByStatus.completed, status: "completed" }),
+				expect(
+					await repos.workflowRun.getByIdWithState({
+						namespaceId: namespaceRequestContext.namespaceId,
+						id: seeded.runId,
+					})
+				).toEqual(expect.objectContaining({ state: { status: "stalled", reason: "aged_out" } }));
+				const tasks = await repos.task.listByWorkflowRunIdsAndStatuses(seeded.runId, [
+					"running",
+					"awaiting_retry",
+					"completed",
+					"failed",
+					"discarded",
 				]);
-				expect(await repos.task.listByWorkflowRunIdsAndStatuses(seeded.runId, ["failed"])).toEqual([
-					expect.objectContaining({ id: taskIdByStatus.failed, status: "failed" }),
-				]);
+				expect(tasks.map((task) => [task.status, task.id]).sort()).toEqual(Object.entries(taskIdByStatus).sort());
 			}));
 
 		test("never stalls an aged-out run whose worker keeps refreshing its claim", () =>

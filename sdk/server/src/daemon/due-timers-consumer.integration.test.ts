@@ -18,6 +18,7 @@ import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness"
 import {
 	seedAwaitingChildRun,
 	seedAwaitingEventRun,
+	seedAwaitingFixRun,
 	seedAwaitingRetryRun,
 	seedScheduledRun,
 	seedSleepingRun,
@@ -30,6 +31,7 @@ const namespaceRequestContext = namespaceRequestContextFactory.build();
 
 const EPOCH_MS = 1 as TimestampMs;
 const ONE_HOUR_MS = 1 * 60 * 60 * 1000;
+const NO_RUN_AGES_OUT_MS = Number.MAX_SAFE_INTEGER;
 
 const daemonConfig = defaultServerRuntimeConfig.daemons;
 
@@ -40,6 +42,7 @@ const chunkConfigByTimerType = {
 	sleep: daemonConfig.imminentSleepElapsedRuns.chunk,
 	retry: daemonConfig.imminentRetryableRuns.chunk,
 	task_retry: daemonConfig.imminentTaskRetryableRuns.chunk,
+	recheck: daemonConfig.imminentFixableRuns.chunk,
 	event_wait_timeout: daemonConfig.imminentEventWaitTimedOutRuns.chunk,
 	child_wait_timeout: daemonConfig.imminentChildRunWaitTimedOutRuns.chunk,
 	recurring: daemonConfig.imminentRecurringRuns.chunk,
@@ -65,6 +68,7 @@ describe("processDueTimers", () => {
 							maxOccurrencesCaughtUpPerSchedulePerPass:
 								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 							lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+							awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 							chunkByTimerType: chunkConfigByTimerType,
 						})),
 					},
@@ -119,6 +123,7 @@ describe("processDueTimers", () => {
 							maxOccurrencesCaughtUpPerSchedulePerPass:
 								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 							lookaheadWindowMs: 60_000,
+							awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 							chunkByTimerType: chunkConfigByTimerType,
 						})),
 					},
@@ -161,6 +166,7 @@ describe("processDueTimers", () => {
 							maxOccurrencesCaughtUpPerSchedulePerPass:
 								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 							lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+							awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 							chunkByTimerType: chunkConfigByTimerType,
 						})),
 					},
@@ -216,6 +222,7 @@ describe("processDueTimers", () => {
 							maxOccurrencesCaughtUpPerSchedulePerPass:
 								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 							lookaheadWindowMs: 0,
+							awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 							chunkByTimerType: chunkConfigByTimerType,
 						})),
 					},
@@ -248,6 +255,7 @@ describe("processDueTimers", () => {
 						maxOccurrencesCaughtUpPerSchedulePerPass:
 							daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 						lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+						awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 						chunkByTimerType: chunkConfigByTimerType,
 					})),
 				},
@@ -324,6 +332,17 @@ describe("processDueTimers", () => {
 				queuedReason: "task_retry",
 			};
 		},
+		recheck: async ({ context, repos, publisher }) => {
+			const { runId, nextAttemptAt } = await seedAwaitingFixRun(
+				{ daemonContext: context, namespaceRequestContext, repos, publisher },
+				{ startedAwaitingFixAt: EPOCH_MS }
+			);
+			return {
+				runId,
+				dueTimer: { type: "recheck", id: runId, rank: computeRank({ dueAt: nextAttemptAt }) },
+				queuedReason: "recheck",
+			};
+		},
 		event_wait_timeout: async ({ context, repos, publisher }) => {
 			const { runId } = await withFakeClock(EPOCH_MS, () =>
 				seedAwaitingEventRun(
@@ -367,6 +386,7 @@ describe("processDueTimers", () => {
 							maxOccurrencesCaughtUpPerSchedulePerPass:
 								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 							lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+							awaitingFixMaxAgeMs: NO_RUN_AGES_OUT_MS,
 							chunkByTimerType: chunkConfigByTimerType,
 						})),
 					},
@@ -383,6 +403,54 @@ describe("processDueTimers", () => {
 				);
 			}));
 	}
+
+	test("a recheck timer stalls a run that has awaited a fix for the whole age limit", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, error, startedAwaitingFixAt, nextAttemptAt, revisionWhenSuspended } = await seedAwaitingFixRun(
+				{ daemonContext: context, namespaceRequestContext, repos, publisher },
+				{ startedAwaitingFixAt: EPOCH_MS }
+			);
+
+			await withFakeClock(startedAwaitingFixAt + ONE_HOUR_MS, () =>
+				processDueTimers(
+					context,
+					{
+						repos,
+						signal: new AbortController().signal,
+						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						configProvider: asConfigProvider(() => ({
+							pageSize: 100,
+							overshootMs: 0,
+							republishBackoff,
+							maxOccurrencesCaughtUpPerSchedulePerPass:
+								daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
+							lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+							awaitingFixMaxAgeMs: ONE_HOUR_MS,
+							chunkByTimerType: chunkConfigByTimerType,
+						})),
+					},
+					[{ type: "recheck", id: runId, rank: computeRank({ dueAt: nextAttemptAt }) }]
+				)
+			);
+
+			expect(
+				await repos.workflowRun.getByIdWithState({ namespaceId: namespaceRequestContext.namespaceId, id: runId })
+			).toEqual({
+				run: expect.objectContaining({
+					id: runId,
+					status: "stalled",
+					revision: revisionWhenSuspended + 1,
+					startedAwaitingFixAt: null,
+				}),
+				state: { status: "stalled", reason: "awaiting_fix_aged_out", error },
+			});
+			expect(
+				await repos.workflowRunOutbox.getByWorkflowRunId({
+					namespaceId: namespaceRequestContext.namespaceId,
+					workflowRunId: runId,
+				})
+			).toBeNull();
+		}));
 
 	test("queues the runs of two timer types popped in one batch", () =>
 		withHarness(async ({ context, repos, publisher }) => {
@@ -402,6 +470,7 @@ describe("processDueTimers", () => {
 						maxOccurrencesCaughtUpPerSchedulePerPass:
 							daemonConfig.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
 						lookaheadWindowMs: daemonConfig.imminentRecurringRuns.lookaheadWindowMs,
+						awaitingFixMaxAgeMs: daemonConfig.imminentFixableRuns.maxAgeMs,
 						chunkByTimerType: chunkConfigByTimerType,
 					})),
 				},

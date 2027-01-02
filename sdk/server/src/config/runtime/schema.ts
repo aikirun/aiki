@@ -29,6 +29,9 @@ const serverRuntimeConfigSchema = type({
 		imminentTaskRetryableRuns: imminentPollingDaemonConfigSchema,
 		imminentEventWaitTimedOutRuns: imminentPollingDaemonConfigSchema,
 		imminentChildRunWaitTimedOutRuns: imminentPollingDaemonConfigSchema,
+		imminentFixableRuns: imminentPollingDaemonConfigSchema.and({
+			maxAgeMs: "number.integer > 0",
+		}),
 		imminentRecurringRuns: imminentPollingDaemonConfigSchema.and({
 			maxOccurrencesCaughtUpPerSchedulePerPass: "number.integer > 0",
 		}),

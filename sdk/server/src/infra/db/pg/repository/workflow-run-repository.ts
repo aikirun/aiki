@@ -129,6 +129,10 @@ export interface DueWorkflowRun extends WorkflowRunMeta {
 	dueAt: TimestampMs;
 }
 
+export interface DueAwaitingFixWorkflowRun extends DueWorkflowRun {
+	startedAwaitingFixAt: TimestampMs | null;
+}
+
 const listedColumns = {
 	id: workflowRun.id,
 	status: workflowRun.status,
@@ -465,6 +469,7 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				attempts: workflowRun.attempts,
 				options: workflowRun.options,
 				latestStateTransitionId: workflowRun.latestStateTransitionId,
+				startedAwaitingFixAt: workflowRun.startedAwaitingFixAt,
 			})
 			.from(workflowRun)
 			.where(
@@ -811,6 +816,36 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			.limit(limit);
 	},
 
+	async listFixableRuns(
+		_context: DaemonContext,
+		dueBy: TimestampMs,
+		limit: number,
+		cursor?: KeysetStreamCursor
+	): Promise<DueAwaitingFixWorkflowRun[]> {
+		return db
+			.select({
+				id: workflowRun.id,
+				namespaceId: workflowRun.namespaceId,
+				workflowId: workflowRun.workflowId,
+				revision: workflowRun.revision,
+				attempts: workflowRun.attempts,
+				options: workflowRun.options,
+				latestStateTransitionId: workflowRun.latestStateTransitionId,
+				startedAwaitingFixAt: workflowRun.startedAwaitingFixAt,
+				dueAt: sql<TimestampMs>`${workflowRun.nextAttemptAt}`.mapWith(workflowRun.nextAttemptAt),
+			})
+			.from(workflowRun)
+			.where(
+				and(
+					eq(workflowRun.status, "awaiting_fix"),
+					lte(workflowRun.nextAttemptAt, dueBy),
+					keysetStreamCursorFilter(workflowRun.nextAttemptAt, workflowRun.id, cursor)
+				)
+			)
+			.orderBy(workflowRun.nextAttemptAt, workflowRun.id)
+			.limit(limit);
+	},
+
 	async listEventWaitTimedOutRuns(
 		_context: DaemonContext,
 		dueBy: TimestampMs,
@@ -1071,6 +1106,58 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			.where(
 				and(
 					inArray(workflowRun.status, fromStatuses),
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
+				)
+			)
+			.returning({
+				id: workflowRun.id,
+				namespaceId: workflowRun.namespaceId,
+				revision: workflowRun.revision,
+				attempts: workflowRun.attempts,
+			});
+
+		return result;
+	},
+
+	async bulkTransitionAwaitingFixToStalled(
+		_context: DaemonContext,
+		runs: NonEmptyArray<{ id: string; revision: number }>
+	) {
+		const lockedRuns = lockRunsInDescendingIdOrder(
+			db,
+			and(
+				eq(workflowRun.status, "awaiting_fix"),
+				inArray(
+					workflowRun.id,
+					runs.map(({ id }) => id)
+				)
+			)
+		);
+		const valueRows = runs.map(({ id, revision }, index) => {
+			if (index === 0) {
+				return sql`(${id}::text, ${revision}::integer)`;
+			}
+			return sql`(${id}, ${revision})`;
+		});
+
+		const result = await db
+			.with(lockedRuns)
+			.update(workflowRun)
+			.set({
+				status: "stalled",
+				revision: sql`${workflowRun.revision} + 1`,
+				scheduledAt: null,
+				wakeupAt: null,
+				timeoutAt: null,
+				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
+			})
+			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(id, revision)`)
+			.where(
+				and(
+					eq(workflowRun.status, "awaiting_fix"),
+					sql`${workflowRun.id} = v.id`,
+					sql`${workflowRun.revision} = v.revision`,
 					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
 				)
 			)

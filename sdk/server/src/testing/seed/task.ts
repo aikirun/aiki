@@ -3,7 +3,7 @@ import type { FakePublisher } from "@aikirun/testing/infra/queue";
 import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { TaskStatus } from "@aikirun/types/workflow/task";
 
-import { type SeedRunDeps, type SeedRunOverrides, seedClaimedRun } from "./run";
+import { type SeedRunDeps, type SeedRunOverrides, seedClaimedRun, transitionRunToAwaitingFix } from "./run";
 import { defaultServerRuntimeConfig } from "../../config/runtime";
 import { recoverOverdueOutboxEntries } from "../../daemon/recover-overdue-outbox-entries";
 import { discardStaleTasks } from "../../service/discard-stale-tasks";
@@ -295,6 +295,28 @@ export async function seedAwaitingRetryRunAfterTaskFailure(
 		revisionWhenSuspended: suspendedRun.revision,
 		taskIdByStatus,
 	};
+}
+
+/** A run in `awaiting_fix` with a task in each status an attempt can leave behind. */
+export async function seedAwaitingFixRunWithTasks(
+	deps: SeedRunDeps & { publisher: FakePublisher },
+	params: { startedAwaitingFixAt: number }
+) {
+	const { repos } = deps;
+	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
+	const seeded = await seedClaimedRun({ ...deps, namespaceRequestContext });
+	const { taskIdByStatus } = await seedTaskInEachStatusOnRun({ repos, namespaceRequestContext }, seeded);
+
+	const { revisionWhenSuspended } = await transitionRunToAwaitingFix(
+		{ context: namespaceRequestContext, repos },
+		seeded,
+		{
+			suspendedAt: params.startedAwaitingFixAt,
+			error: { name: "NonDeterminismError", message: "the code called a different task" },
+		}
+	);
+
+	return { ...seeded, taskIdByStatus, revisionWhenSuspended };
 }
 
 /**
