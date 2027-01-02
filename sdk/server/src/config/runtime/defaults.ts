@@ -58,6 +58,16 @@ export const defaultServerRuntimeConfig: ServerRuntimeConfig = {
 				maxConcurrency: 10,
 			},
 		},
+		imminentFixableRuns: {
+			intervalMs: 10_000,
+			pageSize: 1_000,
+			lookaheadWindowMs: 30_000,
+			chunk: {
+				size: 100,
+				maxConcurrency: 10,
+			},
+			maxAgeMs: 3 * 24 * 60 * 60 * 1_000, // 3 days
+		},
 		imminentRecurringRuns: {
 			intervalMs: 10_000,
 			pageSize: 1_000,

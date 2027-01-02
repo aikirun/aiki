@@ -194,5 +194,9 @@ async function stallStaleClaimedRunsInTx(
 		return [];
 	}
 
-	return stallRunsInTx(context, staleRunIds, ["queued", "running"], txRepos);
+	return stallRunsInTx(
+		context,
+		{ reason: "aged_out", runIds: staleRunIds, fromStatuses: ["queued", "running"] },
+		txRepos
+	);
 }

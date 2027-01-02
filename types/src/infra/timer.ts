@@ -6,6 +6,7 @@ export type TimerType =
 	| "sleep"
 	| "retry"
 	| "task_retry"
+	| "recheck"
 	| "event_wait_timeout"
 	| "child_wait_timeout"
 	| "recurring";

@@ -53,7 +53,11 @@ async function stallAgedOutRunsInTx(
 	agedOutRunIds: NonEmptyArray<string>,
 	txRepos: TxRepositories
 ): Promise<string[]> {
-	const stalledRunIds = await stallRunsInTx(context, agedOutRunIds, ["queued"], txRepos);
+	const stalledRunIds = await stallRunsInTx(
+		context,
+		{ reason: "aged_out", runIds: agedOutRunIds, fromStatuses: ["queued"] },
+		txRepos
+	);
 	if (isNonEmptyArray(stalledRunIds)) {
 		await txRepos.workflowRunOutbox.deleteByWorkflowRunIds(stalledRunIds);
 	}

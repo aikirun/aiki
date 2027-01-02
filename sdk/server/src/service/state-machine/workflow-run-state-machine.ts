@@ -446,6 +446,8 @@ function extractTimer(state: WorkflowRunState): { type: TimerType; dueAt: number
 			return { type: "retry", dueAt: state.nextAttemptAt };
 		case "awaiting_task_retry":
 			return { type: "task_retry", dueAt: state.nextAttemptAt };
+		case "awaiting_fix":
+			return { type: "recheck", dueAt: state.nextAttemptAt };
 		case "awaiting_event": {
 			if (state.timeoutAt === undefined) {
 				return undefined;
@@ -461,7 +463,6 @@ function extractTimer(state: WorkflowRunState): { type: TimerType; dueAt: number
 		case "queued":
 		case "running":
 		case "paused":
-		case "awaiting_fix":
 		case "stalled":
 		case "cancelled":
 		case "completed":

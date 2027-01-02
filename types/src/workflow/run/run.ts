@@ -179,6 +179,7 @@ export const WORKFLOW_RUN_QUEUED_REASON = [
 	"child_workflow_wait_timeout",
 	"recovery",
 	"redelivery",
+	"recheck",
 ] as const;
 export type WorkflowRunQueuedReason = (typeof WORKFLOW_RUN_QUEUED_REASON)[number];
 
@@ -253,13 +254,24 @@ export interface WorkflowRunStateAwaitingFix extends WorkflowRunStateBase {
 	error: SerializableError;
 }
 
-export const WORKFLOW_RUN_STALLED_REASONS = ["aged_out"] as const;
+export const WORKFLOW_RUN_STALLED_REASONS = ["aged_out", "awaiting_fix_aged_out"] as const;
 export type WorkflowRunStalledReason = (typeof WORKFLOW_RUN_STALLED_REASONS)[number];
 
-export interface WorkflowRunStateStalled extends WorkflowRunStateBase {
+interface WorkflowRunStateStalledBase extends WorkflowRunStateBase {
 	status: "stalled";
 	reason: WorkflowRunStalledReason;
 }
+
+export interface WorkflowRunStateStalledByAgedOut extends WorkflowRunStateStalledBase {
+	reason: "aged_out";
+}
+
+export interface WorkflowRunStateStalledByAwaitingFixAgedOut extends WorkflowRunStateStalledBase {
+	reason: "awaiting_fix_aged_out";
+	error: SerializableError;
+}
+
+export type WorkflowRunStateStalled = WorkflowRunStateStalledByAgedOut | WorkflowRunStateStalledByAwaitingFixAgedOut;
 
 export interface WorkflowRunStateCancelled extends WorkflowRunStateBase {
 	status: "cancelled";

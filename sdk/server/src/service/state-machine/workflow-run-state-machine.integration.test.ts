@@ -1542,7 +1542,7 @@ describe("WorkflowRunStateMachine awaiting a fix", () => {
 			});
 		}));
 
-	test("a transition into awaiting_fix adds no timer", () =>
+	test("a transition into awaiting_fix adds the run's recheck timer to the priority queue", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { runId, revisionWhenClaimed } = await seedClaimedRun({
 				namespaceRequestContext: context,
@@ -1555,7 +1555,6 @@ describe("WorkflowRunStateMachine awaiting a fix", () => {
 				repos,
 				createImminentTimerQueue({
 					timerPriorityQueue,
-					// The first recheck is due within the lookahead window, so the window is not what keeps a timer out.
 					configProvider: asConfigProvider(() => ({
 						lookaheadWindowMs: 2 * recheckBackoff.baseDelayMs,
 						overshootMs: 0,
@@ -1563,14 +1562,22 @@ describe("WorkflowRunStateMachine awaiting a fix", () => {
 					logger: noopLogger,
 				})
 			);
-			await stateMachine.transitionState(context, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "awaiting_fix", error },
-				expectedRevision: revisionWhenClaimed,
-			});
+			await withFakeClock(startedAwaitingFixAt, () =>
+				stateMachine.transitionState(context, {
+					type: "optimistic",
+					id: runId,
+					state: { status: "awaiting_fix", error },
+					expectedRevision: revisionWhenClaimed,
+				})
+			);
 
-			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([]);
+			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
+				{
+					type: "recheck",
+					id: runId,
+					rank: computeRank({ dueAt: startedAwaitingFixAt + recheckBackoff.baseDelayMs }),
+				},
+			]);
 		}));
 
 	test("a run awaiting a fix can be cancelled", () =>

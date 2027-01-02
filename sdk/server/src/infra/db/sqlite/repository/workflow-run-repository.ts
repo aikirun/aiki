@@ -23,6 +23,7 @@ import type { DaemonContext } from "../../../../middleware/context";
 import { toWorkflowRunState } from "../../lib/state-transition-row";
 import type {
 	ChildRunWithWorkflow,
+	DueAwaitingFixWorkflowRun,
 	DueWorkflowRun,
 	UpdateWorkflowRunParams,
 	WorkflowRunListFilter,
@@ -348,6 +349,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				attempts: workflowRun.attempts,
 				options: workflowRun.options,
 				latestStateTransitionId: workflowRun.latestStateTransitionId,
+				startedAwaitingFixAt: workflowRun.startedAwaitingFixAt,
 			})
 			.from(workflowRun)
 			.where(
@@ -682,6 +684,36 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 			.limit(limit);
 	},
 
+	async listFixableRuns(
+		_context: DaemonContext,
+		dueBy: TimestampMs,
+		limit: number,
+		cursor?: KeysetStreamCursor
+	): Promise<DueAwaitingFixWorkflowRun[]> {
+		return db
+			.select({
+				id: workflowRun.id,
+				namespaceId: workflowRun.namespaceId,
+				workflowId: workflowRun.workflowId,
+				revision: workflowRun.revision,
+				attempts: workflowRun.attempts,
+				options: workflowRun.options,
+				latestStateTransitionId: workflowRun.latestStateTransitionId,
+				startedAwaitingFixAt: workflowRun.startedAwaitingFixAt,
+				dueAt: sql<TimestampMs>`${workflowRun.nextAttemptAt}`.mapWith(workflowRun.nextAttemptAt),
+			})
+			.from(workflowRun)
+			.where(
+				and(
+					eq(workflowRun.status, "awaiting_fix"),
+					lte(workflowRun.nextAttemptAt, dueBy),
+					keysetStreamCursorFilter(workflowRun.nextAttemptAt, workflowRun.id, cursor)
+				)
+			)
+			.orderBy(workflowRun.nextAttemptAt, workflowRun.id)
+			.limit(limit);
+	},
+
 	async listEventWaitTimedOutRuns(
 		_context: DaemonContext,
 		dueBy: TimestampMs,
@@ -898,6 +930,41 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				startedAwaitingFixAt: null,
 			})
 			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, fromStatuses)))
+			.returning({
+				id: workflowRun.id,
+				namespaceId: workflowRun.namespaceId,
+				revision: workflowRun.revision,
+				attempts: workflowRun.attempts,
+			});
+
+		return result;
+	},
+
+	async bulkTransitionAwaitingFixToStalled(
+		_context: DaemonContext,
+		runs: NonEmptyArray<{ id: string; revision: number }>
+	) {
+		const valueRows = asNonEmptyArray(runs.map(({ id, revision }) => sql`(${id}, ${revision})`));
+
+		const result = await db
+			.update(workflowRun)
+			.set({
+				status: "stalled",
+				revision: sql`${workflowRun.revision} + 1`,
+				scheduledAt: null,
+				wakeupAt: null,
+				timeoutAt: null,
+				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
+			})
+			.from(valuesTable("v", ["id", "revision"], valueRows))
+			.where(
+				and(
+					eq(workflowRun.status, "awaiting_fix"),
+					sql`${workflowRun.id} = v.id`,
+					sql`${workflowRun.revision} = v.revision`
+				)
+			)
 			.returning({
 				id: workflowRun.id,
 				namespaceId: workflowRun.namespaceId,

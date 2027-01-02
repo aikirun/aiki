@@ -17,6 +17,7 @@ const chunkConfigByTimerType = {
 	sleep: chunkConfig,
 	retry: chunkConfig,
 	task_retry: chunkConfig,
+	recheck: chunkConfig,
 	event_wait_timeout: chunkConfig,
 	child_wait_timeout: chunkConfig,
 	recurring: chunkConfig,
@@ -54,6 +55,7 @@ describe("startDueTimersConsumer", () => {
 				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 				lookaheadWindowMs: 0,
+				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		}).then(() => {
@@ -101,6 +103,7 @@ describe("startDueTimersConsumer", () => {
 				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 				lookaheadWindowMs: 0,
+				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
@@ -170,6 +173,7 @@ describe("startDueTimersConsumer", () => {
 					republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 					maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 					lookaheadWindowMs: 0,
+					awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 					chunkByTimerType: chunkConfigByTimerType,
 				})),
 			});
@@ -251,6 +255,7 @@ describe("startDueTimersConsumer", () => {
 				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 				lookaheadWindowMs: 0,
+				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
@@ -306,6 +311,7 @@ describe("startDueTimersConsumer", () => {
 				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 				lookaheadWindowMs: 0,
+				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
@@ -390,6 +396,7 @@ describe("startDueTimersConsumer", () => {
 				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
 				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
 				lookaheadWindowMs: 0,
+				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
 				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});

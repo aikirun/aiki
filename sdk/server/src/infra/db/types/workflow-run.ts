@@ -1,5 +1,6 @@
 export type {
 	ChildRunWithWorkflow,
+	DueAwaitingFixWorkflowRun,
 	DueWorkflowRun,
 	UpdateWorkflowRunParams,
 	WorkflowRunListFilter,
