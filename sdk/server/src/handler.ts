@@ -19,6 +19,7 @@ import { defaultServerHandlerConfig, type ServerHandlerConfig, type ServerHandle
 import { validateServerHandlerConfig } from "./config/handler/schema";
 import { createRepos } from "./infra/db/repo";
 import { createImminentTimerQueue } from "./infra/timer/imminent-timer-queue";
+import { createTimerPriorityQueues } from "./infra/timer/timer-priority-queues";
 import { createPublicRequestContext } from "./middleware/context";
 import { createNamespaceAuthedRouter } from "./router/index";
 import { createAttributeService } from "./service/attribute-service";
@@ -56,13 +57,22 @@ export async function createHandler(params: CreateHandlerParams) {
 	}
 	configProvider = validatedConfigProvider({ provider: configProvider, validate: validateServerHandlerConfig, logger });
 
-	const timerPriorityQueue = params.timerPriorityQueue?.({
-		logger: logger.child({ "aiki.subComponent": "timer-priority-queue" }),
-	});
-	const imminentTimerQueue =
-		timerPriorityQueue &&
+	const timerPriorityQueues =
+		params.timerPriorityQueue &&
+		createTimerPriorityQueues(params.timerPriorityQueue, {
+			logger: logger.child({ "aiki.subComponent": "timer-priority-queue" }),
+		});
+	const imminentRunTimerQueue =
+		timerPriorityQueues &&
 		createImminentTimerQueue({
-			timerPriorityQueue,
+			timerPriorityQueue: timerPriorityQueues.runs,
+			configProvider: configProvider.scope("imminentRuns"),
+			logger,
+		});
+	const imminentScheduleTimerQueue =
+		timerPriorityQueues &&
+		createImminentTimerQueue({
+			timerPriorityQueue: timerPriorityQueues.schedules,
 			configProvider: configProvider.scope("imminentRuns"),
 			logger,
 		});
@@ -73,13 +83,13 @@ export async function createHandler(params: CreateHandlerParams) {
 	const workflowRunStateMachine = createWorkflowRunStateMachine({
 		repos,
 		configProvider,
-		imminentTimerQueue,
+		imminentTimerQueue: imminentRunTimerQueue,
 	});
 	const taskStateMachine = createTaskStateMachine({ repos });
-	const workflowRunService = createWorkflowRunService({ repos, imminentTimerQueue });
+	const workflowRunService = createWorkflowRunService({ repos, imminentTimerQueue: imminentRunTimerQueue });
 	const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });
 	const workflowService = createWorkflowService({ repos });
-	const scheduleService = createScheduleService({ repos, imminentTimerQueue });
+	const scheduleService = createScheduleService({ repos, imminentTimerQueue: imminentScheduleTimerQueue });
 	const attributeService = createAttributeService({ repos });
 	const taskService = createTaskService({ repos });
 	const eventService = createEventService({ repos, workflowRunStateMachine });

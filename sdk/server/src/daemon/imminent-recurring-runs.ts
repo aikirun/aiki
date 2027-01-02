@@ -22,6 +22,7 @@ import type { WorkflowRunRowInsert } from "../infra/db/types/workflow-run";
 import type { WorkflowRunStateTransitionRowInsert } from "../infra/db/types/workflow-run-or-task-state-transition";
 import type { WorkflowRunOutboxRowInsertPending } from "../infra/db/types/workflow-run-outbox";
 import { addTimers } from "../infra/timer/add-timers";
+import type { TimerPriorityQueues } from "../infra/timer/timer-priority-queues";
 import type { Timer } from "../infra/timer/types";
 import { createKeysetStreamCursorAdvancer } from "../lib/keyset-stream";
 import { computeRank } from "../lib/rank";
@@ -35,7 +36,7 @@ import { getDueOccurrences, getReferenceId, scheduleRowToDomain } from "../servi
 export interface ProcessImminentRecurringRunsDeps {
 	repos: Repositories;
 	publisher?: Publisher;
-	timerPriorityQueue?: TimerPriorityQueue;
+	timerPriorityQueues?: TimerPriorityQueues;
 }
 
 export type DueSchedule = Schedule & {
@@ -70,7 +71,7 @@ export async function processImminentRecurringRuns(
 		republishBackoff,
 		chunk,
 	} = config;
-	const dueBy = (Date.now() + (deps.timerPriorityQueue ? lookaheadWindowMs : 0)) as TimestampMs;
+	const dueBy = (Date.now() + (deps.timerPriorityQueues ? lookaheadWindowMs : 0)) as TimestampMs;
 
 	for await (const rows of streamChunks(
 		(cursor) => deps.repos.schedule.listDueSchedules(context, dueBy, pageSize, cursor),
@@ -101,8 +102,8 @@ export async function processImminentRecurringRuns(
 			});
 		}
 
-		const { timerPriorityQueue } = deps;
-		if (timerPriorityQueue && isNonEmptyArray(schedulesDueSoon)) {
+		const { timerPriorityQueues } = deps;
+		if (timerPriorityQueues && isNonEmptyArray(schedulesDueSoon)) {
 			const timers = asNonEmptyArray(
 				schedulesDueSoon.map((schedule) => ({
 					type: "recurring" as const,
@@ -110,7 +111,7 @@ export async function processImminentRecurringRuns(
 					rank: computeRank({ dueAt: schedule.nextRunAt, priority: schedule.workflowRunOptions?.priority }),
 				}))
 			);
-			await addTimers(timerPriorityQueue, { timers, overshootMs }, context.logger);
+			await addTimers(timerPriorityQueues.schedules, { timers, overshootMs }, context.logger);
 		}
 	}
 }
@@ -220,7 +221,7 @@ async function processChunk(
 
 async function processOverlapAllowSchedules(
 	context: DaemonContext,
-	{ repos, publisher, timerPriorityQueue }: ProcessImminentRecurringRunsDeps,
+	{ repos, publisher, timerPriorityQueues }: ProcessImminentRecurringRunsDeps,
 	params: {
 		schedules: NonEmptyArray<DueSchedule>;
 		now: number;
@@ -250,7 +251,7 @@ async function processOverlapAllowSchedules(
 				"aiki.count": due.occurrences.length,
 			});
 		}
-		if (timerPriorityQueue && due.nextRunAt <= now + lookaheadWindowMs) {
+		if (timerPriorityQueues && due.nextRunAt <= now + lookaheadWindowMs) {
 			timersDueSoon.push({
 				type: "recurring",
 				id: schedule.id,
@@ -327,8 +328,8 @@ async function processOverlapAllowSchedules(
 			{ workflowRunEntries, stateTransitionEntries, scheduleUpdates, outboxEntries },
 			txRepos
 		);
-		if (timerPriorityQueue && isNonEmptyArray(timersDueSoon)) {
-			txRepos.onCommit(() => queueTimers(context, timerPriorityQueue, timersDueSoon, overshootMs));
+		if (timerPriorityQueues && isNonEmptyArray(timersDueSoon)) {
+			txRepos.onCommit(() => queueTimers(context, timerPriorityQueues.schedules, timersDueSoon, overshootMs));
 		}
 	});
 
@@ -355,7 +356,7 @@ async function insertRecurringRunsInTx(
 
 async function processOverlapSkipSchedules(
 	context: DaemonContext,
-	{ repos, publisher, timerPriorityQueue }: ProcessImminentRecurringRunsDeps,
+	{ repos, publisher, timerPriorityQueues }: ProcessImminentRecurringRunsDeps,
 	params: {
 		schedules: NonEmptyArray<DueSchedule>;
 		now: number;
@@ -381,7 +382,7 @@ async function processOverlapSkipSchedules(
 			continue;
 		}
 		const occurrence = due.occurrences[0];
-		if (timerPriorityQueue && due.nextRunAt <= now + lookaheadWindowMs) {
+		if (timerPriorityQueues && due.nextRunAt <= now + lookaheadWindowMs) {
 			timersDueSoon.push({
 				type: "recurring",
 				id: schedule.id,
@@ -456,8 +457,8 @@ async function processOverlapSkipSchedules(
 			{ workflowRunEntries, stateTransitionEntries, scheduleUpdates, outboxEntries },
 			txRepos
 		);
-		if (timerPriorityQueue && isNonEmptyArray(timersDueSoon)) {
-			txRepos.onCommit(() => queueTimers(context, timerPriorityQueue, timersDueSoon, overshootMs));
+		if (timerPriorityQueues && isNonEmptyArray(timersDueSoon)) {
+			txRepos.onCommit(() => queueTimers(context, timerPriorityQueues.schedules, timersDueSoon, overshootMs));
 		}
 		return inserted;
 	});
@@ -502,7 +503,7 @@ async function processOverlapCancelPreviousSchedules(
 		republishBackoff: RepublishBackoff;
 	}
 ) {
-	const { repos, timerPriorityQueue, publisher } = deps;
+	const { repos, timerPriorityQueues, publisher } = deps;
 	const { schedules, now, maxOccurrencesCaughtUpPerSchedulePerPass, lookaheadWindowMs, overshootMs, republishBackoff } =
 		params;
 
@@ -517,7 +518,7 @@ async function processOverlapCancelPreviousSchedules(
 		priority?: number;
 	}> = [];
 
-	const timersDueSoon: TimerEntry[] = [];
+	const scheduleTimersDueSoon: TimerEntry[] = [];
 	const newWorkflowRunEntries: WorkflowRunRowInsert[] = [];
 	const newRunStateTransitionEntries: WorkflowRunStateTransitionRowInsert[] = [];
 	const newOutboxEntries: WorkflowRunOutboxRowInsertPending[] = [];
@@ -529,8 +530,8 @@ async function processOverlapCancelPreviousSchedules(
 			continue;
 		}
 		const occurrence = due.occurrences[0];
-		if (timerPriorityQueue && due.nextRunAt <= now + lookaheadWindowMs) {
-			timersDueSoon.push({
+		if (timerPriorityQueues && due.nextRunAt <= now + lookaheadWindowMs) {
+			scheduleTimersDueSoon.push({
 				type: "recurring",
 				id: schedule.id,
 				rank: computeRank({ dueAt: due.nextRunAt, priority: schedule.workflowRunOptions?.priority }),
@@ -617,11 +618,15 @@ async function processOverlapCancelPreviousSchedules(
 			},
 			txRepos
 		);
+		const runTimersDueNow: TimerEntry[] = [];
 		for (const { type, id, dueAt, priority } of scheduledRunTimers) {
-			timersDueSoon.push({ type, id, rank: computeRank({ dueAt, priority }) });
+			runTimersDueNow.push({ type, id, rank: computeRank({ dueAt, priority }) });
 		}
-		if (timerPriorityQueue && isNonEmptyArray(timersDueSoon)) {
-			txRepos.onCommit(() => queueTimers(context, timerPriorityQueue, timersDueSoon, overshootMs));
+		if (timerPriorityQueues && isNonEmptyArray(scheduleTimersDueSoon)) {
+			txRepos.onCommit(() => queueTimers(context, timerPriorityQueues.schedules, scheduleTimersDueSoon, overshootMs));
+		}
+		if (timerPriorityQueues && isNonEmptyArray(runTimersDueNow)) {
+			txRepos.onCommit(() => queueTimers(context, timerPriorityQueues.runs, runTimersDueNow, overshootMs));
 		}
 		return outboxEntries;
 	});

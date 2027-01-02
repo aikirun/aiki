@@ -8,6 +8,7 @@ import { type ServerRuntimeConfig, type ServerRuntimeConfigOverrides, staticRunt
 import { findUndeclaredServerRuntimeConfigKeys, validateServerRuntimeConfig } from "./config/runtime/schema";
 import { startDaemons } from "./daemon";
 import { createRepos } from "./infra/db/repo";
+import { createTimerPriorityQueues } from "./infra/timer/timer-priority-queues";
 
 export interface StartRuntimeParams {
 	db: Database;
@@ -47,12 +48,14 @@ export async function startRuntime(params: StartRuntimeParams): Promise<StartedR
 		logger,
 	});
 
-	const timerPriorityQueue = params.timerPriorityQueue?.({
-		logger: logger.child({ "aiki.subComponent": "timer-priority-queue" }),
-		signal,
-	});
+	const timerPriorityQueues =
+		params.timerPriorityQueue &&
+		createTimerPriorityQueues(params.timerPriorityQueue, {
+			logger: logger.child({ "aiki.subComponent": "timer-priority-queue" }),
+			signal,
+		});
 
-	if (!timerPriorityQueue) {
+	if (!timerPriorityQueues) {
 		logger.warn("No timer priority queue configured, runs may wake seconds later than expected.");
 	}
 
@@ -66,7 +69,7 @@ export async function startRuntime(params: StartRuntimeParams): Promise<StartedR
 			logger: logger.child({ "aiki.subComponent": "publisher" }),
 			signal,
 		}),
-		timerPriorityQueue,
+		timerPriorityQueues,
 	});
 
 	return { configProvider, daemonsPromise };

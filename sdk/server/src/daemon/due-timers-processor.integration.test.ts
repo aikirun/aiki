@@ -8,8 +8,9 @@ import type { DueTimer, TimerType } from "@aikirun/types/infra/timer";
 import type { WorkflowRunQueuedReason } from "@aikirun/types/workflow/run";
 import { describe, expect, test } from "vitest";
 
-import { processDueTimers } from "./due-timers-consumer";
+import { processDueTimers } from "./due-timers-processor";
 import { defaultServerRuntimeConfig } from "../config/runtime";
+import { createTimerPriorityQueues } from "../infra/timer/timer-priority-queues";
 import { computeRank } from "../lib/rank";
 import { createScheduleService } from "../service/schedule-service";
 import { withFakeClock } from "../testing/clock";
@@ -59,10 +60,8 @@ describe("processDueTimers", () => {
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -107,17 +106,15 @@ describe("processDueTimers", () => {
 				workflowRunOptions: { priority: 2 },
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			// The next run lands one period on, exactly at the edge of the lookahead.
 			await withFakeClock(schedule.nextRunAt, () =>
 				processDueTimers(
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue,
+						timerPriorityQueues,
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -135,7 +132,7 @@ describe("processDueTimers", () => {
 			expect(await repos.workflowRunOutbox.listPending(context, 100)).toEqual([
 				expect.objectContaining({ rank: computeRank({ dueAt: schedule.nextRunAt, priority: 2 }) }),
 			]);
-			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
+			expect(await timerPriorityQueues.schedules.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
 				{ type: "recurring", id: schedule.id, rank: computeRank({ dueAt: schedule.nextRunAt + 60_000, priority: 2 }) },
 			]);
 		}));
@@ -157,10 +154,8 @@ describe("processDueTimers", () => {
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -213,10 +208,8 @@ describe("processDueTimers", () => {
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -246,10 +239,8 @@ describe("processDueTimers", () => {
 				context,
 				{
 					repos,
-					signal: new AbortController().signal,
-					timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+					timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 					configProvider: asConfigProvider(() => ({
-						pageSize: 100,
 						overshootMs: 0,
 						republishBackoff,
 						maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -377,10 +368,8 @@ describe("processDueTimers", () => {
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -416,10 +405,8 @@ describe("processDueTimers", () => {
 					context,
 					{
 						repos,
-						signal: new AbortController().signal,
-						timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+						timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 						configProvider: asConfigProvider(() => ({
-							pageSize: 100,
 							overshootMs: 0,
 							republishBackoff,
 							maxOccurrencesCaughtUpPerSchedulePerPass:
@@ -461,10 +448,8 @@ describe("processDueTimers", () => {
 				context,
 				{
 					repos,
-					signal: new AbortController().signal,
-					timerPriorityQueue: inMemoryTimerPriorityQueue()({ logger: noopLogger }),
+					timerPriorityQueues: createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger }),
 					configProvider: asConfigProvider(() => ({
-						pageSize: 100,
 						overshootMs: 0,
 						republishBackoff,
 						maxOccurrencesCaughtUpPerSchedulePerPass:

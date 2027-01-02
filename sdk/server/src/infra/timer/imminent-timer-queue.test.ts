@@ -7,7 +7,7 @@ import { createImminentTimerQueue } from "./imminent-timer-queue";
 import { computeRank } from "../../lib/rank";
 
 function createQueues(lookaheadWindowMs: number) {
-	const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+	const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 	return {
 		timerPriorityQueue,
 		imminentTimerQueue: createImminentTimerQueue({
@@ -66,7 +66,7 @@ describe("ImminentTimerQueue", () => {
 	});
 
 	test("an add wakes no waiter when the earliest queued timer became due less than the overshoot ago", async () => {
-		const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+		const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 		const imminentTimerQueue = createImminentTimerQueue({
 			timerPriorityQueue,
 			// An overshoot no clock has reached yet, so a timer due at the epoch is not overdue.

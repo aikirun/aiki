@@ -223,7 +223,7 @@ copies its mistakes.
   priority queue is pluggable by users: the suite body is exported from
   `@aikirun/testing/infra/timer` with the test runner and queue provider injected, so
   third-party implementations run the identical suite, and each adapter binds it in its own
-  package with its own `withQueue` — the in-memory binder is a unit test, the redis binder
+  package with its own `withQueues` — the in-memory binder is a unit test, the redis binder
   an integration test reading `REDIS_URL`, and a new provider adds a binder file, not a
   matrix row. Assert outcomes, not locking or notification mechanics; that is what keeps one
   suite valid for every provider.

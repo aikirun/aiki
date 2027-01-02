@@ -341,7 +341,7 @@ describe("processImminentScheduledRuns", () => {
 				seedScheduledRun({ namespaceRequestContext, repos })
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			await withFakeClock(scannedAt, () =>
 				processImminentScheduledRuns(
 					context,
@@ -390,7 +390,7 @@ describe("processImminentScheduledRuns", () => {
 		withHarness(async ({ context, repos }) => {
 			await withFakeClock(1_030_000, () => seedScheduledRun({ namespaceRequestContext, repos }));
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const waiter = timerPriorityQueue.createWaiter();
 			const frontRunId = ulid();
 			// Due 30ms before the scan's clock, which is exactly the overshoot, so it sits at the overdue cutoff.

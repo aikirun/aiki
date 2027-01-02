@@ -2,26 +2,13 @@ import { createBinaryLatch } from "@aikirun/lib/async";
 import { asConfigProvider } from "@aikirun/lib/config";
 import { noopLogger } from "@aikirun/lib/logger";
 import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
-import type { TimerPriorityQueue } from "@aikirun/types/infra/timer";
+import type { DueTimer, TimerPriorityQueue } from "@aikirun/types/infra/timer";
 import { describe, expect, test } from "vitest";
 
 import { startDueTimersConsumer } from "./due-timers-consumer";
-import type { Repositories } from "../infra/db/types";
 import { computeRank } from "../lib/rank";
 
 const ONE_MINUTE_MS = 60 * 1_000;
-
-const chunkConfig = { size: 100, maxConcurrency: 10 };
-const chunkConfigByTimerType = {
-	scheduled: chunkConfig,
-	sleep: chunkConfig,
-	retry: chunkConfig,
-	task_retry: chunkConfig,
-	recheck: chunkConfig,
-	event_wait_timeout: chunkConfig,
-	child_wait_timeout: chunkConfig,
-	recurring: chunkConfig,
-};
 
 describe("startDueTimersConsumer", () => {
 	test("resolves when the runtime signal aborts while blocked in an indefinite wait", async () => {
@@ -29,7 +16,7 @@ describe("startDueTimersConsumer", () => {
 		const { signal } = abortController;
 		const waitReached = createBinaryLatch();
 
-		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal });
+		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger, signal });
 		const timerPriorityQueue: TimerPriorityQueue = {
 			...realTimerPriorityQueue,
 			createWaiter: () => {
@@ -46,17 +33,12 @@ describe("startDueTimersConsumer", () => {
 
 		let resolved = false;
 		const consumer = startDueTimersConsumer(noopLogger, {
-			repos: {} as unknown as Repositories,
 			signal,
 			timerPriorityQueue,
+			processDueTimers: async () => {},
 			configProvider: asConfigProvider(() => ({
 				pageSize: 1,
 				overshootMs: 10,
-				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-				lookaheadWindowMs: 0,
-				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		}).then(() => {
 			resolved = true;
@@ -76,35 +58,27 @@ describe("startDueTimersConsumer", () => {
 		const { signal } = abortController;
 		const processingReached = createBinaryLatch();
 
-		const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal });
+		const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger, signal });
 		await timerPriorityQueue.add({ timers: [{ type: "scheduled", id: "run-1", rank: 5 }], overdueRank: 0 });
 		const previousWaiter = timerPriorityQueue.createWaiter();
 		expect(await previousWaiter.wait(0)).toEqual({ rank: 5 });
 		await previousWaiter.close();
 
-		const seenRunLookups: { ids: string[]; status: string }[] = [];
-		const repos = {
-			workflowRun: {
-				listDueByIdsAndStatus: async (_context: unknown, { ids, status }: { ids: string[]; status: string }) => {
-					seenRunLookups.push({ ids, status });
-					processingReached.signal();
-					return [];
-				},
-			},
-		} as unknown as Repositories;
+		const firedTimerIds: string[] = [];
+		const processDueTimers = async (_context: unknown, dueTimers: DueTimer[]) => {
+			for (const { id } of dueTimers) {
+				firedTimerIds.push(id);
+			}
+			processingReached.signal();
+		};
 
 		const consumer = startDueTimersConsumer(noopLogger, {
-			repos,
 			signal,
 			timerPriorityQueue,
+			processDueTimers,
 			configProvider: asConfigProvider(() => ({
 				pageSize: 1_000,
 				overshootMs: 10,
-				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-				lookaheadWindowMs: 0,
-				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
 
@@ -112,13 +86,13 @@ describe("startDueTimersConsumer", () => {
 		abortController.abort();
 		await consumer;
 
-		expect(seenRunLookups).toEqual([{ ids: ["run-1"], status: "scheduled" }]);
+		expect(firedTimerIds).toEqual(["run-1"]);
 		expect(await timerPriorityQueue.peekNext()).toBeNull();
 	});
 
 	test("a timer left in the queue by a stopped consumer is processed once another timer is added", async () => {
 		const createTimerPriorityQueue = inMemoryTimerPriorityQueue();
-		const timerPriorityQueue = createTimerPriorityQueue({ logger: noopLogger });
+		const timerPriorityQueue = createTimerPriorityQueue({ name: "runs", logger: noopLogger });
 
 		let firstWokenAbortController: AbortController | undefined;
 
@@ -128,7 +102,7 @@ describe("startDueTimersConsumer", () => {
 			const waitingIndefinitely = createBinaryLatch();
 			const processingReached = createBinaryLatch();
 
-			const realTimerPriorityQueue = createTimerPriorityQueue({ logger: noopLogger, signal });
+			const realTimerPriorityQueue = createTimerPriorityQueue({ name: "runs", logger: noopLogger, signal });
 			const consumerTimerPriorityQueue: TimerPriorityQueue = {
 				...realTimerPriorityQueue,
 				createWaiter: () => {
@@ -152,33 +126,25 @@ describe("startDueTimersConsumer", () => {
 				},
 			};
 
-			const seenRunLookups: { ids: string[]; status: string }[] = [];
-			const repos = {
-				workflowRun: {
-					listDueByIdsAndStatus: async (_context: unknown, { ids, status }: { ids: string[]; status: string }) => {
-						seenRunLookups.push({ ids, status });
-						processingReached.signal();
-						return [];
-					},
-				},
-			} as unknown as Repositories;
+			const firedTimerIds: string[] = [];
+			const processDueTimers = async (_context: unknown, dueTimers: DueTimer[]) => {
+				for (const { id } of dueTimers) {
+					firedTimerIds.push(id);
+				}
+				processingReached.signal();
+			};
 
 			const stopped = startDueTimersConsumer(noopLogger, {
-				repos,
 				signal,
 				timerPriorityQueue: consumerTimerPriorityQueue,
+				processDueTimers,
 				configProvider: asConfigProvider(() => ({
 					pageSize: 1_000,
 					overshootMs: 10,
-					republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-					maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-					lookaheadWindowMs: 0,
-					awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-					chunkByTimerType: chunkConfigByTimerType,
 				})),
 			});
 
-			return { abortController, waitingIndefinitely, processingReached, seenRunLookups, stopped };
+			return { abortController, waitingIndefinitely, processingReached, firedTimerIds, stopped };
 		};
 
 		const consumerA = startConsumer();
@@ -193,20 +159,20 @@ describe("startDueTimersConsumer", () => {
 			firstWokenAbortController === consumerA.abortController ? [consumerA, consumerB] : [consumerB, consumerA];
 
 		// The stopped consumer took the wake and nothing else: the timer is still queued.
-		expect(stoppedConsumer.seenRunLookups).toEqual([]);
+		expect(stoppedConsumer.firedTimerIds).toEqual([]);
 		expect(await timerPriorityQueue.peekNext()).toEqual({ rank: 5 });
 
 		// run-1 is still the queue front, and its rank sits at the overdue rank.
 		await timerPriorityQueue.add({ timers: [{ type: "scheduled", id: "run-2", rank: 6 }], overdueRank: 5 });
 
 		// No time limit here: if nothing wakes the waiting consumer, the test times out.
-		while (waitingConsumer.seenRunLookups.flatMap((lookup) => lookup.ids).length < 2) {
+		while (waitingConsumer.firedTimerIds.length < 2) {
 			await waitingConsumer.processingReached.wait();
 		}
 		waitingConsumer.abortController.abort();
 		await waitingConsumer.stopped;
 
-		expect(waitingConsumer.seenRunLookups.flatMap((lookup) => lookup.ids).sort()).toEqual(["run-1", "run-2"]);
+		expect(waitingConsumer.firedTimerIds.sort()).toEqual(["run-1", "run-2"]);
 		expect(await timerPriorityQueue.peekNext()).toBeNull();
 	});
 
@@ -216,7 +182,7 @@ describe("startDueTimersConsumer", () => {
 		const waitReached = createBinaryLatch();
 		const waitTimeoutsSeconds: number[] = [];
 
-		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal });
+		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger, signal });
 		const nextTimerDueAt = Date.UTC(3000, 0, 1);
 		await realTimerPriorityQueue.add({
 			timers: [{ type: "scheduled", id: "run-1", rank: computeRank({ dueAt: nextTimerDueAt }) }],
@@ -246,17 +212,12 @@ describe("startDueTimersConsumer", () => {
 		// somewhere between these two readings.
 		const consumerStartedAt = Date.now();
 		const consumer = startDueTimersConsumer(noopLogger, {
-			repos: {} as unknown as Repositories,
 			signal,
 			timerPriorityQueue,
+			processDueTimers: async () => {},
 			configProvider: asConfigProvider(() => ({
 				pageSize: 1_000,
 				overshootMs: ONE_MINUTE_MS,
-				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-				lookaheadWindowMs: 0,
-				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
 		await waitReached.wait();
@@ -276,7 +237,7 @@ describe("startDueTimersConsumer", () => {
 		const waitReached = createBinaryLatch();
 		const waitTimeoutsSeconds: number[] = [];
 
-		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal });
+		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger, signal });
 		await realTimerPriorityQueue.add({
 			timers: [{ type: "scheduled", id: "run-1", rank: computeRank({ dueAt: Date.UTC(9999, 0, 1) }) }],
 			overdueRank: 0,
@@ -302,17 +263,12 @@ describe("startDueTimersConsumer", () => {
 		};
 
 		const consumer = startDueTimersConsumer(noopLogger, {
-			repos: {} as unknown as Repositories,
 			signal,
 			timerPriorityQueue,
+			processDueTimers: async () => {},
 			configProvider: asConfigProvider(() => ({
 				pageSize: 1_000,
 				overshootMs: ONE_MINUTE_MS,
-				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-				lookaheadWindowMs: 0,
-				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
 		await waitReached.wait();
@@ -344,7 +300,7 @@ describe("startDueTimersConsumer", () => {
 		const { signal } = abortController;
 		const processingReached = createBinaryLatch();
 
-		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal });
+		const realTimerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger, signal });
 		await realTimerPriorityQueue.add({
 			timers: [{ type: "scheduled", id: "run-1", rank: computeRank({ dueAt: 1 }) }],
 			overdueRank: 0,
@@ -373,31 +329,23 @@ describe("startDueTimersConsumer", () => {
 			},
 		};
 
-		const seenRunLookups: { ids: string[]; status: string }[] = [];
-		const repos = {
-			workflowRun: {
-				listDueByIdsAndStatus: async (_context: unknown, { ids, status }: { ids: string[]; status: string }) => {
-					seenRunLookups.push({ ids, status });
-					processingReached.signal();
-					return [];
-				},
-			},
-		} as unknown as Repositories;
+		const firedTimerIds: string[] = [];
+		const processDueTimers = async (_context: unknown, dueTimers: DueTimer[]) => {
+			for (const { id } of dueTimers) {
+				firedTimerIds.push(id);
+			}
+			processingReached.signal();
+		};
 
 		const consumer = startDueTimersConsumer(noopLogger, {
-			repos,
 			signal,
 			timerPriorityQueue,
+			processDueTimers,
 			configProvider: asConfigProvider(() => ({
 				pageSize: 1_000,
 				// The timer is overdue, but an overshoot larger than any clock reading still makes the consumer wait
 				// for it before popping it.
 				overshootMs: Number.MAX_SAFE_INTEGER,
-				republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
-				maxOccurrencesCaughtUpPerSchedulePerPass: 3,
-				lookaheadWindowMs: 0,
-				awaitingFixMaxAgeMs: ONE_MINUTE_MS,
-				chunkByTimerType: chunkConfigByTimerType,
 			})),
 		});
 
@@ -407,7 +355,7 @@ describe("startDueTimersConsumer", () => {
 		await consumer;
 
 		expect(waitTimedOut).toBe(true);
-		expect(seenRunLookups).toEqual([{ ids: ["run-1"], status: "scheduled" }]);
+		expect(firedTimerIds).toEqual(["run-1"]);
 		expect(await timerPriorityQueue.peekNext()).toBeNull();
 	});
 });

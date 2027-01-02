@@ -249,7 +249,7 @@ describe("processImminentSleepElapsedRuns", () => {
 				)
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			await withFakeClock(scannedAt, () =>
 				processImminentSleepElapsedRuns(
 					context,
@@ -301,7 +301,7 @@ describe("processImminentSleepElapsedRuns", () => {
 				seedSleepingRun({ daemonContext: context, namespaceRequestContext, repos, publisher }, { durationMs: 30_000 })
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const waiter = timerPriorityQueue.createWaiter();
 			// Due 30ms before the scan's clock, which is exactly the overshoot, so it sits at the overdue cutoff.
 			const frontRunId = ulid();

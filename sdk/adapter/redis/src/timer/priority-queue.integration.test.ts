@@ -13,16 +13,12 @@ timerPriorityQueueTestSuite({ describe, test, expect }, async (fn) => {
 		redisClient.on("error", () => {});
 		try {
 			const key = "aiki:timers:test";
-			const { timersKey, signalKey } = getTimerKeys(key);
-			await redisClient.del(timersKey, signalKey);
-			const queue = redisTimerPriorityQueue(
-				redisClient,
-				key
-			)({
-				logger: noopLogger,
-				signal: abortController.signal,
-			});
-			await fn(queue);
+			const leftoverKeys = await redisClient.keys(`*${key}:*`);
+			if (leftoverKeys.length > 0) {
+				await redisClient.del(leftoverKeys);
+			}
+			const createTimerPriorityQueue = redisTimerPriorityQueue(redisClient, key);
+			await fn((name) => createTimerPriorityQueue({ name, logger: noopLogger, signal: abortController.signal }));
 		} finally {
 			await redisClient.quit();
 		}
@@ -37,9 +33,9 @@ describe("redisTimerPriorityQueue signals", () => {
 		redisClient.on("error", () => {});
 		try {
 			const key = "aiki:timers:test";
-			const { timersKey, signalKey } = getTimerKeys(key);
+			const { timersKey, signalKey } = getTimerKeys(`${key}:runs`);
 			await redisClient.del(timersKey, signalKey);
-			const queue = redisTimerPriorityQueue(redisClient, key)({ logger: noopLogger });
+			const queue = redisTimerPriorityQueue(redisClient, key)({ name: "runs", logger: noopLogger });
 
 			await queue.add({ timers: [{ type: "sleep", id: "timer-a", rank: 10 }], overdueRank: 0 });
 			// The first add's own signal, taken the way a waiter would have taken it.

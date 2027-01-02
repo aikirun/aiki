@@ -52,7 +52,7 @@ function createService(repos: Repositories, imminentTimerQueue?: ImminentTimerQu
 }
 
 function createTimerPriorityQueue() {
-	return inMemoryTimerPriorityQueue()({ logger: noopLogger });
+	return inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 }
 
 function createTestImminentTimerQueue(params: {

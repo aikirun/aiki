@@ -3,9 +3,9 @@ import { asConfigProvider, type ConfigProvider } from "@aikirun/lib/config";
 import type { Logger } from "@aikirun/lib/logger";
 import { withRetry } from "@aikirun/lib/retry";
 import type { Publisher } from "@aikirun/types/infra/queue";
-import type { TimerPriorityQueue } from "@aikirun/types/infra/timer";
 
 import { startDueTimersConsumer } from "./due-timers-consumer";
+import { processDueTimers } from "./due-timers-processor";
 import { processImminentChildRunWaitTimedOutRuns } from "./imminent-child-run-wait-timed-out-runs";
 import { processImminentEventWaitTimedOutRuns } from "./imminent-event-wait-timed-out-runs";
 import { processImminentFixableRuns } from "./imminent-fixable-runs";
@@ -19,6 +19,7 @@ import { recoverOverdueOutboxEntries } from "./recover-overdue-outbox-entries";
 import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import type { ServerRuntimeConfig } from "../config";
 import type { Repositories } from "../infra/db/types";
+import type { TimerPriorityQueues } from "../infra/timer/timer-priority-queues";
 import type { DaemonContext } from "../middleware/context";
 import { createDaemonContext } from "../middleware/context";
 
@@ -27,7 +28,7 @@ export interface StartDaemonsDeps {
 	signal: AbortSignal;
 	configProvider: ConfigProvider<ServerRuntimeConfig>;
 	publisher?: Publisher;
-	timerPriorityQueue?: TimerPriorityQueue;
+	timerPriorityQueues?: TimerPriorityQueues;
 }
 
 const MIN_GAP_FRACTION = 0.2;
@@ -89,7 +90,7 @@ export const pollingDaemon = <DaemonConfig>(
 });
 
 export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Promise<void> {
-	const { repos, signal, configProvider, publisher, timerPriorityQueue } = deps;
+	const { repos, signal, configProvider, publisher, timerPriorityQueues } = deps;
 
 	const { start: startPollingDaemon } = pollingDaemon(logger, signal, configProvider.scope("daemons"));
 
@@ -97,7 +98,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentScheduledRuns,
 			"process-imminent-scheduled-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentScheduledRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -107,7 +108,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentSleepElapsedRuns,
 			"process-imminent-sleep-elapsed-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentSleepElapsedRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -117,7 +118,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentRetryableRuns,
 			"process-imminent-retryable-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentRetryableRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -127,7 +128,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentTaskRetryableRuns,
 			"process-imminent-task-retryable-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentTaskRetryableRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -137,7 +138,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentFixableRuns,
 			"process-imminent-fixable-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentFixableRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -147,7 +148,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentEventWaitTimedOutRuns,
 			"process-imminent-event-wait-timed-out-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentEventWaitTimedOutRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -157,7 +158,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentChildRunWaitTimedOutRuns,
 			"process-imminent-child-run-wait-timed-out-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueue: timerPriorityQueues?.runs },
 			(config) => ({
 				...config.imminentChildRunWaitTimedOutRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -167,7 +168,7 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		startPollingDaemon(
 			processImminentRecurringRuns,
 			"process-imminent-recurring-runs",
-			{ repos, publisher, timerPriorityQueue },
+			{ repos, publisher, timerPriorityQueues },
 			(config) => ({
 				...config.imminentRecurringRuns,
 				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
@@ -192,36 +193,42 @@ export async function startDaemons(logger: Logger, deps: StartDaemonsDeps): Prom
 		);
 	}
 
-	if (timerPriorityQueue) {
-		daemonPromises.push(
-			startDueTimersConsumer(logger, {
-				repos,
-				signal,
-				timerPriorityQueue,
-				publisher,
-				configProvider: asConfigProvider(() => {
-					const config = configProvider.config.daemons;
-					return {
-						...config.dueTimersConsumer,
-						republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
-						maxOccurrencesCaughtUpPerSchedulePerPass:
-							config.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
-						lookaheadWindowMs: config.imminentRecurringRuns.lookaheadWindowMs,
-						awaitingFixMaxAgeMs: config.imminentFixableRuns.maxAgeMs,
-						chunkByTimerType: {
-							scheduled: config.imminentScheduledRuns.chunk,
-							sleep: config.imminentSleepElapsedRuns.chunk,
-							retry: config.imminentRetryableRuns.chunk,
-							task_retry: config.imminentTaskRetryableRuns.chunk,
-							recheck: config.imminentFixableRuns.chunk,
-							event_wait_timeout: config.imminentEventWaitTimedOutRuns.chunk,
-							child_wait_timeout: config.imminentChildRunWaitTimedOutRuns.chunk,
-							recurring: config.imminentRecurringRuns.chunk,
-						},
-					};
-				}),
-			})
-		);
+	if (timerPriorityQueues) {
+		const processDueTimersConfigProvider = asConfigProvider(() => {
+			const config = configProvider.config.daemons;
+			return {
+				overshootMs: config.dueTimersConsumer.overshootMs,
+				republishBackoff: config.publishPendingOutboxEntries.republishBackoff,
+				maxOccurrencesCaughtUpPerSchedulePerPass: config.imminentRecurringRuns.maxOccurrencesCaughtUpPerSchedulePerPass,
+				lookaheadWindowMs: config.imminentRecurringRuns.lookaheadWindowMs,
+				awaitingFixMaxAgeMs: config.imminentFixableRuns.maxAgeMs,
+				chunkByTimerType: {
+					scheduled: config.imminentScheduledRuns.chunk,
+					sleep: config.imminentSleepElapsedRuns.chunk,
+					retry: config.imminentRetryableRuns.chunk,
+					task_retry: config.imminentTaskRetryableRuns.chunk,
+					recheck: config.imminentFixableRuns.chunk,
+					event_wait_timeout: config.imminentEventWaitTimedOutRuns.chunk,
+					child_wait_timeout: config.imminentChildRunWaitTimedOutRuns.chunk,
+					recurring: config.imminentRecurringRuns.chunk,
+				},
+			};
+		});
+		for (const timerPriorityQueue of [timerPriorityQueues.runs, timerPriorityQueues.schedules]) {
+			daemonPromises.push(
+				startDueTimersConsumer(logger, {
+					signal,
+					timerPriorityQueue,
+					processDueTimers: (context, dueTimers) =>
+						processDueTimers(
+							context,
+							{ repos, publisher, timerPriorityQueues, configProvider: processDueTimersConfigProvider },
+							dueTimers
+						),
+					configProvider: configProvider.scope("daemons").scope("dueTimersConsumer"),
+				})
+			);
+		}
 	}
 
 	await Promise.allSettled(daemonPromises);

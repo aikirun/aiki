@@ -456,7 +456,7 @@ describe("processImminentFixableRuns", () => {
 			const dueRun = await seedAwaitingFixRun(seedDeps, { startedAwaitingFixAt });
 			const imminentRun = await seedAwaitingFixRun(seedDeps, { startedAwaitingFixAt: startedAwaitingFixAt + 30_000 });
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			await withFakeClock(dueRun.nextAttemptAt, () =>
 				processImminentFixableRuns(
 					context,

@@ -23,24 +23,31 @@ interface TestRunner {
 const BELOW_EVERY_RANK = 0;
 
 /**
- * Provides a queue to one test. Called once per test; hand `fn` a fresh,
- * empty queue, and tear it down after `fn` resolves. Isolation between calls
- * is the implementer's job — reuse a connection if you like, but no timers
- * may survive from one call to the next.
+ * Provides queues to one test. Called once per test; hand `fn` a function that
+ * returns the queue with the given name, and tear the queues down after `fn`
+ * resolves. Every queue starts out empty. Isolation between calls is the
+ * implementer's job — reuse a connection if you like, but no timers may
+ * survive from one call to the next.
  */
-export type WithTimerPriorityQueue = (fn: (queue: TimerPriorityQueue) => Promise<void>) => Promise<void>;
+export type WithTimerPriorityQueues = (
+	fn: (getQueue: (name: string) => TimerPriorityQueue) => Promise<void>
+) => Promise<void>;
 
 /**
  * Registers the timer priority queue test suite against an implementation.
  * Passing the suite means Aiki's server daemons behave correctly with the
- * queue: pop ordering, rank cutoffs, and waiter wake semantics including
- * wake suppression. The suite does not exercise durability, reconnects, or
+ * queue: pop ordering, rank cutoffs, waiter wake semantics including wake
+ * suppression, and separate timers for each queue name. The suite does not exercise durability, reconnects, or
  * concurrent consumers — the queue is an at-least-once acceleration layer
  * and the database remains the source of truth, so those stay the
  * implementer's own testing job.
  */
-export function timerPriorityQueueTestSuite(runner: TestRunner, withQueue: WithTimerPriorityQueue): void {
+export function timerPriorityQueueTestSuite(runner: TestRunner, withQueues: WithTimerPriorityQueues): void {
 	const { describe, test, expect } = runner;
+
+	function withQueue(fn: (queue: TimerPriorityQueue) => Promise<void>): Promise<void> {
+		return withQueues((getQueue) => fn(getQueue("queue-a")));
+	}
 
 	describe("timer priority queue", () => {
 		describe("add", () => {
@@ -261,6 +268,47 @@ export function timerPriorityQueueTestSuite(runner: TestRunner, withQueue: WithT
 					]);
 
 					expect(stillBlocked).toEqual(true);
+				}));
+		});
+
+		describe("name", () => {
+			test("queues with the same name share their timers", () =>
+				withQueues(async (getQueue) => {
+					await getQueue("queue-a").add({
+						timers: [{ type: "sleep", id: "timer-a", rank: 10 }],
+						overdueRank: BELOW_EVERY_RANK,
+					});
+
+					expect(await getQueue("queue-a").popDue({ maxRank: 10, limit: 10 })).toEqual([
+						{ type: "sleep", id: "timer-a", rank: 10 },
+					]);
+				}));
+
+			test("queues with different names do not share their timers", () =>
+				withQueues(async (getQueue) => {
+					const queueA = getQueue("queue-a");
+					const queueB = getQueue("queue-b");
+					await queueA.add({ timers: [{ type: "sleep", id: "timer-a", rank: 10 }], overdueRank: BELOW_EVERY_RANK });
+					await queueB.add({ timers: [{ type: "retry", id: "timer-b", rank: 10 }], overdueRank: BELOW_EVERY_RANK });
+
+					expect(await queueA.popDue({ maxRank: 10, limit: 10 })).toEqual([{ type: "sleep", id: "timer-a", rank: 10 }]);
+					expect(await queueB.popDue({ maxRank: 10, limit: 10 })).toEqual([{ type: "retry", id: "timer-b", rank: 10 }]);
+				}));
+
+			test("an add does not wake a waiter on a queue with a different name", () =>
+				withQueues(async (getQueue) => {
+					const queueA = getQueue("queue-a");
+					const waiterA = queueA.createWaiter();
+					const waiterB = getQueue("queue-b").createWaiter();
+					try {
+						await queueA.add({ timers: [{ type: "sleep", id: "timer-a", rank: 10 }], overdueRank: BELOW_EVERY_RANK });
+
+						expect(await waiterB.wait(0.1)).toBeNull();
+						expect(await waiterA.wait(0)).toEqual({ rank: 10 });
+					} finally {
+						await waiterA.close();
+						await waiterB.close();
+					}
 				}));
 		});
 	});
