@@ -881,7 +881,7 @@ describe("WorkflowRunStateMachine signal sequence guarded suspension", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1046,7 +1046,7 @@ describe("WorkflowRunStateMachine child terminal signals", () => {
 					{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 				);
 
-				const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+				const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 				const stateMachine = createStateMachine(
 					repos,
 					createImminentTimerQueue({
@@ -1097,7 +1097,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 		withHarness(async ({ context, repos }) => {
 			const { runId } = await seedStalledRun({ namespaceRequestContext: context, repos });
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1125,7 +1125,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 		withHarness(async ({ context, repos }) => {
 			const { runId } = await seedStalledRun({ namespaceRequestContext: context, repos }, { options: { priority: 2 } });
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1160,7 +1160,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1204,7 +1204,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1238,7 +1238,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1271,7 +1271,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1305,7 +1305,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1334,7 +1334,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1368,7 +1368,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1405,7 +1405,7 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 				{ nextAttemptAt: 1 }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -1550,7 +1550,7 @@ describe("WorkflowRunStateMachine awaiting a fix", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({
@@ -2291,7 +2291,7 @@ describe("WorkflowRunStateMachine failed transitions", () => {
 				publisher,
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const stateMachine = createStateMachine(
 				repos,
 				createImminentTimerQueue({

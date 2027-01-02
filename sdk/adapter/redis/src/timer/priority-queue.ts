@@ -86,9 +86,8 @@ return minSignal
 `;
 
 export function redisTimerPriorityQueue(redis: Redis, key: string): CreateTimerPriorityQueue {
-	const { timersKey, signalKey } = getTimerKeys(key);
-
-	return ({ logger }): TimerPriorityQueue => {
+	return ({ name, logger }): TimerPriorityQueue => {
+		const { timersKey, signalKey } = getTimerKeys(`${key}:${name}`);
 		const redisTracker = connectionTracker(redis);
 
 		return {

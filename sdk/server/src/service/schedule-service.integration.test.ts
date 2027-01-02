@@ -1171,7 +1171,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 
 	test("adds a new schedule's timer to the priority queue when its first run is within the lookahead", () =>
 		withHarness(async ({ context, repos }) => {
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "schedules", logger: noopLogger });
 			const scheduleService = createScheduleService({
 				repos,
 				imminentTimerQueue: createImminentTimerQueue({
@@ -1203,7 +1203,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 
 	test("adds no timer for a new schedule whose first run is beyond the lookahead", () =>
 		withHarness(async ({ context, repos }) => {
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "schedules", logger: noopLogger });
 			const scheduleService = createScheduleService({
 				repos,
 				imminentTimerQueue: createImminentTimerQueue({
@@ -1230,7 +1230,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 
 	test("resuming a paused schedule adds its timer to the priority queue when its next run is due within the lookahead", () =>
 		withHarness(async ({ context, repos }) => {
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "schedules", logger: noopLogger });
 			const scheduleService = createScheduleService({
 				repos,
 				imminentTimerQueue: createImminentTimerQueue({
@@ -1265,7 +1265,7 @@ describe("ScheduleService activateSchedule and the next run", () => {
 
 	test("activating a deactivated schedule again adds its timer to the priority queue when its next run is due within the lookahead", () =>
 		withHarness(async ({ context, repos }) => {
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "schedules", logger: noopLogger });
 			const scheduleService = createScheduleService({
 				repos,
 				imminentTimerQueue: createImminentTimerQueue({

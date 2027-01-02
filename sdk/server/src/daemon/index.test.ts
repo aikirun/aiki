@@ -3,12 +3,12 @@ import { asConfigProvider } from "@aikirun/lib/config";
 import { type Logger, noopLogger } from "@aikirun/lib/logger";
 import { inMemoryTimerPriorityQueue } from "@aikirun/memory";
 import type { Publisher } from "@aikirun/types/infra/queue";
-import type { TimerPriorityQueue } from "@aikirun/types/infra/timer";
 import { describe, expect, test } from "vitest";
 
 import { pollingDaemon, startDaemons } from "./index";
 import { defaultServerRuntimeConfig } from "../config";
 import type { Repositories } from "../infra/db/types";
+import { createTimerPriorityQueues, type TimerPriorityQueues } from "../infra/timer/timer-priority-queues";
 import type { DaemonContext } from "../middleware/context";
 
 describe("pollingDaemon", () => {
@@ -183,14 +183,14 @@ describe("startDaemons", () => {
 	function startTestDaemons(
 		signal: AbortSignal,
 		logger: Logger,
-		deps?: { repos?: Repositories; publisher?: Publisher; timerPriorityQueue?: TimerPriorityQueue }
+		deps?: { repos?: Repositories; publisher?: Publisher; timerPriorityQueues?: TimerPriorityQueues }
 	): Promise<void> {
 		return startDaemons(logger, {
 			repos: deps?.repos ?? ({} as unknown as Repositories),
 			signal,
 			configProvider: asConfigProvider(() => defaultServerRuntimeConfig),
 			publisher: deps?.publisher,
-			timerPriorityQueue: deps?.timerPriorityQueue,
+			timerPriorityQueues: deps?.timerPriorityQueues,
 		});
 	}
 
@@ -263,19 +263,64 @@ describe("startDaemons", () => {
 				},
 			},
 		} as unknown as Repositories;
-		const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger, signal: abortController.signal });
+		const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), {
+			logger: noopLogger,
+			signal: abortController.signal,
+		});
 
-		const daemons = startTestDaemons(abortController.signal, noopLogger, { timerPriorityQueue, repos });
+		const daemons = startTestDaemons(abortController.signal, noopLogger, { timerPriorityQueues, repos });
 
-		await timerPriorityQueue.add({ timers: [{ type: "scheduled", id: "timer-1", rank: 0 }], overdueRank: 0 });
+		await timerPriorityQueues.runs.add({ timers: [{ type: "scheduled", id: "timer-1", rank: 0 }], overdueRank: 0 });
 		await consumerProcessingReached.wait();
 
 		abortController.abort();
 		await daemons;
 
 		expect(seenRunLookups).toEqual([{ ids: ["timer-1"], status: "scheduled" }]);
-		expect(await timerPriorityQueue.peekNext()).toBeNull();
+		expect(await timerPriorityQueues.runs.peekNext()).toBeNull();
 	});
+
+	test("processes a run's due timer while due schedules are still being processed", async () => {
+		const abortController = new AbortController();
+		const schedulesReached = createBinaryLatch();
+		const finishSchedules = createBinaryLatch();
+		const runReached = createBinaryLatch();
+
+		const repos = {
+			schedule: {
+				listActiveByIds: async () => {
+					schedulesReached.signal();
+					await finishSchedules.wait();
+					return [];
+				},
+			},
+			workflowRun: {
+				listDueByIdsAndStatus: async () => {
+					runReached.signal();
+					return [];
+				},
+			},
+		} as unknown as Repositories;
+		const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), {
+			logger: noopLogger,
+			signal: abortController.signal,
+		});
+
+		const daemons = startTestDaemons(abortController.signal, noopLogger, { timerPriorityQueues, repos });
+
+		await timerPriorityQueues.schedules.add({
+			timers: [{ type: "recurring", id: "schedule-1", rank: 0 }],
+			overdueRank: 0,
+		});
+		await schedulesReached.wait();
+		await timerPriorityQueues.runs.add({ timers: [{ type: "scheduled", id: "run-1", rank: 1 }], overdueRank: 0 });
+		// Hangs if the run's timer waits for the schedules to finish.
+		await runReached.wait();
+
+		finishSchedules.signal();
+		abortController.abort();
+		await daemons;
+	}, 2_000);
 
 	test("resolves when the signal aborts", async () => {
 		const abortController = new AbortController();

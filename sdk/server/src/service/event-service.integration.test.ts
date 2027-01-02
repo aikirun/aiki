@@ -195,7 +195,7 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 				{ eventName: "orderShipped" }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			const eventService = createService(
 				repos,
 				createImminentTimerQueue({

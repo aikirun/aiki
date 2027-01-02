@@ -315,7 +315,7 @@ describe("processImminentChildRunWaitTimedOutRuns", () => {
 			const suspendedAt = Date.now() as TimestampMs;
 			const imminent = await withFakeClock(suspendedAt, () => suspendParentOnChild(deps, { timeoutInMs: ONE_HOUR_MS }));
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			// Frozen at the instant the parent was suspended: the due wait's deadline is behind now, the imminent
 			// one an hour ahead but inside the two-hour lookahead window.
 			await withFakeClock(suspendedAt, () =>

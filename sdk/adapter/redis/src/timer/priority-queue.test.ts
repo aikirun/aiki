@@ -26,7 +26,7 @@ describe("redisTimerPriorityQueue", () => {
 	test("the waiter's connection does not inherit lazyConnect from the client it duplicates", () => {
 		const { redis, duplicateOverrides } = fakeRedis({ lazyConnect: true });
 
-		redisTimerPriorityQueue(redis, "aiki:timers:test")({ logger: noopLogger }).createWaiter();
+		redisTimerPriorityQueue(redis, "aiki:timers:test")({ name: "runs", logger: noopLogger }).createWaiter();
 
 		expect(duplicateOverrides).toEqual([{ maxRetriesPerRequest: 0, enableOfflineQueue: false, lazyConnect: false }]);
 	});

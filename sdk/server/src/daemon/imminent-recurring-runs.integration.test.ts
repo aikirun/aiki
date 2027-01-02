@@ -14,6 +14,7 @@ import { processImminentRecurringRuns } from "./imminent-recurring-runs";
 import { stallAgedOutRuns } from "./stall-aged-out-runs";
 import { defaultServerRuntimeConfig } from "../config/runtime";
 import type { Repositories } from "../infra/db/types";
+import { createTimerPriorityQueues } from "../infra/timer/timer-priority-queues";
 import { computeMaxRank, computeRank } from "../lib/rank";
 import { createScheduleService, getReferenceId } from "../service/schedule-service";
 import { createTaskStateMachine } from "../service/state-machine/task-state-machine";
@@ -247,13 +248,13 @@ describe("processImminentRecurringRuns", () => {
 				workflowRunOptions: { priority: 2 },
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			// The next run lands one period on, exactly at the edge of the lookahead.
 			await withFakeClock(schedule.nextRunAt, () =>
-				processImminentRecurringRuns(context, { repos, timerPriorityQueue }, { ...config, lookaheadWindowMs: 60_000 })
+				processImminentRecurringRuns(context, { repos, timerPriorityQueues }, { ...config, lookaheadWindowMs: 60_000 })
 			);
 
-			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
+			expect(await timerPriorityQueues.schedules.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
 				{ type: "recurring", id: schedule.id, rank: computeRank({ dueAt: schedule.nextRunAt + 60_000, priority: 2 }) },
 			]);
 		}));
@@ -274,17 +275,20 @@ describe("processImminentRecurringRuns", () => {
 				spec: { type: "interval", everyMs: 60_000, overlapPolicy: "skip" },
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
-			const waiter = timerPriorityQueue.createWaiter();
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
+			const waiter = timerPriorityQueues.schedules.createWaiter();
 			// Due 30ms before the scan's clock, which is exactly the overshoot, so it sits at the overdue cutoff.
 			const frontRank = computeRank({ dueAt: schedule.nextRunAt - 30 });
-			await timerPriorityQueue.add({ timers: [{ type: "sleep", id: "run-front", rank: frontRank }], overdueRank: 0 });
+			await timerPriorityQueues.schedules.add({
+				timers: [{ type: "sleep", id: "run-front", rank: frontRank }],
+				overdueRank: 0,
+			});
 			expect(await waiter.wait(0)).toEqual({ rank: frontRank });
 
 			await withFakeClock(schedule.nextRunAt, () =>
 				processImminentRecurringRuns(
 					context,
-					{ repos, timerPriorityQueue },
+					{ repos, timerPriorityQueues },
 					{ ...config, lookaheadWindowMs: 60_000, overshootMs: 30 }
 				)
 			);
@@ -309,13 +313,13 @@ describe("processImminentRecurringRuns", () => {
 				spec: { type: "interval", everyMs: 60_000, overlapPolicy: "skip" },
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			// The next run lands one period on, one millisecond past the lookahead.
 			await withFakeClock(schedule.nextRunAt, () =>
-				processImminentRecurringRuns(context, { repos, timerPriorityQueue }, { ...config, lookaheadWindowMs: 59_999 })
+				processImminentRecurringRuns(context, { repos, timerPriorityQueues }, { ...config, lookaheadWindowMs: 59_999 })
 			);
 
-			expect(await timerPriorityQueue.peekNext()).toBeNull();
+			expect(await timerPriorityQueues.schedules.peekNext()).toBeNull();
 		}));
 
 	test("a capped allow schedule arms a timer that is due at once for the occurrences left over", () =>
@@ -334,19 +338,19 @@ describe("processImminentRecurringRuns", () => {
 				spec: { type: "interval", everyMs: 60_000, overlapPolicy: "allow" },
 			});
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			// Three occurrences are due under a cap of two, so the leftover is already past and the lookahead is moot.
 			const now = schedule.nextRunAt + 120_000;
 			await withFakeClock(now, () =>
 				processImminentRecurringRuns(
 					context,
-					{ repos, timerPriorityQueue },
+					{ repos, timerPriorityQueues },
 					{ ...config, maxOccurrencesCaughtUpPerSchedulePerPass: 2, lookaheadWindowMs: 0 }
 				)
 			);
 
 			expect(
-				await timerPriorityQueue.popDue({
+				await timerPriorityQueues.schedules.popDue({
 					maxRank: computeMaxRank({ dueBy: now }),
 					limit: 10,
 				})
@@ -819,7 +823,7 @@ describe("processImminentRecurringRuns", () => {
 			]);
 		}));
 
-	test("a cancel_previous schedule adds the cancel-child-runs run's timer to the priority queue, at the cancelled run's priority", () =>
+	test("a cancel_previous schedule adds the cancel-child-runs run's timer to the runs queue, at the cancelled run's priority", () =>
 		withHarness(async ({ context, repos, publisher }) => {
 			const { schedule } = await seedActiveSchedule(
 				{ repos, namespaceRequestContext },
@@ -838,9 +842,9 @@ describe("processImminentRecurringRuns", () => {
 				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: 1 } }
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			const firedAt = schedule.nextRunAt + 60_000;
-			await withFakeClock(firedAt, () => processImminentRecurringRuns(context, { repos, timerPriorityQueue }, config));
+			await withFakeClock(firedAt, () => processImminentRecurringRuns(context, { repos, timerPriorityQueues }, config));
 
 			const scheduledRuns = await repos.workflowRun.listByFilters(
 				{ namespaceId: namespaceRequestContext.namespaceId, status: "scheduled" },
@@ -848,7 +852,7 @@ describe("processImminentRecurringRuns", () => {
 				{ order: "asc" }
 			);
 			expect(scheduledRuns).toEqual([expect.objectContaining({ name: "cancel-child-runs" })]);
-			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual(
+			expect(await timerPriorityQueues.runs.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual(
 				scheduledRuns.map(({ id }) => ({ type: "scheduled", id, rank: computeRank({ dueAt: firedAt, priority: 2 }) }))
 			);
 		}));
@@ -960,13 +964,13 @@ describe("processImminentRecurringRuns", () => {
 				}
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueues = createTimerPriorityQueues(inMemoryTimerPriorityQueue(), { logger: noopLogger });
 			// The next run lands one period on, exactly at the edge of the lookahead.
 			await withFakeClock(schedule.nextRunAt, () =>
-				processImminentRecurringRuns(context, { repos, timerPriorityQueue }, { ...config, lookaheadWindowMs: 60_000 })
+				processImminentRecurringRuns(context, { repos, timerPriorityQueues }, { ...config, lookaheadWindowMs: 60_000 })
 			);
 
-			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
+			expect(await timerPriorityQueues.schedules.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([
 				{ type: "recurring", id: schedule.id, rank: computeRank({ dueAt: schedule.nextRunAt + 60_000, priority: 2 }) },
 			]);
 		}));

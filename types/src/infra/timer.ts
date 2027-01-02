@@ -50,6 +50,11 @@ export interface TimerPriorityQueue {
 }
 
 export interface TimerPriorityQueueContext {
+	/**
+	 * The server uses several queues and tells them apart by name. Return the same queue every
+	 * time you are given the same name, and a separate queue for each different name.
+	 */
+	name: string;
 	logger: Logger;
 	signal?: AbortSignal;
 }

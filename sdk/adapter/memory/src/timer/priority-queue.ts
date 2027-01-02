@@ -37,24 +37,13 @@ function compareTimerItems(a: TimerHeapItem, b: TimerHeapItem): number {
 
 export interface InMemoryTimerPriorityQueue extends CreateTimerPriorityQueue {
 	/**
-	 * Drops every queued timer and any wake they left pending. Waiters already
-	 * waiting on the queue stay attached and wake on what is added next.
+	 * Drops the timers of every queue and any wake they left pending. Waiters already
+	 * waiting on a queue stay attached and wake on what is added next.
 	 */
 	clear(): void;
 }
 
-/**
- * In-process TimerPriorityQueue backed by a min-heap and an internal signal queue.
- *
- * Returns a factory for creating the queue.
- *
- * State is allocated once per call to `inMemoryTimerPriorityQueue()` and persists
- * for the lifetime of the returned factory. Every factory invocation returns a
- * queue over that same state, so a server can be stopped and restarted (which
- * re-invokes the factory) without losing queued timers. `clear()` empties that
- * state directly.
- */
-export function inMemoryTimerPriorityQueue(): InMemoryTimerPriorityQueue {
+function createQueue() {
 	const heap = createMinHeap<TimerHeapItem>(compareTimerItems);
 	const signals: number[] = [];
 
@@ -71,7 +60,7 @@ export function inMemoryTimerPriorityQueue(): InMemoryTimerPriorityQueue {
 		return min === undefined ? null : { rank: min };
 	}
 
-	const createTimerPriorityQueue = (_context: TimerPriorityQueueContext): TimerPriorityQueue => ({
+	return {
 		async add(params: { timers: NonEmptyArray<TimerEntry>; overdueRank: number }): Promise<TimerAddResult> {
 			const { timers, overdueRank } = params;
 			const minRank = heap.peek()?.rank;
@@ -188,12 +177,42 @@ export function inMemoryTimerPriorityQueue(): InMemoryTimerPriorityQueue {
 				},
 			};
 		},
-	});
 
-	return Object.assign(createTimerPriorityQueue, {
 		clear(): void {
 			while (heap.popMin() !== undefined) {}
 			signals.length = 0;
+		},
+	};
+}
+
+/**
+ * In-process TimerPriorityQueue backed by a min-heap and an internal signal queue.
+ *
+ * Returns a factory for creating the queues. Each call to `inMemoryTimerPriorityQueue()`
+ * returns a new factory with its own timers.
+ *
+ * A factory keeps separate timers for each queue name, and every queue it returns for a
+ * name has that name's timers. Stopping the server runtime and starting it again with the
+ * same factory therefore keeps the queued timers. They are held in memory, so they are lost
+ * when the process exits. `clear()` empties every queue.
+ */
+export function inMemoryTimerPriorityQueue(): InMemoryTimerPriorityQueue {
+	const queueByName = new Map<string, ReturnType<typeof createQueue>>();
+
+	const createTimerPriorityQueue = ({ name }: TimerPriorityQueueContext): TimerPriorityQueue => {
+		let queue = queueByName.get(name);
+		if (queue === undefined) {
+			queue = createQueue();
+			queueByName.set(name, queue);
+		}
+		return queue;
+	};
+
+	return Object.assign(createTimerPriorityQueue, {
+		clear(): void {
+			for (const queue of queueByName.values()) {
+				queue.clear();
+			}
 		},
 	});
 }

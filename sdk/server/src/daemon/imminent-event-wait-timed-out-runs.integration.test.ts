@@ -315,7 +315,7 @@ describe("processImminentEventWaitTimedOutRuns", () => {
 				)
 			);
 
-			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ name: "runs", logger: noopLogger });
 			// Frozen at the instant the run was suspended: the due wait's deadline is behind now, the imminent
 			// one an hour ahead but inside the two-hour lookahead window.
 			await withFakeClock(suspendedAt, () =>
