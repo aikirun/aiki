@@ -19,6 +19,7 @@ import { createScheduleService, getReferenceId } from "../service/schedule-servi
 import { createTaskStateMachine } from "../service/state-machine/task-state-machine";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness";
 import { completeRun, seedQueuedRun, seedScheduledRun } from "../testing/seed/run";
@@ -366,6 +367,7 @@ describe("processImminentRecurringRuns", () => {
 			);
 			const workflowRunStateMachine = createWorkflowRunStateMachine({
 				repos,
+				configProvider: handlerConfigProvider,
 			});
 			await workflowRunStateMachine.transitionState(namespaceRequestContext, {
 				type: "pessimistic",
@@ -388,11 +390,14 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "pessimistic",
-				id: runId,
-				state: { status: "paused" },
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "pessimistic",
+					id: runId,
+					state: { status: "paused" },
+				}
+			);
 			return { runId };
 		},
 		sleeping: async ({ context, repos, publisher }, schedule) => {
@@ -400,12 +405,15 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
-				expectedRevision: revisionWhenClaimed,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: { status: "sleeping", durationMs: ONE_HOUR_MS },
+					expectedRevision: revisionWhenClaimed,
+				}
+			);
 			return { runId };
 		},
 		awaiting_event: async ({ context, repos, publisher }, schedule) => {
@@ -413,13 +421,16 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "awaiting_event", eventName: "payment" },
-				expectedRevision: revisionWhenClaimed,
-				expectedSignalSequence: 0,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: { status: "awaiting_event", eventName: "payment" },
+					expectedRevision: revisionWhenClaimed,
+					expectedSignalSequence: 0,
+				}
+			);
 			return { runId };
 		},
 		awaiting_retry: async ({ context, repos, publisher }, schedule) => {
@@ -427,17 +438,20 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: {
-					status: "awaiting_retry",
-					cause: "self",
-					error: { name: "Error", message: "invoice service unavailable" },
-					nextAttemptInMs: ONE_HOUR_MS,
-				},
-				expectedRevision: revisionWhenClaimed,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: {
+						status: "awaiting_retry",
+						cause: "self",
+						error: { name: "Error", message: "invoice service unavailable" },
+						nextAttemptInMs: ONE_HOUR_MS,
+					},
+					expectedRevision: revisionWhenClaimed,
+				}
+			);
 			return { runId };
 		},
 		awaiting_task_retry: async ({ context, repos, publisher }, schedule) => {
@@ -461,12 +475,15 @@ describe("processImminentRecurringRuns", () => {
 					nextAttemptInMs: ONE_HOUR_MS,
 				},
 			});
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: claimedRun.runId,
-				state: { status: "awaiting_task_retry" },
-				expectedRevision: claimedRun.revisionWhenClaimed,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: claimedRun.runId,
+					state: { status: "awaiting_task_retry" },
+					expectedRevision: claimedRun.revisionWhenClaimed,
+				}
+			);
 			return { runId: claimedRun.runId };
 		},
 		awaiting_child_workflow: async ({ context, repos, publisher }, schedule) => {
@@ -478,13 +495,35 @@ describe("processImminentRecurringRuns", () => {
 				{ repos, namespaceRequestContext },
 				{ parent: { workflowRunId: runId, expectedRevision: revisionWhenClaimed, sequence: 1 } }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "awaiting_child_workflow", childWorkflowRunId: childRun.runId },
-				expectedRevision: revisionWhenClaimed,
-				expectedSignalSequence: 0,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: { status: "awaiting_child_workflow", childWorkflowRunId: childRun.runId },
+					expectedRevision: revisionWhenClaimed,
+					expectedSignalSequence: 0,
+				}
+			);
+			return { runId };
+		},
+		awaiting_fix: async ({ context, repos, publisher }, schedule) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRunFromSchedule(
+				{ daemonContext: context, namespaceRequestContext, repos, publisher },
+				{ schedule }
+			);
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: {
+						status: "awaiting_fix",
+						error: { name: "ClientCodecMissingError", message: "the client has no codec" },
+					},
+					expectedRevision: revisionWhenClaimed,
+				}
+			);
 			return { runId };
 		},
 		stalled: async ({ context, repos }, schedule) => {
@@ -510,11 +549,14 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "pessimistic",
-				id: runId,
-				state: { status: "cancelled" },
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "pessimistic",
+					id: runId,
+					state: { status: "cancelled" },
+				}
+			);
 			return { runId };
 		},
 		completed: async ({ context, repos, publisher }, schedule) => {
@@ -530,12 +572,15 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "failed", cause: "self", error: { name: "Error", message: "invoice service unavailable" } },
-				expectedRevision: revisionWhenClaimed,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: { status: "failed", cause: "self", error: { name: "Error", message: "invoice service unavailable" } },
+					expectedRevision: revisionWhenClaimed,
+				}
+			);
 			return { runId };
 		},
 	} satisfies Record<TerminalWorkflowRunStatus, SeedRunFromSchedule>;
@@ -708,12 +753,15 @@ describe("processImminentRecurringRuns", () => {
 				{ daemonContext: context, namespaceRequestContext, repos, publisher },
 				{ schedule }
 			);
-			await createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-				type: "optimistic",
-				id: runId,
-				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
-				expectedRevision: revisionWhenClaimed,
-			});
+			await createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+				namespaceRequestContext,
+				{
+					type: "optimistic",
+					id: runId,
+					state: { status: "sleeping", durationMs: ONE_HOUR_MS },
+					expectedRevision: revisionWhenClaimed,
+				}
+			);
 
 			await withFakeClock(secondOccurrence, () => processImminentRecurringRuns(context, { repos }, config));
 

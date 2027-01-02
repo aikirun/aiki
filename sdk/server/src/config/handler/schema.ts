@@ -9,6 +9,12 @@ const serverHandlerConfigSchema = type({
 		lookaheadWindowMs: "number.integer >= 0",
 		overshootMs: "number.integer >= 0",
 	},
+	awaitingFix: {
+		recheckBackoff: {
+			baseDelayMs: "number.integer > 0",
+			maxDelayMs: "number.integer > 0",
+		},
+	},
 });
 
 export type ServerHandlerConfig = typeof serverHandlerConfigSchema.infer;

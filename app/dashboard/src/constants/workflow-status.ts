@@ -23,6 +23,7 @@ export const WORKFLOW_STATUS_CONFIG: Record<
 		color: WORKFLOW_RUN_STATUS_COLORS.awaiting_child_workflow,
 		glyph: "⑂",
 	},
+	awaiting_fix: { label: "Awaiting Fix", color: WORKFLOW_RUN_STATUS_COLORS.awaiting_fix, glyph: "!" },
 	stalled: { label: "Stalled", color: WORKFLOW_RUN_STATUS_COLORS.stalled, glyph: "⊡" },
 	cancelled: { label: "Cancelled", color: WORKFLOW_RUN_STATUS_COLORS.cancelled, glyph: "⊘" },
 	completed: { label: "Completed", color: WORKFLOW_RUN_STATUS_COLORS.completed, glyph: "✓" },
@@ -32,6 +33,9 @@ export const WORKFLOW_STATUS_CONFIG: Record<
 export const STALLED_REASON_DESCRIPTIONS: Record<WorkflowRunStalledReason, string> = {
 	aged_out: "aged out. The age limit ran out while no worker was running it.",
 };
+
+export const AWAITING_FIX_DESCRIPTION =
+	"the run hit an error that retrying can't fix. Its code or config needs to change.";
 
 export type StatusOption = { value: WorkflowRunStatus; label: string };
 

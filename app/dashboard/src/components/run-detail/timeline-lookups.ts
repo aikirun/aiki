@@ -46,6 +46,7 @@ const WAIT_STATUSES: ReadonlySet<WorkflowRunStatus> = new Set([
 	"awaiting_retry",
 	"awaiting_task_retry",
 	"awaiting_child_workflow",
+	"awaiting_fix",
 	"stalled",
 ]);
 

@@ -1,0 +1,4 @@
+ALTER TABLE "workflow_run" DROP CONSTRAINT "chk_workflow_run_retrying_requires_next_attempt_at";--> statement-breakpoint
+ALTER TABLE "workflow_run" ADD COLUMN "started_awaiting_fix_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "idx_workflow_run_due_awaiting_fix" ON "workflow_run" USING btree ("next_attempt_at","id") WHERE "workflow_run"."status" = 'awaiting_fix';--> statement-breakpoint
+ALTER TABLE "workflow_run" ADD CONSTRAINT "chk_workflow_run_awaiting_attempt_requires_next_attempt_at" CHECK ("workflow_run"."status" NOT IN ('awaiting_retry', 'awaiting_task_retry', 'awaiting_fix') OR "workflow_run"."next_attempt_at" IS NOT NULL);

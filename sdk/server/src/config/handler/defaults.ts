@@ -5,4 +5,10 @@ export const defaultServerHandlerConfig: ServerHandlerConfig = {
 		lookaheadWindowMs: 30_000,
 		overshootMs: 30,
 	},
+	awaitingFix: {
+		recheckBackoff: {
+			baseDelayMs: 60_000,
+			maxDelayMs: 900_000,
+		},
+	},
 };

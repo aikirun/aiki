@@ -42,6 +42,7 @@ describe("assertIsValidWorkflowRunStateTransition", () => {
 			awaiting_retry: {},
 			awaiting_task_retry: {},
 			awaiting_child_workflow: {},
+			awaiting_fix: {},
 			cancelled: {},
 			completed: {},
 			failed: {},
@@ -52,6 +53,7 @@ describe("assertIsValidWorkflowRunStateTransition", () => {
 		awaiting_retry: { cancelled: {} },
 		awaiting_task_retry: { cancelled: {} },
 		awaiting_child_workflow: { scheduled: { reasons: ["child_workflow"] }, cancelled: {} },
+		awaiting_fix: { cancelled: {} },
 		stalled: { scheduled: { reasons: ["redelivery"] }, cancelled: {} },
 		cancelled: {},
 		completed: {},
@@ -264,7 +266,7 @@ describe("convertDurationToTimestamp", () => {
 			timeoutInMs: durationMs,
 		}),
 	} satisfies {
-		[Status in Exclude<TimedWorkflowRunStatus, "awaiting_task_retry">]: (
+		[Status in Exclude<TimedWorkflowRunStatus, "awaiting_task_retry" | "awaiting_fix">]: (
 			durationMs: number
 		) => Extract<WorkflowRunStateRequest, { status: Status }>;
 	}).forEach(([status, requestWithDuration]) => {

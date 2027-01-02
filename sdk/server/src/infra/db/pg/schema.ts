@@ -225,6 +225,7 @@ export const workflowRun = pgTable(
 		wakeupAt: timestampMs("wakeup_at"),
 		timeoutAt: timestampMs("timeout_at"),
 		nextAttemptAt: timestampMs("next_attempt_at"),
+		startedAwaitingFixAt: timestampMs("started_awaiting_fix_at"),
 
 		createdAt: timestampMs("created_at").notNull().default(sql`now()`),
 		updatedAt: timestampMs("updated_at").notNull().default(sql`now()`),
@@ -280,6 +281,9 @@ export const workflowRun = pgTable(
 		index("idx_workflow_run_due_awaiting_task_retry")
 			.on(table.nextAttemptAt, table.id)
 			.where(sql`${table.status} = 'awaiting_task_retry'`),
+		index("idx_workflow_run_due_awaiting_fix")
+			.on(table.nextAttemptAt, table.id)
+			.where(sql`${table.status} = 'awaiting_fix'`),
 
 		check(
 			"chk_workflow_run_sleeping_requires_wakeup_at",
@@ -290,8 +294,8 @@ export const workflowRun = pgTable(
 			sql`${table.status} != 'scheduled' OR ${table.scheduledAt} IS NOT NULL`
 		),
 		check(
-			"chk_workflow_run_retrying_requires_next_attempt_at",
-			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry') OR ${table.nextAttemptAt} IS NOT NULL`
+			"chk_workflow_run_awaiting_attempt_requires_next_attempt_at",
+			sql`${table.status} NOT IN ('awaiting_retry', 'awaiting_task_retry', 'awaiting_fix') OR ${table.nextAttemptAt} IS NOT NULL`
 		),
 		check(
 			"chk_workflow_run_parent_requires_revision_and_sequence",

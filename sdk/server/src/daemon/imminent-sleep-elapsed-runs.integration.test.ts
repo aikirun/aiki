@@ -9,6 +9,7 @@ import { defaultServerRuntimeConfig } from "../config/runtime";
 import { computeRank } from "../lib/rank";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { END_OF_TIME, withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness } from "../testing/harness";
 import { seedSleepingRun } from "../testing/seed/run";
@@ -371,7 +372,7 @@ describe("queueSleepElapsedRuns", () => {
 				throw new Error("Both sleeping runs must be listed as due");
 			}
 
-			const stateMachine = createWorkflowRunStateMachine({ repos });
+			const stateMachine = createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider });
 			const wokenRunA = await stateMachine.transitionState(namespaceRequestContext, {
 				type: "pessimistic",
 				id: runA.runId,

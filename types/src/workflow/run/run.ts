@@ -21,6 +21,7 @@ export const WORKFLOW_RUN_STATUSES = [
 	"awaiting_retry",
 	"awaiting_task_retry",
 	"awaiting_child_workflow",
+	"awaiting_fix",
 	"stalled",
 	"cancelled",
 	"completed",
@@ -61,7 +62,8 @@ export type TimedWorkflowRunStatus =
 	| "awaiting_retry"
 	| "awaiting_task_retry"
 	| "awaiting_event"
-	| "awaiting_child_workflow";
+	| "awaiting_child_workflow"
+	| "awaiting_fix";
 
 export const WORKFLOW_RUN_CONFLICT_POLICIES = ["error", "return_existing"] as const;
 export type WorkflowRunConflictPolicy = (typeof WORKFLOW_RUN_CONFLICT_POLICIES)[number];
@@ -245,6 +247,12 @@ export interface WorkflowRunStateAwaitingChildWorkflow extends WorkflowRunStateB
 	timeoutAt?: number;
 }
 
+export interface WorkflowRunStateAwaitingFix extends WorkflowRunStateBase {
+	status: "awaiting_fix";
+	nextAttemptAt: number;
+	error: SerializableError;
+}
+
 export const WORKFLOW_RUN_STALLED_REASONS = ["aged_out"] as const;
 export type WorkflowRunStalledReason = (typeof WORKFLOW_RUN_STALLED_REASONS)[number];
 
@@ -302,6 +310,7 @@ export type WorkflowRunStateInComplete =
 	| WorkflowRunStateAwaitingRetry
 	| WorkflowRunStateAwaitingTaskRetry
 	| WorkflowRunStateAwaitingChildWorkflow
+	| WorkflowRunStateAwaitingFix
 	| WorkflowRunStateStalled
 	| WorkflowRunStateCancelled
 	| WorkflowRunStateFailed;

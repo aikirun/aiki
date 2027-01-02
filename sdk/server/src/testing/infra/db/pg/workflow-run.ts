@@ -20,6 +20,18 @@ export async function readPgWorkflowRunDueTimes(db: Database, runId: string) {
 	return rows[0] ?? null;
 }
 
+export async function readPgWorkflowRunStartedAwaitingFixAt(db: Database, runId: string) {
+	const [run] = await createPgHandle(db[INTERNAL].client as PgClient)
+		.select({ startedAwaitingFixAt: workflowRun.startedAwaitingFixAt })
+		.from(workflowRun)
+		.where(eq(workflowRun.id, runId))
+		.limit(1);
+	if (!run) {
+		throw new Error(`Workflow run not found: ${runId}`);
+	}
+	return run.startedAwaitingFixAt;
+}
+
 export async function clearPgSleepingStateDuration(db: Database, runId: string): Promise<void> {
 	const handle = createPgHandle(db[INTERNAL].client as PgClient);
 	const [run] = await handle

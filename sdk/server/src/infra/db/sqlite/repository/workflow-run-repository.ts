@@ -28,6 +28,7 @@ import type {
 	WorkflowRunListFilter,
 	WorkflowRunRepository,
 	WorkflowRunRowInsert,
+	WorkflowRunUpdatesWithoutSignalWait,
 	WorkflowRunWithWorkflowAndState,
 } from "../../types/workflow-run";
 import type { SqliteDb } from "../provider";
@@ -85,6 +86,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					scheduledAt: sql`CASE WHEN ${signalSequenceMatches} THEN NULL ELSE ${onSignalSequenceMismatch.scheduledAt} END`,
 					wakeupAt: null,
 					nextAttemptAt: null,
+					startedAwaitingFixAt: null,
 				})
 				.where(and(...conditions))
 				.returning({ revision: workflowRun.revision, signalSequence: workflowRun.signalSequence });
@@ -103,6 +105,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				scheduledAt: "scheduledAt" in updates ? updates.scheduledAt : null,
 				wakeupAt: "wakeupAt" in updates ? updates.wakeupAt : null,
 				nextAttemptAt: "nextAttemptAt" in updates ? updates.nextAttemptAt : null,
+				startedAwaitingFixAt: computeStartedAwaitingFixAt(updates),
 			})
 			.where(and(...conditions))
 			.returning({ revision: workflowRun.revision, signalSequence: workflowRun.signalSequence });
@@ -199,6 +202,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 					signalSequence: workflowRun.signalSequence,
 					attempts: workflowRun.attempts,
 					latestStateTransitionId: workflowRun.latestStateTransitionId,
+					startedAwaitingFixAt: workflowRun.startedAwaitingFixAt,
 					options: workflowRun.options,
 					parentWorkflowRunId: workflowRun.parentWorkflowRunId,
 				},
@@ -760,6 +764,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				wakeupAt: null,
 				timeoutAt: null,
 				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
 				latestStateTransitionId: sql`v.state_transition_id`,
 			})
 			.from(valuesTable("v", ["namespace_id", "id", "revision", "state_transition_id"], valueRows))
@@ -821,6 +826,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				wakeupAt: null,
 				timeoutAt: null,
 				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
 			})
 			.where(
 				and(
@@ -855,6 +861,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				wakeupAt: null,
 				timeoutAt: null,
 				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
 			})
 			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES)))
 			.returning({
@@ -888,6 +895,7 @@ export const createWorkflowRunRepository = (db: SqliteDb): WorkflowRunRepository
 				wakeupAt: null,
 				timeoutAt: null,
 				nextAttemptAt: null,
+				startedAwaitingFixAt: null,
 			})
 			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, fromStatuses)))
 			.returning({
@@ -952,6 +960,7 @@ function dueTimestampColumn(status: TimedWorkflowRunStatus) {
 			return workflowRun.wakeupAt;
 		case "awaiting_retry":
 		case "awaiting_task_retry":
+		case "awaiting_fix":
 			return workflowRun.nextAttemptAt;
 		case "awaiting_event":
 		case "awaiting_child_workflow":
@@ -970,4 +979,33 @@ async function setTerminalWorkflowRunStatusOnAttributes(
 		.update(workflowRunAttribute)
 		.set({ terminalWorkflowRunStatus: status })
 		.where(inArray(workflowRunAttribute.workflowRunId, runIds));
+}
+
+/**
+ * The value `started_awaiting_fix_at` gets when a run moves to a new status:
+ * - `awaiting_fix` sets it to now, unless it is already set.
+ * - `queued` and `running` leave it as it is. A recheck goes through both, and if the error is still there,
+ *   the run returns to `awaiting_fix` and its next wait is measured from the original time.
+ * - Every other status clears it, because the run is no longer waiting for that fix.
+ */
+function computeStartedAwaitingFixAt(updates: WorkflowRunUpdatesWithoutSignalWait) {
+	switch (updates.status) {
+		case "awaiting_fix":
+			return sql`COALESCE(${workflowRun.startedAwaitingFixAt}, ${updates.now})`;
+		case "queued":
+		case "running":
+			return workflowRun.startedAwaitingFixAt;
+		case "scheduled":
+		case "paused":
+		case "sleeping":
+		case "awaiting_retry":
+		case "awaiting_task_retry":
+		case "stalled":
+		case "cancelled":
+		case "completed":
+		case "failed":
+			return null;
+		default:
+			return updates satisfies never;
+	}
 }

@@ -3,26 +3,32 @@ import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { FakePublisher } from "@aikirun/testing/infra/queue";
 import { asOpaquePayload } from "@aikirun/testing/payload";
 import type { WorkflowStartOptions } from "@aikirun/types/workflow/run";
+import { ulid } from "ulidx";
 
+import { defaultServerHandlerConfig } from "../../config/handler";
 import { defaultServerRuntimeConfig } from "../../config/runtime";
 import { processImminentScheduledRuns } from "../../daemon/imminent-scheduled-runs";
 import { publishPendingOutboxEntries } from "../../daemon/publish-pending-outbox-entries";
 import { stallAgedOutRuns } from "../../daemon/stall-aged-out-runs";
 import type { Repositories } from "../../infra/db/types";
+import { computeRank } from "../../lib/rank";
 import type { DaemonContext, NamespaceRequestContext } from "../../middleware/context";
 import { createWorkflowRunStateMachine } from "../../service/state-machine/workflow-run-state-machine";
 import { createWorkflowRunService } from "../../service/workflow-run-service";
 import { withFakeClock } from "../clock";
+import { handlerConfigProvider } from "../config";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../data-factory/middleware/context";
 
 const seededWorkflow = { source: "user", name: "ship-orders", versionId: "v2" } as const;
 
 const seededRunOutput = { receiptId: "rcp-3" } as const;
 
+const seededFixableError = { name: "NonDeterminismError", message: "the code called a different task" } as const;
+
 const publishPendingOutboxEntriesDaemonConfig = defaultServerRuntimeConfig.daemons.publishPendingOutboxEntries;
 
 function createServices(repos: Repositories) {
-	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos });
+	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider });
 	const workflowRun = createWorkflowRunService({ repos });
 	return { workflowRun, workflowRunStateMachine };
 }
@@ -314,6 +320,96 @@ export async function seedAwaitingRetryRun(
 	);
 
 	return { ...seeded, nextAttemptAt: params.nextAttemptAt, revisionWhenSuspended: suspendedRun.revision };
+}
+
+/** A run that first hit an error needing a fix at the authored instant, due for its first recheck. */
+export async function seedAwaitingFixRun(
+	deps: SeedRunDeps & { publisher: FakePublisher },
+	params: { startedAwaitingFixAt: number },
+	overrides?: SeedRunOverrides
+) {
+	const { repos } = deps;
+	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
+	const seeded = await seedClaimedRun({ ...deps, namespaceRequestContext }, overrides);
+
+	const services = createServices(repos);
+	const suspendedRun = await withFakeClock(params.startedAwaitingFixAt, () =>
+		services.workflowRunStateMachine.transitionState(namespaceRequestContext, {
+			type: "optimistic",
+			id: seeded.runId,
+			state: { status: "awaiting_fix", error: seededFixableError },
+			expectedRevision: seeded.revisionWhenClaimed,
+		})
+	);
+
+	return {
+		...seeded,
+		startedAwaitingFixAt: params.startedAwaitingFixAt as TimestampMs,
+		nextAttemptAt: (params.startedAwaitingFixAt +
+			defaultServerHandlerConfig.awaitingFix.recheckBackoff.baseDelayMs) as TimestampMs,
+		revisionWhenSuspended: suspendedRun.revision,
+	};
+}
+
+/**
+ * A run in `awaiting_fix` that was queued again to check whether the fix has shipped.
+ * It is queued through the repositories, because no daemon queues runs from `awaiting_fix`.
+ */
+export async function seedQueuedRecheckRun(
+	deps: SeedRunDeps & { publisher: FakePublisher },
+	params: { startedAwaitingFixAt: number },
+	overrides?: SeedRunOverrides
+) {
+	const { repos } = deps;
+	const daemonContext = deps.daemonContext ?? daemonContextFactory.build();
+	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
+	const seeded = await seedAwaitingFixRun({ ...deps, namespaceRequestContext }, params, overrides);
+
+	const stateTransitionId = ulid();
+	const revisionWhenRequeued = seeded.revisionWhenSuspended + 1;
+	const rank = computeRank({ dueAt: seeded.nextAttemptAt });
+	await repos.transaction(async (txRepos) => {
+		await txRepos.workflowRun.bulkTransitionToQueued(daemonContext, "awaiting_fix", [
+			{ filter: { id: seeded.runId, revision: seeded.revisionWhenSuspended }, update: { stateTransitionId } },
+		]);
+		await txRepos.workflowRunOrTaskStateTransition.append({
+			id: stateTransitionId,
+			workflowRunId: seeded.runId,
+			type: "workflow_run",
+			attempt: seeded.attemptsWhenClaimed,
+			revision: revisionWhenRequeued,
+			state: { status: "queued", reason: "retry" },
+		});
+		await txRepos.workflowRunOutbox.createBatch(daemonContext, [
+			{
+				id: ulid(),
+				namespaceId: namespaceRequestContext.namespaceId,
+				workflowRunId: seeded.runId,
+				workflowSource: seeded.workflowSource,
+				workflowName: seeded.workflowName,
+				workflowVersionId: seeded.workflowVersionId,
+				status: "pending",
+				rank,
+				nextPublishAttemptRank: rank,
+			},
+		]);
+	});
+
+	return { ...seeded, revisionWhenRequeued };
+}
+
+/** A run whose recheck a worker has claimed. */
+export async function seedClaimedRecheckRun(
+	deps: SeedRunDeps & { publisher: FakePublisher },
+	params: { startedAwaitingFixAt: number },
+	overrides?: SeedRunOverrides
+) {
+	const { repos } = deps;
+	const namespaceRequestContext = deps.namespaceRequestContext ?? namespaceRequestContextFactory.build();
+	const seeded = await seedQueuedRecheckRun({ ...deps, namespaceRequestContext }, params, overrides);
+
+	const claim = await claimRun({ context: namespaceRequestContext, repos, runId: seeded.runId });
+	return { ...seeded, ...claim };
 }
 
 /** A running parent suspended on one of its running children. */

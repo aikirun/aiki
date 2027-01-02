@@ -5,6 +5,7 @@ import { ulid } from "ulidx";
 import { describe, expect, test } from "vitest";
 
 import { createWorkflowRunStateMachine } from "../../../service/state-machine/workflow-run-state-machine";
+import { handlerConfigProvider } from "../../../testing/config";
 import { createServiceHarness } from "../../../testing/harness";
 import { seedClaimedRun, seedCompletedRun, seedScheduledRun } from "../../../testing/seed/run";
 import {
@@ -313,7 +314,10 @@ describe("workflow run or task state transition repository listByRunId", () => {
 			});
 			const runningTransitionId = await getRunLatestTransitionId(repos, context.namespaceId, runId);
 			// A running → running transition moves only the revision
-			const { revision: nextRevision } = await createWorkflowRunStateMachine({ repos }).transitionState(context, {
+			const { revision: nextRevision } = await createWorkflowRunStateMachine({
+				repos,
+				configProvider: handlerConfigProvider,
+			}).transitionState(context, {
 				type: "optimistic",
 				id: runId,
 				state: { status: "running" },
@@ -419,6 +423,7 @@ describe("workflow run or task state transition repository listByRunId", () => {
 			const { runId, taskInfo } = await seedRunningTask({ namespaceRequestContext: context, repos, publisher });
 			const workflowRunStateMachine = createWorkflowRunStateMachine({
 				repos,
+				configProvider: handlerConfigProvider,
 			});
 			await workflowRunStateMachine.transitionState(context, {
 				type: "pessimistic",
