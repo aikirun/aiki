@@ -1,9 +1,10 @@
 import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
-import type { NonEmptyArray } from "@aikirun/lib/collection/array";
+import { asNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
 import { hashInput } from "@aikirun/lib/crypto";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { FakePublisher } from "@aikirun/testing/infra/queue";
 import { asOpaquePayload } from "@aikirun/testing/payload";
+import type { Database } from "@aikirun/types/infra/db";
 import type { NamespaceId } from "@aikirun/types/namespace";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type {
@@ -23,7 +24,11 @@ import { END_OF_TIME, withFakeClock } from "../../../testing/clock";
 import { referencedWorkflowRunRowFactory } from "../../../testing/data-factory/infra/workflow-run";
 import { daemonContextFactory, namespaceRequestContextFactory } from "../../../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../../../testing/harness";
-import { allowsConcurrentWriteTransactions } from "../../../testing/infra/db/transaction";
+import { analyzeTable } from "../../../testing/infra/db/analyze";
+import {
+	allowsConcurrentWriteTransactions,
+	writeDuringIdOrderTransaction,
+} from "../../../testing/infra/db/transaction";
 import {
 	clearSleepingStateDuration,
 	NO_DUE_TIMES,
@@ -47,7 +52,7 @@ import {
 } from "../../../testing/seed/run";
 import { seedActiveSchedule, seedRunFromSchedule } from "../../../testing/seed/schedule";
 import { seedAwaitingTaskRetryRun } from "../../../testing/seed/task";
-import type { Repositories } from "../types";
+import type { Repositories, TxRepositories } from "../types";
 import type { DueWorkflowRun } from "../types/workflow-run";
 
 const withHarness = createServiceHarness();
@@ -104,6 +109,33 @@ async function getWorkflowId(
 		throw new Error(`Workflow not found: ${workflow.source}:${workflow.name}:${workflow.versionId}`);
 	}
 	return row.id;
+}
+
+// Returns the ids of a batch of runs, highest first. The runs are created from the highest id to the
+// lowest, so a write that locks them in table order reaches the lowest id last.
+async function seedRunBatchInReverseIdOrder(
+	db: Database,
+	seedRun: () => Promise<{ runId: string }>
+): Promise<NonEmptyArray<WorkflowRunId>> {
+	const runCount = 120;
+	const batchSize = 40;
+	const runIds: WorkflowRunId[] = [];
+	for (let index = 0; index < runCount; index++) {
+		const { runId } = await withFakeClock(1_000_000 - index, seedRun);
+		runIds.push(runId as WorkflowRunId);
+	}
+	await analyzeTable(db, "workflow_run");
+	return asNonEmptyArray(runIds.slice(-batchSize));
+}
+
+function lockRunsInIdOrder(runIds: NonEmptyArray<WorkflowRunId>) {
+	const daemonContext = daemonContextFactory.build();
+	return {
+		takeLowestIdRow: (txRepos: TxRepositories) =>
+			txRepos.workflowRun.bulkLock(daemonContext, asNonEmptyArray(runIds.slice(-1))),
+		takeOtherRows: (txRepos: TxRepositories) =>
+			txRepos.workflowRun.bulkLock(daemonContext, asNonEmptyArray(runIds.slice(0, -1))),
+	};
 }
 
 type RunSeed = (deps: SeedRunDeps & { publisher: FakePublisher }) => Promise<{ runId: string }>;
@@ -958,6 +990,35 @@ describe("bulkIncrementSignalSequence", () => {
 				}),
 			]);
 		}));
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"counts its own increment on top of one that another transaction is making in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const { namespaceId } = context;
+					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+						seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
+					);
+					const toRun = (id: WorkflowRunId) => ({ namespaceId, id });
+
+					const incrementedRuns = await writeDuringIdOrderTransaction(
+						primaryRepos,
+						{
+							takeLowestIdRow: (txRepos) =>
+								txRepos.workflowRun.bulkIncrementSignalSequence(asNonEmptyArray(runIds.slice(-1).map(toRun))),
+							takeOtherRows: (txRepos) =>
+								txRepos.workflowRun.bulkIncrementSignalSequence(asNonEmptyArray(runIds.slice(0, -1).map(toRun))),
+						},
+						() => secondaryRepos.workflowRun.bulkIncrementSignalSequence(asNonEmptyArray(runIds.map(toRun)))
+					);
+
+					expect([...incrementedRuns].sort(orderById)).toEqual(
+						runIds.map((id) => expect.objectContaining({ id, signalSequence: 2 })).reverse()
+					);
+				})
+			)
+	);
 });
 
 describe("listDueByIdsAndStatus", () => {
@@ -1939,6 +2000,67 @@ describe("bulkTransitionToQueued", () => {
 				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
 			}));
 	}
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"queues runs that another transaction is locking in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+						seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
+					);
+
+					const queuedRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
+						secondaryRepos.workflowRun.bulkTransitionToQueued(
+							daemonContextFactory.build(),
+							"scheduled",
+							asNonEmptyArray(
+								runIds.map((id) => ({ filter: { id, revision: 0 }, update: { stateTransitionId: ulid() } }))
+							)
+						)
+					);
+
+					expect([...queuedRuns].sort(orderById)).toEqual(runIds.map((id) => ({ id, revision: 1 })).reverse());
+				})
+			)
+	);
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"queues a run while another transaction is adding a row that refers to it",
+		() =>
+			withHarness(async ({ context, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const { runId } = await seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos });
+
+					const transitionAppended = createBinaryLatch();
+					const commitPrimaryTx = createBinaryLatch();
+					const primaryPromise = primaryRepos.transaction(async (txRepos) => {
+						await txRepos.workflowRunOrTaskStateTransition.append({
+							id: ulid(),
+							workflowRunId: runId,
+							type: "workflow_run",
+							attempt: 1,
+							revision: 1,
+							state: { status: "paused" },
+						});
+						transitionAppended.signal();
+						await commitPrimaryTx.wait();
+					});
+					await transitionAppended.wait();
+
+					// Awaited before the primary commits, so a write that waits for the primary never returns.
+					const queuedRuns = await secondaryRepos.workflowRun.bulkTransitionToQueued(
+						daemonContextFactory.build(),
+						"scheduled",
+						[{ filter: { id: runId, revision: 0 }, update: { stateTransitionId: ulid() } }]
+					);
+					commitPrimaryTx.signal();
+					await primaryPromise;
+
+					expect(queuedRuns).toEqual([{ id: runId, revision: 1 }]);
+				})
+			)
+	);
 });
 
 describe("bulkTransitionToScheduled", () => {
@@ -2217,10 +2339,16 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 	} satisfies Record<TerminalWorkflowRunStatus, RunSeed>;
 
 	const cancelVariants = {
-		bulkTransitionToCancelledInNamespace: (repos: Repositories, context: NamespaceRequestContext, runId: string) =>
-			repos.workflowRun.bulkTransitionToCancelledInNamespace(context.namespaceId, [runId]),
-		bulkTransitionToCancelled: (repos: Repositories, _context: NamespaceRequestContext, runId: string) =>
-			repos.workflowRun.bulkTransitionToCancelled(daemonContextFactory.build(), [runId]),
+		bulkTransitionToCancelledInNamespace: (
+			repos: Repositories,
+			context: NamespaceRequestContext,
+			runIds: NonEmptyArray<string>
+		) => repos.workflowRun.bulkTransitionToCancelledInNamespace(context.namespaceId, runIds),
+		bulkTransitionToCancelled: (
+			repos: Repositories,
+			_context: NamespaceRequestContext,
+			runIds: NonEmptyArray<string>
+		) => repos.workflowRun.bulkTransitionToCancelled(daemonContextFactory.build(), runIds),
 	};
 
 	for (const [variant, cancel] of Object.entries(cancelVariants)) {
@@ -2232,7 +2360,7 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				);
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, wakeupAt });
 
-				await cancel(repos, context, runId);
+				await cancel(repos, context, [runId]);
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
 			}));
@@ -2252,7 +2380,7 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				await workflowRunAttributeService.setAttributes(context, { id: endedRun.runId, attributes: [attribute] });
 				await workflowRunAttributeService.setAttributes(context, { id: runningRun.runId, attributes: [attribute] });
 
-				await cancel(repos, context, endedRun.runId);
+				await cancel(repos, context, [endedRun.runId]);
 
 				expect(
 					await repos.workflowRun.listByAttribute(
@@ -2267,6 +2395,26 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				).toEqual([expect.objectContaining({ id: endedRun.runId, status: "cancelled" })]);
 			}));
 
+		test.skipIf(!allowsConcurrentWriteTransactions())(
+			`${variant} cancels runs that another transaction is locking in id order, without a deadlock`,
+			() =>
+				withHarness(async ({ context, db, repos: primaryRepos }) =>
+					withRepos(async (secondaryRepos) => {
+						const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+							seedScheduledRun({ namespaceRequestContext: context, repos: primaryRepos })
+						);
+
+						const cancelledRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
+							cancel(secondaryRepos, context, runIds)
+						);
+
+						expect(cancelledRuns.map((run) => ({ id: run.id, revision: run.revision })).sort(orderById)).toEqual(
+							runIds.map((id) => ({ id, revision: 1 })).reverse()
+						);
+					})
+				)
+		);
+
 		for (const [status, seedRun] of Object.entries(terminalSeedByStatus)) {
 			test(`${variant} leaves a ${status} run alone`, () =>
 				withHarness(async ({ context, repos, publisher }) => {
@@ -2274,7 +2422,7 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 					const rowBefore = await getRunRow(repos, context.namespaceId, runId);
 					expect(rowBefore).toEqual(expect.objectContaining({ status }));
 
-					expect(await cancel(repos, context, runId)).toEqual([]);
+					expect(await cancel(repos, context, [runId])).toEqual([]);
 					expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
 				}));
 		}
@@ -2370,6 +2518,26 @@ describe("bulkTransitionToStalled", () => {
 				expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual(rowBefore);
 			}));
 	}
+
+	test.skipIf(!allowsConcurrentWriteTransactions())(
+		"stalls runs that another transaction is locking in id order, without a deadlock",
+		() =>
+			withHarness(async ({ context, db, repos: primaryRepos }) =>
+				withRepos(async (secondaryRepos) => {
+					const runIds = await seedRunBatchInReverseIdOrder(db, () =>
+						seedQueuedRun({ namespaceRequestContext: context, repos: primaryRepos })
+					);
+
+					const stalledRuns = await writeDuringIdOrderTransaction(primaryRepos, lockRunsInIdOrder(runIds), () =>
+						secondaryRepos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], runIds)
+					);
+
+					expect([...stalledRuns].sort(orderById)).toEqual(
+						runIds.map((id) => expect.objectContaining({ id, revision: 2 })).reverse()
+					);
+				})
+			)
+	);
 });
 
 describe("bulkLock", () => {

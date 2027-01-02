@@ -14,7 +14,7 @@ import type {
 	WorkflowRunStatus,
 } from "@aikirun/types/workflow/run";
 import { isTerminalWorkflowRunStatus, NON_TERMINAL_WORKFLOW_RUN_STATUSES } from "@aikirun/types/workflow/run";
-import { and, between, eq, gt, inArray, lt, lte, max, or, sql } from "drizzle-orm";
+import { and, between, eq, gt, inArray, lt, lte, max, or, type SQL, sql } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
@@ -230,9 +230,14 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 	},
 
 	async bulkIncrementSignalSequence(runs: NonEmptyArray<{ namespaceId: NamespaceId; id: WorkflowRunId }>) {
-		// Locked in id order so concurrent bulk deliveries acquire the same rows the same way.
-		const sortedRuns = [...runs].sort((a, b) => (a.id < b.id ? -1 : 1));
-		const valueRows = sortedRuns.map(({ namespaceId, id }, index) => {
+		const lockedRuns = lockRunsInIdOrder(
+			db,
+			inArray(
+				workflowRun.id,
+				runs.map((run) => run.id)
+			)
+		);
+		const valueRows = runs.map(({ namespaceId, id }, index) => {
 			if (index === 0) {
 				return sql`(${namespaceId}::text, ${id}::text)`;
 			}
@@ -240,10 +245,17 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		});
 
 		return db
+			.with(lockedRuns)
 			.update(workflowRun)
 			.set({ signalSequence: sql`${workflowRun.signalSequence} + 1` })
 			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(namespace_id, id)`)
-			.where(and(sql`${workflowRun.namespaceId} = v.namespace_id`, sql`${workflowRun.id} = v.id`))
+			.where(
+				and(
+					sql`${workflowRun.namespaceId} = v.namespace_id`,
+					sql`${workflowRun.id} = v.id`,
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
+				)
+			)
 			.returning({
 				id: workflowRun.id,
 				namespaceId: workflowRun.namespaceId,
@@ -890,9 +902,17 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		runs: NonEmptyArray<{ filter: { id: string; revision: number }; update: { stateTransitionId: string } }>,
 		options?: { incrementAttempts?: boolean }
 	): Promise<Array<{ id: string; revision: number }>> {
-		// Locked in id order so concurrent bulk promoters acquire the same rows the same way.
-		const sortedRuns = [...runs].sort((a, b) => (a.filter.id < b.filter.id ? -1 : 1));
-		const valueRows = sortedRuns.map(({ filter, update }, index) => {
+		const lockedRuns = lockRunsInIdOrder(
+			db,
+			and(
+				eq(workflowRun.status, fromStatus),
+				inArray(
+					workflowRun.id,
+					runs.map(({ filter }) => filter.id)
+				)
+			)
+		);
+		const valueRows = runs.map(({ filter, update }, index) => {
 			if (index === 0) {
 				return sql`(${filter.id}::text, ${filter.revision}::integer, ${update.stateTransitionId}::text)`;
 			}
@@ -900,6 +920,7 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		});
 
 		const result = await db
+			.with(lockedRuns)
 			.update(workflowRun)
 			.set({
 				status: "queued",
@@ -916,7 +937,8 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				and(
 					eq(workflowRun.status, fromStatus),
 					sql`${workflowRun.id} = v.id`,
-					sql`${workflowRun.revision} = v.revision`
+					sql`${workflowRun.revision} = v.revision`,
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
 				)
 			)
 			.returning({ id: workflowRun.id, revision: workflowRun.revision });
@@ -925,7 +947,17 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 	},
 
 	async bulkTransitionToCancelledInNamespace(namespaceId: NamespaceId, runIds: NonEmptyArray<string>) {
+		const lockedRuns = lockRunsInIdOrder(
+			db,
+			and(
+				eq(workflowRun.namespaceId, namespaceId),
+				inArray(workflowRun.id, runIds),
+				inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES)
+			)
+		);
+
 		const result = await db
+			.with(lockedRuns)
 			.update(workflowRun)
 			.set({
 				status: "cancelled",
@@ -938,8 +970,8 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 			.where(
 				and(
 					eq(workflowRun.namespaceId, namespaceId),
-					inArray(workflowRun.id, runIds),
-					inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES)
+					inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES),
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
 				)
 			)
 			.returning({
@@ -959,7 +991,13 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 	},
 
 	async bulkTransitionToCancelled(_context: DaemonContext, runIds: NonEmptyArray<string>) {
+		const lockedRuns = lockRunsInIdOrder(
+			db,
+			and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES))
+		);
+
 		const result = await db
+			.with(lockedRuns)
 			.update(workflowRun)
 			.set({
 				status: "cancelled",
@@ -969,7 +1007,12 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				timeoutAt: null,
 				nextAttemptAt: null,
 			})
-			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES)))
+			.where(
+				and(
+					inArray(workflowRun.status, NON_TERMINAL_WORKFLOW_RUN_STATUSES),
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
+				)
+			)
 			.returning({
 				id: workflowRun.id,
 				namespaceId: workflowRun.namespaceId,
@@ -992,7 +1035,13 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 		fromStatuses: NonEmptyArray<"queued" | "running">,
 		runIds: NonEmptyArray<string>
 	) {
+		const lockedRuns = lockRunsInIdOrder(
+			db,
+			and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, fromStatuses))
+		);
+
 		const result = await db
+			.with(lockedRuns)
 			.update(workflowRun)
 			.set({
 				status: "stalled",
@@ -1002,7 +1051,12 @@ export const createWorkflowRunRepository = (db: PgDb) => ({
 				timeoutAt: null,
 				nextAttemptAt: null,
 			})
-			.where(and(inArray(workflowRun.id, runIds), inArray(workflowRun.status, fromStatuses)))
+			.where(
+				and(
+					inArray(workflowRun.status, fromStatuses),
+					inArray(workflowRun.id, db.select({ id: lockedRuns.id }).from(lockedRuns))
+				)
+			)
 			.returning({
 				id: workflowRun.id,
 				namespaceId: workflowRun.namespaceId,
@@ -1097,4 +1151,19 @@ async function setTerminalWorkflowRunStatusOnAttributes(
 		.update(workflowRunAttribute)
 		.set({ terminalWorkflowRunStatus: status })
 		.where(inArray(workflowRunAttribute.workflowRunId, runIds));
+}
+
+// An update locks rows in whatever order Postgres reads them, whatever order they are listed in, so
+// two updates of the same runs can deadlock. An update that locks its runs through this first
+// takes them in id order.
+function lockRunsInIdOrder(db: PgDb, filter: SQL | undefined) {
+	return db.$with("locked_run").as(
+		db
+			.select({ id: workflowRun.id })
+			.from(workflowRun)
+			.where(filter)
+			.orderBy(workflowRun.id)
+			// The lock an update takes. "update" would also block inserts of rows that refer to the run.
+			.for("no key update")
+	);
 }

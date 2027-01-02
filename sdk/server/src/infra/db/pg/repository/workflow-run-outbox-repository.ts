@@ -3,7 +3,7 @@ import { isNonEmptyArray, shuffleArray } from "@aikirun/lib/collection/array";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { WorkflowSource } from "@aikirun/types/workflow";
 import type { WorkflowRunId } from "@aikirun/types/workflow/run";
-import { and, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, type SQL, sql } from "drizzle-orm";
 
 import { keysetStreamCursorFilter } from "./lib/keyset-stream";
 import type { KeysetStreamCursor } from "../../../../lib/keyset-stream";
@@ -92,7 +92,16 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 			.orderBy(workflowRunOutbox.nextPublishAttemptRank, workflowRunOutbox.id)
 			.limit(limit);
 
+		const lockedEntries = lockPendingInIdOrder(
+			db,
+			and(
+				lte(workflowRunOutbox.nextPublishAttemptRank, maxNextPublishAttemptRank),
+				inArray(workflowRunOutbox.id, duePendingRows)
+			)
+		);
+
 		const rows = await db
+			.with(lockedEntries)
 			.update(workflowRunOutbox)
 			.set({
 				// Each row preserves its priority digit, only the dueAt portion of the rank shifts.
@@ -102,7 +111,7 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 				and(
 					eq(workflowRunOutbox.status, "pending"),
 					lte(workflowRunOutbox.nextPublishAttemptRank, maxNextPublishAttemptRank),
-					inArray(workflowRunOutbox.id, duePendingRows)
+					inArray(workflowRunOutbox.id, db.select({ id: lockedEntries.id }).from(lockedEntries))
 				)
 			)
 			.returning();
@@ -116,9 +125,14 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 	): Promise<void> {
 		const now = Date.now() as TimestampMs;
 
-		// Locked in id order so concurrent bulk publishers acquire the same rows the same way.
-		const sortedEntries = [...entries].sort((a, b) => (a.id < b.id ? -1 : 1));
-		const valueRows = sortedEntries.map((entry, index) => {
+		const lockedEntries = lockPendingInIdOrder(
+			db,
+			inArray(
+				workflowRunOutbox.id,
+				entries.map((entry) => entry.id)
+			)
+		);
+		const valueRows = entries.map((entry, index) => {
 			if (index === 0) {
 				return sql`(${entry.id}::text, ${entry.nextPublishAttemptRank}::float8)`;
 			}
@@ -126,6 +140,7 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		});
 
 		await db
+			.with(lockedEntries)
 			.update(workflowRunOutbox)
 			.set({
 				status: "published",
@@ -134,16 +149,27 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 				nextPublishAttemptRank: sql`v.next_publish_attempt_rank`,
 			})
 			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(id, next_publish_attempt_rank)`)
-			.where(and(eq(workflowRunOutbox.status, "pending"), sql`${workflowRunOutbox.id} = v.id`));
+			.where(
+				and(
+					eq(workflowRunOutbox.status, "pending"),
+					sql`${workflowRunOutbox.id} = v.id`,
+					inArray(workflowRunOutbox.id, db.select({ id: lockedEntries.id }).from(lockedEntries))
+				)
+			);
 	},
 
 	async setNextPublishAttemptRank(
 		_context: DaemonContext,
 		entries: NonEmptyArray<{ id: string; nextPublishAttemptRank: number }>
 	): Promise<void> {
-		// Locked in id order so concurrent bulk publishers acquire the same rows the same way.
-		const sortedEntries = [...entries].sort((a, b) => (a.id < b.id ? -1 : 1));
-		const valueRows = sortedEntries.map((entry, index) => {
+		const lockedEntries = lockPendingInIdOrder(
+			db,
+			inArray(
+				workflowRunOutbox.id,
+				entries.map((entry) => entry.id)
+			)
+		);
+		const valueRows = entries.map((entry, index) => {
 			if (index === 0) {
 				return sql`(${entry.id}::text, ${entry.nextPublishAttemptRank}::float8)`;
 			}
@@ -151,10 +177,17 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 		});
 
 		await db
+			.with(lockedEntries)
 			.update(workflowRunOutbox)
 			.set({ nextPublishAttemptRank: sql`v.next_publish_attempt_rank` })
 			.from(sql`(VALUES ${sql.join(valueRows, sql`, `)}) AS v(id, next_publish_attempt_rank)`)
-			.where(and(eq(workflowRunOutbox.status, "pending"), sql`${workflowRunOutbox.id} = v.id`));
+			.where(
+				and(
+					eq(workflowRunOutbox.status, "pending"),
+					sql`${workflowRunOutbox.id} = v.id`,
+					inArray(workflowRunOutbox.id, db.select({ id: lockedEntries.id }).from(lockedEntries))
+				)
+			);
 	},
 
 	// firstPublishedAt and lastPublishedAt are not cleared so that backoff anchors survive recovery churn.
@@ -397,3 +430,17 @@ export const createWorkflowRunOutboxRepository = (db: PgDb) => ({
 });
 
 export type WorkflowRunOutboxRepository = ReturnType<typeof createWorkflowRunOutboxRepository>;
+
+// An update locks rows in whatever order Postgres reads them, whatever order they are listed in, so
+// two updates of the same rows can deadlock. An update that locks its rows through this first
+// takes them in id order.
+function lockPendingInIdOrder(db: PgDb, filter: SQL | undefined) {
+	return db.$with("locked_entry").as(
+		db
+			.select({ id: workflowRunOutbox.id })
+			.from(workflowRunOutbox)
+			.where(and(eq(workflowRunOutbox.status, "pending"), filter))
+			.orderBy(workflowRunOutbox.id)
+			.for("update")
+	);
+}
