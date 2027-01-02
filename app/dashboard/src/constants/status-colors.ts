@@ -27,6 +27,7 @@ export const WORKFLOW_RUN_STATUS_COLORS: Record<WorkflowRunStatus, string> = {
 	awaiting_retry: "var(--accent-orange)",
 	awaiting_task_retry: "var(--accent-orange)",
 	awaiting_child_workflow: "var(--accent-purple)",
+	awaiting_fix: "var(--accent-red)",
 	stalled: "var(--accent-gray)",
 	cancelled: "var(--accent-gray)",
 	completed: "var(--accent-green)",

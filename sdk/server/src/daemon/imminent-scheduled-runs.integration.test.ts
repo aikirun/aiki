@@ -12,6 +12,7 @@ import { computeRank } from "../lib/rank";
 import { createEventService } from "../service/event-service";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { END_OF_TIME, withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness";
 import {
@@ -82,11 +83,14 @@ describe("processImminentScheduledRuns", () => {
 		resumption: async ({ context, repos, publisher }) => {
 			const { runId } = await seedPausedRun({ daemonContext: context, namespaceRequestContext, repos, publisher });
 			await withFakeClock(EPOCH_MS, () =>
-				createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-					type: "pessimistic",
-					id: runId,
-					state: { status: "scheduled", scheduledInMs: 0, reason: "resumption" },
-				})
+				createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+					namespaceRequestContext,
+					{
+						type: "pessimistic",
+						id: runId,
+						state: { status: "scheduled", scheduledInMs: 0, reason: "resumption" },
+					}
+				)
 			);
 			return { runId };
 		},
@@ -96,11 +100,14 @@ describe("processImminentScheduledRuns", () => {
 				{ durationMs: ONE_HOUR_MS }
 			);
 			await withFakeClock(EPOCH_MS, () =>
-				createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-					type: "pessimistic",
-					id: runId,
-					state: { status: "scheduled", scheduledInMs: 0, reason: "wakeup_early" },
-				})
+				createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+					namespaceRequestContext,
+					{
+						type: "pessimistic",
+						id: runId,
+						state: { status: "scheduled", scheduledInMs: 0, reason: "wakeup_early" },
+					}
+				)
 			);
 			return { runId };
 		},
@@ -111,6 +118,7 @@ describe("processImminentScheduledRuns", () => {
 			);
 			const workflowRunStateMachine = createWorkflowRunStateMachine({
 				repos,
+				configProvider: handlerConfigProvider,
 			});
 			await withFakeClock(EPOCH_MS, () =>
 				createEventService({ repos, workflowRunStateMachine }).sendEventToWorkflowRun(namespaceRequestContext, {
@@ -131,27 +139,33 @@ describe("processImminentScheduledRuns", () => {
 				publisher,
 			});
 			await withFakeClock(EPOCH_MS, () =>
-				createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-					type: "optimistic",
-					id: parentRun.child.runId,
-					state: {
-						status: "completed",
-						output: asOpaquePayload({ receipt: "r-1" }),
-						definitionOutputCodecApplied: false,
-					},
-					expectedRevision: parentRun.child.revisionWhenClaimed,
-				})
+				createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+					namespaceRequestContext,
+					{
+						type: "optimistic",
+						id: parentRun.child.runId,
+						state: {
+							status: "completed",
+							output: asOpaquePayload({ receipt: "r-1" }),
+							definitionOutputCodecApplied: false,
+						},
+						expectedRevision: parentRun.child.revisionWhenClaimed,
+					}
+				)
 			);
 			return { runId: parentRun.runId };
 		},
 		redelivery: async ({ context, repos }) => {
 			const { runId } = await seedStalledRun({ daemonContext: context, namespaceRequestContext, repos });
 			await withFakeClock(EPOCH_MS, () =>
-				createWorkflowRunStateMachine({ repos }).transitionState(namespaceRequestContext, {
-					type: "pessimistic",
-					id: runId,
-					state: { status: "scheduled", scheduledInMs: 0, reason: "redelivery" },
-				})
+				createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider }).transitionState(
+					namespaceRequestContext,
+					{
+						type: "pessimistic",
+						id: runId,
+						state: { status: "scheduled", scheduledInMs: 0, reason: "redelivery" },
+					}
+				)
 			);
 			return { runId };
 		},
@@ -450,6 +464,7 @@ describe("queueScheduledRuns", () => {
 
 			const pausedRunA = await createWorkflowRunStateMachine({
 				repos,
+				configProvider: handlerConfigProvider,
 			}).transitionState(namespaceRequestContext, { type: "pessimistic", id: runA.runId, state: { status: "paused" } });
 
 			await queueScheduledRuns(context, repos, undefined, republishBackoff, [listedA, listedB]);

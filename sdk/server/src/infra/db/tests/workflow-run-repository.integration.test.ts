@@ -1,6 +1,7 @@
 import { createBinaryLatch, settleWithin } from "@aikirun/lib/async";
 import { asNonEmptyArray, type NonEmptyArray } from "@aikirun/lib/collection/array";
 import { hashInput } from "@aikirun/lib/crypto";
+import type { DistributiveOmit } from "@aikirun/lib/object";
 import type { TimestampMs } from "@aikirun/lib/timestamp";
 import type { FakePublisher } from "@aikirun/testing/infra/queue";
 import { asOpaquePayload } from "@aikirun/testing/payload";
@@ -33,18 +34,22 @@ import {
 	clearSleepingStateDuration,
 	NO_DUE_TIMES,
 	readWorkflowRunDueTimes,
+	readWorkflowRunStartedAwaitingFixAt,
 } from "../../../testing/infra/db/workflow-run";
 import { seedActiveAttribute } from "../../../testing/seed/attribute";
 import {
 	type SeedRunDeps,
 	seedAwaitingChildRun,
 	seedAwaitingEventRun,
+	seedAwaitingFixRun,
 	seedAwaitingRetryRun,
 	seedCancelledRun,
+	seedClaimedRecheckRun,
 	seedClaimedRun,
 	seedCompletedRun,
 	seedFailedRun,
 	seedPausedRun,
+	seedQueuedRecheckRun,
 	seedQueuedRun,
 	seedScheduledRun,
 	seedSleepingRun,
@@ -53,7 +58,7 @@ import {
 import { seedActiveSchedule, seedRunFromSchedule } from "../../../testing/seed/schedule";
 import { seedAwaitingTaskRetryRun } from "../../../testing/seed/task";
 import type { Repositories, TxRepositories } from "../types";
-import type { DueWorkflowRun } from "../types/workflow-run";
+import type { DueWorkflowRun, WorkflowRunUpdatesWithoutSignalWait } from "../types/workflow-run";
 
 const withHarness = createServiceHarness();
 
@@ -151,11 +156,14 @@ const seedRunByStatus: Record<WorkflowRunStatus, RunSeed> = {
 	awaiting_retry: (deps) => seedAwaitingRetryRun(deps, { nextAttemptAt: 4_000_000 }),
 	awaiting_task_retry: (deps) => seedAwaitingTaskRetryRun(deps, { nextAttemptAt: 4_000_000 }),
 	awaiting_child_workflow: (deps) => seedAwaitingChildRun(deps),
+	awaiting_fix: (deps) => seedAwaitingFixRun(deps, { startedAwaitingFixAt: 4_000_000 }),
 	stalled: (deps) => seedStalledRun(deps),
 	cancelled: (deps) => seedCancelledRun(deps),
 	completed: (deps) => seedCompletedRun(deps),
 	failed: (deps) => seedFailedRun(deps),
 };
+
+const startedAwaitingFixAt = 3_000_000 as TimestampMs;
 
 function runSeedsForStatusesOtherThan(...excludedStatuses: NonEmptyArray<WorkflowRunStatus>) {
 	return Object.entries(seedRunByStatus).filter(
@@ -642,6 +650,34 @@ describe("update", () => {
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, timeoutAt });
 			}));
 
+		for (const [outcome, expectedSignalSequence] of Object.entries({ matched: 0, mismatched: 1 })) {
+			test(`the ${outcome} update clears when the run started awaiting a fix`, () =>
+				withHarness(async ({ context, db, repos, publisher }) => {
+					const { runId, revisionWhenClaimed } = await seedClaimedRecheckRun(
+						{ namespaceRequestContext: context, repos, publisher },
+						{ startedAwaitingFixAt }
+					);
+					expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+
+					await repos.workflowRun.update({
+						waitForSignal: true,
+						filter: {
+							namespaceId: context.namespaceId,
+							id: runId,
+							revision: revisionWhenClaimed,
+							signalSequence: expectedSignalSequence,
+						},
+						updates: {
+							latestStateTransitionId: ulid(),
+							onSignalSequenceMatch: { status: "awaiting_event", timeoutAt: null },
+							onSignalSequenceMismatch: { status: "scheduled", scheduledAt: 5_000_000 as TimestampMs },
+						},
+					});
+
+					expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBeNull();
+				}));
+		}
+
 		test("the mismatched update keeps only the schedule it was given", () =>
 			withHarness(async ({ context, db, repos, publisher }) => {
 				const { runId, revisionWhenAsleep, wakeupAt } = await seedSleepingRun(
@@ -728,14 +764,16 @@ describe("update", () => {
 				);
 			}));
 
-		/** The statuses a run can only enter with a due time. */
+		/** The statuses a run can only enter with a due time. The update to `awaiting_fix` requires one in its type. */
 		const dueTimeRequiredCaseByStatus = {
 			scheduled: { status: "scheduled" },
 			sleeping: { status: "sleeping" },
 			awaiting_retry: { status: "awaiting_retry" },
 			awaiting_task_retry: { status: "awaiting_task_retry" },
 		} satisfies {
-			[Status in Exclude<TimedWorkflowRunStatus, WaitingForSignalWorkflowRunStatus>]: { status: Status };
+			[Status in Exclude<TimedWorkflowRunStatus, WaitingForSignalWorkflowRunStatus | "awaiting_fix">]: {
+				status: Status;
+			};
 		};
 
 		for (const { status } of Object.values(dueTimeRequiredCaseByStatus)) {
@@ -828,6 +866,102 @@ describe("update", () => {
 
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, nextAttemptAt });
 			}));
+
+		test("writes the next attempt and the start of the wait for an awaiting_fix update", () =>
+			withHarness(async ({ context, db, repos, publisher }) => {
+				const nextAttemptAt = 4_000_000 as TimestampMs;
+				const { runId, revisionWhenClaimed } = await seedClaimedRun({
+					namespaceRequestContext: context,
+					repos,
+					publisher,
+				});
+
+				await repos.workflowRun.update({
+					waitForSignal: false,
+					filter: { namespaceId: context.namespaceId, id: runId, revision: revisionWhenClaimed },
+					updates: {
+						status: "awaiting_fix",
+						latestStateTransitionId: ulid(),
+						nextAttemptAt,
+						now: startedAwaitingFixAt,
+					},
+				});
+
+				expect(await readWorkflowRunDueTimes(db, runId)).toEqual({ ...NO_DUE_TIMES, nextAttemptAt });
+				expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+			}));
+
+		test("keeps when the run first started awaiting a fix on a repeated awaiting_fix update", () =>
+			withHarness(async ({ context, db, repos, publisher }) => {
+				const { runId, revisionWhenClaimed } = await seedClaimedRecheckRun(
+					{ namespaceRequestContext: context, repos, publisher },
+					{ startedAwaitingFixAt }
+				);
+
+				await repos.workflowRun.update({
+					waitForSignal: false,
+					filter: { namespaceId: context.namespaceId, id: runId, revision: revisionWhenClaimed },
+					updates: {
+						status: "awaiting_fix",
+						latestStateTransitionId: ulid(),
+						nextAttemptAt: 5_000_000 as TimestampMs,
+						now: 4_000_000 as TimestampMs,
+					},
+				});
+
+				expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+			}));
+
+		const dueAt = 5_000_000 as TimestampMs;
+
+		const updateCaseByStatus = {
+			scheduled: { updates: { status: "scheduled", scheduledAt: dueAt }, expectedStartedAwaitingFixAt: null },
+			queued: { updates: { status: "queued" }, expectedStartedAwaitingFixAt: startedAwaitingFixAt },
+			running: { updates: { status: "running" }, expectedStartedAwaitingFixAt: startedAwaitingFixAt },
+			paused: { updates: { status: "paused" }, expectedStartedAwaitingFixAt: null },
+			sleeping: { updates: { status: "sleeping", wakeupAt: dueAt }, expectedStartedAwaitingFixAt: null },
+			awaiting_retry: {
+				updates: { status: "awaiting_retry", nextAttemptAt: dueAt },
+				expectedStartedAwaitingFixAt: null,
+			},
+			awaiting_task_retry: {
+				updates: { status: "awaiting_task_retry", nextAttemptAt: dueAt },
+				expectedStartedAwaitingFixAt: null,
+			},
+			stalled: { updates: { status: "stalled" }, expectedStartedAwaitingFixAt: null },
+			cancelled: { updates: { status: "cancelled" }, expectedStartedAwaitingFixAt: null },
+			completed: { updates: { status: "completed" }, expectedStartedAwaitingFixAt: null },
+			failed: { updates: { status: "failed" }, expectedStartedAwaitingFixAt: null },
+		} satisfies {
+			[Status in Exclude<WorkflowRunUpdatesWithoutSignalWait["status"], "awaiting_fix">]: {
+				updates: { status: Status } & DistributiveOmit<
+					Exclude<WorkflowRunUpdatesWithoutSignalWait, { status: "awaiting_fix" }>,
+					"latestStateTransitionId"
+				>;
+				expectedStartedAwaitingFixAt: TimestampMs | null;
+			};
+		};
+
+		for (const [status, { updates, expectedStartedAwaitingFixAt }] of Object.entries(updateCaseByStatus)) {
+			const outcome = expectedStartedAwaitingFixAt === null ? "clears" : "keeps";
+
+			test(`${outcome} when the run started awaiting a fix on an update to ${status}`, () =>
+				withHarness(async ({ context, db, repos, publisher }) => {
+					const { runId, revisionWhenClaimed } = await seedClaimedRecheckRun(
+						{ namespaceRequestContext: context, repos, publisher },
+						{ startedAwaitingFixAt }
+					);
+					expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+
+					await repos.workflowRun.update({
+						waitForSignal: false,
+						filter: { namespaceId: context.namespaceId, id: runId, revision: revisionWhenClaimed },
+						updates: { ...updates, latestStateTransitionId: ulid() },
+					});
+
+					expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(expectedStartedAwaitingFixAt);
+				}));
+		}
 
 		test("clears every due time when the new status carries none", () =>
 			withHarness(async ({ context, db, repos, publisher }) => {
@@ -1092,6 +1226,11 @@ describe("listDueByIdsAndStatus", () => {
 				status: "awaiting_child_workflow",
 				seedRun: (deps) =>
 					withFakeClock(suspendedAt, () => seedAwaitingChildRun(deps, { timeoutInMs: dueAt - suspendedAt })),
+			},
+			awaiting_fix: {
+				status: "awaiting_fix",
+				// The first recheck is due the default base delay after the run started awaiting a fix.
+				seedRun: (deps) => seedAwaitingFixRun(deps, { startedAwaitingFixAt: dueAt - 60_000 }),
 			},
 		} satisfies { [Status in TimedWorkflowRunStatus]: { status: Status; seedRun: RunSeed } };
 
@@ -1985,6 +2124,25 @@ describe("bulkTransitionToQueued", () => {
 			expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
 		}));
 
+	test("keeps when the runs it queues started awaiting a fix", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId, revisionWhenSuspended } = await seedAwaitingFixRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+
+			await repos.workflowRun.bulkTransitionToQueued(daemonContextFactory.build(), "awaiting_fix", [
+				{ filter: { id: runId, revision: revisionWhenSuspended }, update: { stateTransitionId: ulid() } },
+			]);
+
+			expect(await repos.workflowRun.getById({ namespaceId: context.namespaceId, id: runId })).toEqual({
+				id: runId,
+				revision: revisionWhenSuspended + 1,
+				status: "queued",
+			});
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+		}));
+
 	for (const [status, seedRun] of runSeedsForStatusesOtherThan("scheduled")) {
 		test(`leaves a ${status} run alone when moving from scheduled`, () =>
 			withHarness(async ({ context, repos, publisher }) => {
@@ -2365,6 +2523,19 @@ describe("bulkTransitionToCancelled and bulkTransitionToCancelledInNamespace", (
 				expect(await readWorkflowRunDueTimes(db, runId)).toEqual(NO_DUE_TIMES);
 			}));
 
+		test(`${variant} clears when the runs it cancels started awaiting a fix`, () =>
+			withHarness(async ({ context, db, repos, publisher }) => {
+				const { runId } = await seedAwaitingFixRun(
+					{ namespaceRequestContext: context, repos, publisher },
+					{ startedAwaitingFixAt }
+				);
+				expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+
+				expect(await cancel(repos, context, [runId])).toEqual([expect.objectContaining({ id: runId })]);
+
+				expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBeNull();
+			}));
+
 		test(`a run cancelled by ${variant} is found by its attribute and that status, and a running one is not`, () =>
 			withHarness(async ({ context, repos, publisher }) => {
 				const { namespaceId } = context;
@@ -2489,6 +2660,21 @@ describe("bulkTransitionToStalled", () => {
 				revision: claimedRun.revisionWhenClaimed + 1,
 				status: "stalled",
 			});
+		}));
+
+	test("clears when the runs it stalls started awaiting a fix", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId } = await seedQueuedRecheckRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
+
+			expect(
+				await repos.workflowRun.bulkTransitionToStalled(daemonContextFactory.build(), ["queued"], [runId])
+			).toEqual([expect.objectContaining({ id: runId })]);
+
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBeNull();
 		}));
 
 	for (const [status, seedRun] of runSeedsForStatusesOtherThan("queued")) {
@@ -2648,6 +2834,20 @@ describe("bulkReleaseToQueued", () => {
 				revision: revisionWhenClaimed + 1,
 				status: "queued",
 			});
+		}));
+
+	test("keeps when the runs it releases started awaiting a fix", () =>
+		withHarness(async ({ context, db, repos, publisher }) => {
+			const { runId } = await seedClaimedRecheckRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+
+			expect(await repos.workflowRun.bulkReleaseToQueued(daemonContextFactory.build(), [runId])).toEqual([
+				expect.objectContaining({ id: runId }),
+			]);
+
+			expect(await readWorkflowRunStartedAwaitingFixAt(db, runId)).toBe(startedAwaitingFixAt);
 		}));
 
 	for (const [status, seedRun] of runSeedsForStatusesOtherThan("running")) {

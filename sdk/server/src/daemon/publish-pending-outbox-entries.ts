@@ -9,6 +9,7 @@ import type {
 	WorkflowRunOutboxRowInsertPending,
 	WorkflowRunOutboxRowPending,
 } from "../infra/db/types/workflow-run-outbox";
+import { computeElapsedTimeBackoffMs } from "../lib/backoff";
 import { computeRank, extractRankPriority } from "../lib/rank";
 import { runConcurrentlyInSpans } from "../lib/span-concurrency";
 import type { DaemonContext } from "../middleware/context";
@@ -97,9 +98,9 @@ export async function publishOutboxEntries(
 						continue;
 					}
 
-					const backoffMs = computeRepublishBackoffMs({
+					const backoffMs = computeElapsedTimeBackoffMs({
 						now,
-						initialAttemptAt: entry.firstPublishedAt ?? now,
+						startedAt: entry.firstPublishedAt ?? now,
 						baseDelayMs,
 						maxDelayMs,
 					});
@@ -149,12 +150,12 @@ export async function publishOutboxEntries(
 						continue;
 					}
 
-					const backoffMs = computeRepublishBackoffMs({
+					const backoffMs = computeElapsedTimeBackoffMs({
 						now,
 						// maintain the backoff curve if the entry was previously published, but now failing.
 						// otherwise, anchor age off createdAt; insert rows from the inline publish path
 						// carry no createdAt and fall back to now.
-						initialAttemptAt: entry.firstPublishedAt ?? entry.createdAt ?? now,
+						startedAt: entry.firstPublishedAt ?? entry.createdAt ?? now,
 						baseDelayMs,
 						maxDelayMs,
 					});
@@ -204,20 +205,4 @@ export async function publishOutboxEntries(
 	if (isNonEmptyArray(nonPublishedEntries)) {
 		await repos.workflowRunOutbox.setNextPublishAttemptRank(context, nonPublishedEntries);
 	}
-}
-
-/**
- * Backoff interval before the next republish attempt.
- * backoff = durationSinceInitialAttemtMs; this doubles the waiting period on each attempt.
- * The backoff is clamped to [baseDelayMs, maxDelayMs].
- */
-export function computeRepublishBackoffMs(params: {
-	now: number;
-	initialAttemptAt: number;
-	baseDelayMs: number;
-	maxDelayMs: number;
-}): number {
-	const { now, initialAttemptAt, baseDelayMs, maxDelayMs } = params;
-	const durationSinceInitialAttemtMs = now - initialAttemptAt;
-	return Math.min(Math.max(durationSinceInitialAttemtMs, baseDelayMs), maxDelayMs);
 }

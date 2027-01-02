@@ -12,6 +12,7 @@ import type {
 	WorkflowRunState,
 	WorkflowRunStateAwaitingChildWorkflow,
 	WorkflowRunStateAwaitingEvent,
+	WorkflowRunStateAwaitingFix,
 	WorkflowRunStateAwaitingRetry,
 	WorkflowRunStateAwaitingTaskRetry,
 	WorkflowRunStateCancelled,
@@ -156,6 +157,8 @@ export type WorkflowRunStateAwaitingChildWorkflowRequest = Omit<WorkflowRunState
 	timeoutInMs?: number;
 };
 
+export type WorkflowRunStateAwaitingFixRequest = Omit<WorkflowRunStateAwaitingFix, "nextAttemptAt">;
+
 export type WorkflowRunStateCompletedRequest = OptionalProp<WorkflowRunStateCompleted, "definitionOutputCodecApplied">;
 
 export type WorkflowRunStateRequest =
@@ -166,6 +169,7 @@ export type WorkflowRunStateRequest =
 	| WorkflowRunStateAwaitingRetryRequest
 	| WorkflowRunStateAwaitingTaskRetryRequest
 	| WorkflowRunStateAwaitingChildWorkflowRequest
+	| WorkflowRunStateAwaitingFixRequest
 	| WorkflowRunStateCompletedRequest;
 
 type WorkflowRunStateRequestOptimistic = Exclude<

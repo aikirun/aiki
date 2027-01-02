@@ -9,6 +9,7 @@ import type { Repositories, TxRepositories } from "../infra/db/types";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { createWorkflowRunOutboxService } from "../service/workflow-run-outbox-service";
 import { withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, withRepos } from "../testing/harness";
 import { allowsConcurrentWriteTransactions } from "../testing/infra/db/transaction";
@@ -372,7 +373,10 @@ describe("recoverOverdueOutboxEntries", () => {
 									},
 								},
 							};
-							return createWorkflowRunStateMachine({ repos }).transitionState(
+							return createWorkflowRunStateMachine({
+								repos,
+								configProvider: handlerConfigProvider,
+							}).transitionState(
 								namespaceRequestContext,
 								{ type: "pessimistic", id: runId, state: { status: "cancelled" } },
 								pausingTxRepos
@@ -1017,7 +1021,10 @@ describe("recoverOverdueOutboxEntries", () => {
 									},
 								},
 							};
-							return createWorkflowRunStateMachine({ repos }).transitionState(
+							return createWorkflowRunStateMachine({
+								repos,
+								configProvider: handlerConfigProvider,
+							}).transitionState(
 								namespaceRequestContext,
 								{ type: "pessimistic", id: runId, state: { status: "cancelled" } },
 								pausingTxRepos

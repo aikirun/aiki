@@ -70,7 +70,11 @@ export async function createHandler(params: CreateHandlerParams) {
 	const apiAuthorizer = (iam?.api ?? noopApiAuthorizer)({ logger });
 	const dashboardIam = iam?.dashboard?.({ logger });
 
-	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos, imminentTimerQueue });
+	const workflowRunStateMachine = createWorkflowRunStateMachine({
+		repos,
+		configProvider,
+		imminentTimerQueue,
+	});
 	const taskStateMachine = createTaskStateMachine({ repos });
 	const workflowRunService = createWorkflowRunService({ repos, imminentTimerQueue });
 	const workflowRunAttributeService = createWorkflowRunAttributeService({ repos });

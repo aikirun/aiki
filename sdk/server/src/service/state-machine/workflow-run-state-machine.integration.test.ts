@@ -16,6 +16,7 @@ import type { Repositories, TxRepositories } from "../../infra/db/types";
 import { createImminentTimerQueue, type ImminentTimerQueue } from "../../infra/timer/imminent-timer-queue";
 import { computeRank } from "../../lib/rank";
 import { withFakeClock } from "../../testing/clock";
+import { handlerConfigProvider } from "../../testing/config";
 import { daemonContextFactory } from "../../testing/data-factory/middleware/context";
 import { createServiceHarness, type ServiceHarnessDeps, withRepos } from "../../testing/harness";
 import { allowsConcurrentWriteTransactions } from "../../testing/infra/db/transaction";
@@ -23,6 +24,8 @@ import { NO_DUE_TIMES, readWorkflowRunDueTimes, type WorkflowRunDueTimes } from 
 import {
 	claimRun,
 	seedAwaitingChildRun,
+	seedAwaitingFixRun,
+	seedClaimedRecheckRun,
 	seedClaimedRun,
 	seedCompletedRun,
 	seedPublishedRun,
@@ -40,8 +43,10 @@ const daemonContext = daemonContextFactory.build();
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 
+const { recheckBackoff } = handlerConfigProvider.config.awaitingFix;
+
 function createStateMachine(repos: Repositories, imminentTimerQueue?: ImminentTimerQueue) {
-	return createWorkflowRunStateMachine({ repos, imminentTimerQueue });
+	return createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider, imminentTimerQueue });
 }
 
 describe("WorkflowRunStateMachine transition preconditions", () => {
@@ -1423,6 +1428,176 @@ describe("WorkflowRunStateMachine imminent run timers", () => {
 		}));
 });
 
+describe("WorkflowRunStateMachine awaiting a fix", () => {
+	const error = { name: "NonDeterminismError", message: "the code called a different task" };
+	const startedAwaitingFixAt = 1_000_000;
+
+	test("the first entry stores the error, starts the wait now and makes the run due after the base delay", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed, attemptsWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+
+			const result = await withFakeClock(startedAwaitingFixAt, () =>
+				createStateMachine(repos).transitionState(context, {
+					type: "optimistic",
+					id: runId,
+					state: { status: "awaiting_fix", error },
+					expectedRevision: revisionWhenClaimed,
+				})
+			);
+
+			const state = {
+				status: "awaiting_fix",
+				error,
+				nextAttemptAt: startedAwaitingFixAt + recheckBackoff.baseDelayMs,
+			};
+			expect(result).toEqual({ revision: revisionWhenClaimed + 1, state, attempts: attemptsWhenClaimed });
+			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual({
+				run: expect.objectContaining({ id: runId, status: "awaiting_fix", startedAwaitingFixAt }),
+				state,
+			});
+		}));
+
+	for (const [name, { awaitingFixMs, delayMs }] of Object.entries({
+		"waits as long as the run has been awaiting a fix": {
+			awaitingFixMs: 4 * recheckBackoff.baseDelayMs,
+			delayMs: 4 * recheckBackoff.baseDelayMs,
+		},
+		"waits the max delay once the run has awaited a fix for longer than that": {
+			awaitingFixMs: 10 * recheckBackoff.maxDelayMs,
+			delayMs: recheckBackoff.maxDelayMs,
+		},
+	})) {
+		test(`a failed recheck ${name}`, () =>
+			withHarness(async ({ context, repos, publisher }) => {
+				const { runId, revisionWhenClaimed } = await seedClaimedRecheckRun(
+					{ namespaceRequestContext: context, repos, publisher },
+					{ startedAwaitingFixAt }
+				);
+
+				const recheckFailedAt = startedAwaitingFixAt + awaitingFixMs;
+				await withFakeClock(recheckFailedAt, () =>
+					createStateMachine(repos).transitionState(context, {
+						type: "optimistic",
+						id: runId,
+						state: { status: "awaiting_fix", error },
+						expectedRevision: revisionWhenClaimed,
+					})
+				);
+
+				expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual({
+					run: expect.objectContaining({ id: runId, status: "awaiting_fix", startedAwaitingFixAt }),
+					state: { status: "awaiting_fix", error, nextAttemptAt: recheckFailedAt + delayMs },
+				});
+			}));
+	}
+
+	test("a run that got past the error and slept waits the base delay when it hits another one", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const stateMachine = createStateMachine(repos);
+			const { runId, revisionWhenClaimed } = await seedClaimedRecheckRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+			await stateMachine.transitionState(context, {
+				type: "optimistic",
+				id: runId,
+				state: { status: "sleeping", durationMs: ONE_HOUR_MS },
+				expectedRevision: revisionWhenClaimed,
+			});
+			await stateMachine.transitionState(context, {
+				type: "pessimistic",
+				id: runId,
+				state: { status: "scheduled", reason: "wakeup_early", scheduledInMs: 0 },
+			});
+			await processImminentScheduledRuns(
+				daemonContext,
+				{ repos },
+				{
+					pageSize: 100,
+					lookaheadWindowMs: 0,
+					overshootMs: 0,
+					republishBackoff: { baseDelayMs: 5_000, maxDelayMs: 300_000, declinedBackoffMs: 30_000 },
+					chunk: { size: 100, maxConcurrency: 10 },
+				}
+			);
+			const nextClaim = await claimRun({ context, repos, runId });
+
+			const nextErrorAt = startedAwaitingFixAt + 10 * recheckBackoff.maxDelayMs;
+			await withFakeClock(nextErrorAt, () =>
+				stateMachine.transitionState(context, {
+					type: "optimistic",
+					id: runId,
+					state: { status: "awaiting_fix", error },
+					expectedRevision: nextClaim.revisionWhenClaimed,
+				})
+			);
+
+			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual({
+				run: expect.objectContaining({ id: runId, startedAwaitingFixAt: nextErrorAt }),
+				state: { status: "awaiting_fix", error, nextAttemptAt: nextErrorAt + recheckBackoff.baseDelayMs },
+			});
+		}));
+
+	test("a transition into awaiting_fix adds no timer", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+
+			const timerPriorityQueue = inMemoryTimerPriorityQueue()({ logger: noopLogger });
+			const stateMachine = createStateMachine(
+				repos,
+				createImminentTimerQueue({
+					timerPriorityQueue,
+					// The first recheck is due within the lookahead window, so the window is not what keeps a timer out.
+					configProvider: asConfigProvider(() => ({
+						lookaheadWindowMs: 2 * recheckBackoff.baseDelayMs,
+						overshootMs: 0,
+					})),
+					logger: noopLogger,
+				})
+			);
+			await stateMachine.transitionState(context, {
+				type: "optimistic",
+				id: runId,
+				state: { status: "awaiting_fix", error },
+				expectedRevision: revisionWhenClaimed,
+			});
+
+			expect(await timerPriorityQueue.popDue({ maxRank: Number.MAX_SAFE_INTEGER, limit: 10 })).toEqual([]);
+		}));
+
+	test("a run awaiting a fix can be cancelled", () =>
+		withHarness(async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenSuspended } = await seedAwaitingFixRun(
+				{ namespaceRequestContext: context, repos, publisher },
+				{ startedAwaitingFixAt }
+			);
+
+			await createStateMachine(repos).transitionState(context, {
+				type: "pessimistic",
+				id: runId,
+				state: { status: "cancelled" },
+			});
+
+			expect(await repos.workflowRun.getByIdWithState({ namespaceId: context.namespaceId, id: runId })).toEqual({
+				run: expect.objectContaining({
+					id: runId,
+					status: "cancelled",
+					revision: revisionWhenSuspended + 1,
+					startedAwaitingFixAt: null,
+				}),
+				state: { status: "cancelled" },
+			});
+		}));
+});
+
 describe("WorkflowRunStateMachine outbox row", () => {
 	test("claiming a queued run marks its outbox row claimed at the claim time", () =>
 		withHarness(async ({ context, repos, publisher }) => {
@@ -1555,6 +1730,23 @@ describe("WorkflowRunStateMachine outbox row", () => {
 						state: { status: "awaiting_child_workflow", childWorkflowRunId: childRun.runId },
 						expectedRevision: parentRun.revisionWhenClaimed,
 						expectedSignalSequence: 0,
+					}),
+			};
+		},
+		awaiting_fix: async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			return {
+				runId,
+				transitionRun: () =>
+					createStateMachine(repos).transitionState(context, {
+						type: "optimistic",
+						id: runId,
+						state: { status: "awaiting_fix", error: { name: "NonDeterminismError", message: "boom" } },
+						expectedRevision: revisionWhenClaimed,
 					}),
 			};
 		},
@@ -1790,6 +1982,25 @@ describe("WorkflowRunStateMachine due times", () => {
 						expectedSignalSequence: 0,
 					}),
 				dueTimesAfter: (movedAt) => ({ ...NO_DUE_TIMES, timeoutAt: movedAt + ONE_HOUR_MS }),
+			};
+		},
+		awaiting_fix: async ({ context, repos, publisher }) => {
+			const { runId, revisionWhenClaimed } = await seedClaimedRun({
+				namespaceRequestContext: context,
+				repos,
+				publisher,
+			});
+			return {
+				runId,
+				dueTimesBefore: NO_DUE_TIMES,
+				transitionRun: () =>
+					createStateMachine(repos).transitionState(context, {
+						type: "optimistic",
+						id: runId,
+						state: { status: "awaiting_fix", error: { name: "NonDeterminismError", message: "boom" } },
+						expectedRevision: revisionWhenClaimed,
+					}),
+				dueTimesAfter: (movedAt) => ({ ...NO_DUE_TIMES, nextAttemptAt: movedAt + recheckBackoff.baseDelayMs }),
 			};
 		},
 		cancelled: async ({ context, repos, publisher }) => {

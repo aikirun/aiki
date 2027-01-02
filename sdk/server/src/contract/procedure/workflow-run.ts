@@ -57,6 +57,7 @@ import {
 	workflowRunRecordSchema,
 	workflowRunStateAwaitingChildWorkflowSchema,
 	workflowRunStateAwaitingEventSchema,
+	workflowRunStateAwaitingFixSchema,
 	workflowRunStateAwaitingRetrySchema,
 	workflowRunStateAwaitingTaskRetrySchema,
 	workflowRunStateCancelledSchema,
@@ -185,6 +186,7 @@ const transitionStateV1: ContractProcedure<WorkflowRunTransitionStateRequestV1, 
 								workflowRunStateAwaitingRetrySchema.omit("nextAttemptAt").and({ nextAttemptInMs: "number.integer > 0" })
 							)
 							.or(workflowRunStateAwaitingTaskRetrySchema.omit("nextAttemptAt"))
+							.or(workflowRunStateAwaitingFixSchema.omit("nextAttemptAt"))
 							.or(
 								workflowRunStateCompletedSchema
 									.omit("output", "definitionOutputCodecApplied")

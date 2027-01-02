@@ -11,7 +11,7 @@ import { taskInfoSchema } from "./task";
 import { workflowSourceSchema } from "./workflow";
 
 export const workflowRunStatusSchema = type(
-	"'scheduled' | 'queued' | 'running' | 'paused' | 'sleeping' | 'awaiting_event' | 'awaiting_retry' | 'awaiting_task_retry' | 'awaiting_child_workflow' | 'stalled' | 'cancelled' | 'failed' | 'completed'"
+	"'scheduled' | 'queued' | 'running' | 'paused' | 'sleeping' | 'awaiting_event' | 'awaiting_retry' | 'awaiting_task_retry' | 'awaiting_child_workflow' | 'awaiting_fix' | 'stalled' | 'cancelled' | 'failed' | 'completed'"
 );
 
 export const terminalWorkflowRunStatusSchema = type("'cancelled' | 'failed' | 'completed'");
@@ -130,6 +130,12 @@ export const workflowRunStateAwaitingChildWorkflowSchema = type({
 	"timeoutAt?": "number > 0 | undefined",
 });
 
+export const workflowRunStateAwaitingFixSchema = type({
+	status: "'awaiting_fix'",
+	nextAttemptAt: "number > 0",
+	error: serializedErrorSchema,
+});
+
 export const workflowRunStateStalledSchema = type({
 	status: "'stalled'",
 	reason: "'aged_out'",
@@ -171,6 +177,7 @@ export const workflowRunStateSchema = workflowRunStateScheduledSchema
 	.or(workflowRunStateAwaitingRetrySchema)
 	.or(workflowRunStateAwaitingTaskRetrySchema)
 	.or(workflowRunStateAwaitingChildWorkflowSchema)
+	.or(workflowRunStateAwaitingFixSchema)
 	.or(workflowRunStateStalledSchema)
 	.or(workflowRunStateCancelledSchema)
 	.or(workflowRunStateCompletedSchema)

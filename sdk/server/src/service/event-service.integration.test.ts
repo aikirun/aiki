@@ -13,13 +13,18 @@ import { createImminentTimerQueue, type ImminentTimerQueue } from "../infra/time
 import { computeRank } from "../lib/rank";
 import { createEventService } from "../service/event-service";
 import { withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { createServiceHarness } from "../testing/harness";
 import { seedAwaitingEventRun, seedClaimedRun, seedSleepingRun } from "../testing/seed/run";
 
 const withHarness = createServiceHarness();
 
 function createService(repos: Repositories, imminentTimerQueue?: ImminentTimerQueue) {
-	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos, imminentTimerQueue });
+	const workflowRunStateMachine = createWorkflowRunStateMachine({
+		repos,
+		configProvider: handlerConfigProvider,
+		imminentTimerQueue,
+	});
 	return createEventService({ repos, workflowRunStateMachine });
 }
 
@@ -262,7 +267,10 @@ describe("EventService sendEventToWorkflowRun waking a suspended run", () => {
 			// The first send is recorded while the run is running, so it wakes nothing.
 			await send();
 			// The run parks on the same event name again, with that event already recorded.
-			const workflowRunStateMachine = createWorkflowRunStateMachine({ repos });
+			const workflowRunStateMachine = createWorkflowRunStateMachine({
+				repos,
+				configProvider: handlerConfigProvider,
+			});
 			const parked = await workflowRunStateMachine.transitionState(context, {
 				type: "optimistic",
 				id: runId,

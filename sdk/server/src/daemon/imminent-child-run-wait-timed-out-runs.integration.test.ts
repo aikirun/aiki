@@ -11,6 +11,7 @@ import { defaultServerRuntimeConfig } from "../config/runtime";
 import { computeRank } from "../lib/rank";
 import { createWorkflowRunStateMachine } from "../service/state-machine/workflow-run-state-machine";
 import { withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createDaemonHarness, type DaemonHarnessDeps } from "../testing/harness";
 import { seedClaimedRun, seedScheduledRun } from "../testing/seed/run";
@@ -33,7 +34,7 @@ async function suspendParentOnChild(deps: DaemonHarnessDeps, params?: { timeoutI
 		{ parent: { workflowRunId: parent.runId, expectedRevision: parent.revisionWhenClaimed, sequence: 1 } }
 	);
 
-	const stateMachine = createWorkflowRunStateMachine({ repos });
+	const stateMachine = createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider });
 	const suspendedParent = await stateMachine.transitionState(namespaceRequestContext, {
 		type: "optimistic",
 		id: parent.runId,

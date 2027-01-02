@@ -29,6 +29,11 @@ export const workflowRunStateByStatus: {
 		status: "awaiting_child_workflow",
 		childWorkflowRunId: "child-1",
 	},
+	awaiting_fix: {
+		status: "awaiting_fix",
+		nextAttemptAt: 0,
+		error: { name: "NonDeterminismError", message: "the code called a different task" },
+	},
 	stalled: { status: "stalled", reason: "aged_out" },
 	cancelled: { status: "cancelled" },
 	completed: { status: "completed", output: undefined, definitionOutputCodecApplied: false },

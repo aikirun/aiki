@@ -29,6 +29,7 @@ import type { NamespaceRequestContext } from "../middleware/context";
 import { createEventService } from "../service/event-service";
 import { createWorkflowRunService } from "../service/workflow-run-service";
 import { withFakeClock } from "../testing/clock";
+import { handlerConfigProvider } from "../testing/config";
 import { namespaceRequestContextFactory } from "../testing/data-factory/middleware/context";
 import { createServiceHarness, withRepos } from "../testing/harness";
 import { seedActiveAttribute, seedInactiveAttribute } from "../testing/seed/attribute";
@@ -39,7 +40,11 @@ import { seedCompletedTask, seedRunningTask } from "../testing/seed/task";
 const withHarness = createServiceHarness();
 
 function createService(repos: Repositories, imminentTimerQueue?: ImminentTimerQueue) {
-	const workflowRunStateMachine = createWorkflowRunStateMachine({ repos, imminentTimerQueue });
+	const workflowRunStateMachine = createWorkflowRunStateMachine({
+		repos,
+		configProvider: handlerConfigProvider,
+		imminentTimerQueue,
+	});
 	return {
 		service: createWorkflowRunService({ repos, imminentTimerQueue }),
 		stateMachine: workflowRunStateMachine,

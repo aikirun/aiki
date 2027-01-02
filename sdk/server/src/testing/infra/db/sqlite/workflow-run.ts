@@ -21,6 +21,18 @@ export async function readSqliteWorkflowRunDueTimes(db: Database, runId: string)
 	return rows[0] ?? null;
 }
 
+export async function readSqliteWorkflowRunStartedAwaitingFixAt(db: Database, runId: string) {
+	const [run] = await createSqliteHandle(db[INTERNAL].client as SqliteClient)
+		.select({ startedAwaitingFixAt: workflowRun.startedAwaitingFixAt })
+		.from(workflowRun)
+		.where(eq(workflowRun.id, runId))
+		.limit(1);
+	if (!run) {
+		throw new Error(`Workflow run not found: ${runId}`);
+	}
+	return run.startedAwaitingFixAt;
+}
+
 export async function clearSqliteSleepingStateDuration(db: Database, runId: string): Promise<void> {
 	const handle = createSqliteHandle(db[INTERNAL].client as SqliteClient);
 	const [run] = await handle

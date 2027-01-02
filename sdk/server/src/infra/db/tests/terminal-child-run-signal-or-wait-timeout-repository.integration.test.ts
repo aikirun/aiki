@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import { createWorkflowRunStateMachine } from "../../../service/state-machine/workflow-run-state-machine";
 import { withFakeClock } from "../../../testing/clock";
+import { handlerConfigProvider } from "../../../testing/config";
 import { createServiceHarness, type ServiceHarnessDeps } from "../../../testing/harness";
 import { seedClaimedRun } from "../../../testing/seed/run";
 
@@ -28,7 +29,7 @@ async function completeChildRun(
 	params: { runId: string; expectedRevision: number; output: unknown }
 ): Promise<void> {
 	const { context, repos } = deps;
-	const stateMachine = createWorkflowRunStateMachine({ repos });
+	const stateMachine = createWorkflowRunStateMachine({ repos, configProvider: handlerConfigProvider });
 	await stateMachine.transitionState(context, {
 		type: "optimistic",
 		id: params.runId,

@@ -1,4 +1,5 @@
 import { isNonEmptyArray } from "@aikirun/lib/collection/array";
+import type { ConfigProvider } from "@aikirun/lib/config";
 import { NotFoundError, ValidationError } from "@aikirun/lib/error";
 import { propsRequiredNonNull } from "@aikirun/lib/object";
 import { MAX_TIMESTAMP_MS, type TimestampMs } from "@aikirun/lib/timestamp";
@@ -19,13 +20,17 @@ import type {
 import { isTerminalWorkflowRunStatus } from "@aikirun/types/workflow/run";
 import { ulid } from "ulidx";
 
+import type { ServerHandlerConfig } from "../../config";
 import { InvalidWorkflowRunStateTransitionError, WorkflowRunRevisionConflictError } from "../../errors";
 import type { Repositories, TxRepositories } from "../../infra/db/types";
 import type { ImminentTimerQueue } from "../../infra/timer/imminent-timer-queue";
+import { computeElapsedTimeBackoffMs } from "../../lib/backoff";
 import type { NamespaceRequestContext } from "../../middleware/context";
 import { cancelChildRuns } from "../cancel-child-runs";
 import { deliverTerminalChildRunSignals } from "../deliver-terminal-child-run-signals";
 import { discardStaleTasks } from "../discard-stale-tasks";
+
+export type WorkflowRunStateMachineConfig = Pick<ServerHandlerConfig, "awaitingFix">;
 
 type TransitionedWorkflowRunState = Exclude<WorkflowRunState, { status: "queued" }>;
 
@@ -68,6 +73,7 @@ const workflowRunStateTransitionValidator: Record<
 		awaiting_retry: true,
 		awaiting_task_retry: true,
 		awaiting_child_workflow: true,
+		awaiting_fix: true,
 		cancelled: true,
 		completed: true,
 		failed: true,
@@ -92,6 +98,9 @@ const workflowRunStateTransitionValidator: Record<
 	},
 	awaiting_child_workflow: {
 		scheduled: { reason: "child_workflow" },
+		cancelled: true,
+	},
+	awaiting_fix: {
 		cancelled: true,
 	},
 	stalled: {
@@ -135,19 +144,24 @@ export function assertIsValidWorkflowRunStateTransition(
 
 export interface WorkflowRunStateMachineDeps {
 	repos: Repositories;
+	configProvider: ConfigProvider<WorkflowRunStateMachineConfig>;
 	imminentTimerQueue?: ImminentTimerQueue;
 }
 
-export const createWorkflowRunStateMachine = ({ repos, imminentTimerQueue }: WorkflowRunStateMachineDeps) => ({
+export const createWorkflowRunStateMachine = ({
+	repos,
+	configProvider,
+	imminentTimerQueue,
+}: WorkflowRunStateMachineDeps) => ({
 	async transitionState(
 		context: NamespaceRequestContext,
 		request: WorkflowRunTransitionStateRequest,
 		txRepos?: TxRepositories
 	): Promise<WorkflowRunTransitionStateResponseV1> {
 		const response = txRepos
-			? await transitionStateInTx(context, request, txRepos, imminentTimerQueue)
+			? await transitionStateInTx(context, request, txRepos, configProvider, imminentTimerQueue)
 			: await repos.transaction(async (newTxRepos) =>
-					transitionStateInTx(context, request, newTxRepos, imminentTimerQueue)
+					transitionStateInTx(context, request, newTxRepos, configProvider, imminentTimerQueue)
 				);
 		context.logger.debug("Workflow state transition", {
 			"aiki.runId": request.id,
@@ -164,6 +178,7 @@ async function transitionStateInTx(
 	context: NamespaceRequestContext,
 	request: WorkflowRunTransitionStateRequest,
 	txRepos: TxRepositories,
+	configProvider: ConfigProvider<WorkflowRunStateMachineConfig>,
 	imminentTimerQueue: ImminentTimerQueue | undefined
 ): Promise<WorkflowRunTransitionStateResponseV1> {
 	const namespaceId = context.namespaceId;
@@ -197,6 +212,19 @@ async function transitionStateInTx(
 			);
 		}
 		toState = { status: "awaiting_task_retry", nextAttemptAt };
+	} else if (request.state.status === "awaiting_fix") {
+		const { baseDelayMs, maxDelayMs } = configProvider.config.awaitingFix.recheckBackoff;
+		const backoffMs = computeElapsedTimeBackoffMs({
+			now,
+			startedAt: run.startedAwaitingFixAt ?? now,
+			baseDelayMs,
+			maxDelayMs,
+		});
+		toState = {
+			status: "awaiting_fix",
+			nextAttemptAt: now + backoffMs,
+			error: request.state.error,
+		};
 	} else {
 		toState = convertDurationToTimestamp(request.state, now);
 	}
@@ -204,7 +232,13 @@ async function transitionStateInTx(
 	const stateTransitionId = ulid();
 
 	// Lock the run first before any other writes
-	const updatedRun = await updateWorkflowRun(context, runId, request, toState, stateTransitionId, now, txRepos);
+	const updatedRun = await updateWorkflowRun(context, txRepos, {
+		runId,
+		request,
+		toState,
+		stateTransitionId,
+		now,
+	});
 	toState = updatedRun.state;
 
 	if (fromState.status === "sleeping" && (toState.status === "scheduled" || toState.status === "cancelled")) {
@@ -280,13 +314,16 @@ async function transitionStateInTx(
 
 async function updateWorkflowRun(
 	context: NamespaceRequestContext,
-	runId: WorkflowRunId,
-	request: WorkflowRunTransitionStateRequest,
-	toState: TransitionedWorkflowRunState,
-	stateTransitionId: string,
-	now: TimestampMs,
-	txRepos: TxRepositories
+	txRepos: TxRepositories,
+	params: {
+		runId: WorkflowRunId;
+		request: WorkflowRunTransitionStateRequest;
+		toState: TransitionedWorkflowRunState;
+		stateTransitionId: string;
+		now: TimestampMs;
+	}
 ): Promise<{ revision: number; state: TransitionedWorkflowRunState }> {
+	const { runId, request, toState, stateTransitionId, now } = params;
 	const { namespaceId } = context;
 
 	if (toState.status === "awaiting_event" || toState.status === "awaiting_child_workflow") {
@@ -339,11 +376,19 @@ async function updateWorkflowRun(
 		return { revision: result.revision, state: toState };
 	}
 
-	const updates = {
-		status: toState.status,
-		latestStateTransitionId: stateTransitionId,
-		...extractDueTimestamp(toState),
-	};
+	const updates =
+		toState.status === "awaiting_fix"
+			? {
+					status: toState.status,
+					latestStateTransitionId: stateTransitionId,
+					nextAttemptAt: toState.nextAttemptAt as TimestampMs,
+					now,
+				}
+			: {
+					status: toState.status,
+					latestStateTransitionId: stateTransitionId,
+					...extractDueTimestamp(toState),
+				};
 
 	if (request.type === "optimistic") {
 		const result = await txRepos.workflowRun.update({
@@ -368,7 +413,9 @@ async function updateWorkflowRun(
 	}
 }
 
-function extractDueTimestamp(state: Exclude<WorkflowRunState, { status: WaitingForSignalWorkflowRunStatus }>) {
+function extractDueTimestamp(
+	state: Exclude<WorkflowRunState, { status: WaitingForSignalWorkflowRunStatus | "awaiting_fix" }>
+) {
 	switch (state.status) {
 		case "scheduled":
 			return { scheduledAt: state.scheduledAt as TimestampMs };
@@ -414,6 +461,7 @@ function extractTimer(state: WorkflowRunState): { type: TimerType; dueAt: number
 		case "queued":
 		case "running":
 		case "paused":
+		case "awaiting_fix":
 		case "stalled":
 		case "cancelled":
 		case "completed":
@@ -425,7 +473,7 @@ function extractTimer(state: WorkflowRunState): { type: TimerType; dueAt: number
 }
 
 export function convertDurationToTimestamp(
-	request: Exclude<WorkflowRunStateRequest, { status: "awaiting_task_retry" }>,
+	request: Exclude<WorkflowRunStateRequest, { status: "awaiting_task_retry" | "awaiting_fix" }>,
 	now: TimestampMs
 ): TransitionedWorkflowRunState {
 	if (request.status === "scheduled") {

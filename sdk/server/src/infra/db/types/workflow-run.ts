@@ -7,6 +7,7 @@ export type {
 	WorkflowRunRepository,
 	WorkflowRunRow,
 	WorkflowRunRowInsert,
+	WorkflowRunUpdatesWithoutSignalWait,
 	WorkflowRunWithState,
 	WorkflowRunWithWorkflowAndState,
 } from "../pg/repository/workflow-run-repository";

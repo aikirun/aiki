@@ -32,6 +32,23 @@ export async function readWorkflowRunDueTimes(db: Database, runId: string): Prom
 	}
 }
 
+export async function readWorkflowRunStartedAwaitingFixAt(db: Database, runId: string): Promise<TimestampMs | null> {
+	switch (db.provider) {
+		case "sqlite": {
+			const { readSqliteWorkflowRunStartedAwaitingFixAt } = await import("./sqlite/workflow-run");
+			return readSqliteWorkflowRunStartedAwaitingFixAt(db, runId);
+		}
+		case "pg": {
+			const { readPgWorkflowRunStartedAwaitingFixAt } = await import("./pg/workflow-run");
+			return readPgWorkflowRunStartedAwaitingFixAt(db, runId);
+		}
+		// case "mysql":
+		// 	throw new Error("MySQL support not yet implemented");
+		default:
+			return db.provider satisfies never;
+	}
+}
+
 /** Leaves the run's current sleeping state without its duration, as a server that did not keep it in the state saved it. */
 export async function clearSleepingStateDuration(db: Database, runId: string): Promise<void> {
 	switch (db.provider) {
